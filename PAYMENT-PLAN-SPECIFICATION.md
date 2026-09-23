@@ -882,6 +882,28 @@ invoice_id
 
 The module must not directly manipulate internal InvoiceShelf Eloquent models.
 
+### Invoice generation mode
+
+The user may choose how generated installment invoices relate to the selected
+original invoice:
+
+```text
+Child invoice of parent  (default)
+Independent invoice
+```
+
+The child mode uses the Payment Plan relationship:
+
+```text
+payment_plans.original_invoice_id
+payment_plan_installments.invoice_id
+```
+
+It must not write InvoiceShelf's `invoices.related_invoice_id`, because that
+field is reserved for credit-note relationships. Independent mode creates the
+same normal InvoiceShelf invoice and installment link without treating the
+original invoice as a parent.
+
 ---
 
 # 28. Installment Invoice Content
@@ -1389,7 +1411,22 @@ Manual:
 ...
 ```
 
-### Step 5 — Preview
+The manual schedule also requires a selectable frequency. Each due date is
+populated from the selected first due date by default and remains editable.
+Manual amounts are entered in major currency units in the UI and must reconcile
+exactly to the financed total; a schedule that exceeds the financed total is
+invalid.
+
+### Step 5 — Invoice relationship
+
+```text
+○ Child invoice of parent
+○ Independent invoice
+```
+
+Child invoice mode is selected by default.
+
+### Step 6 — Preview
 
 Display:
 
@@ -1399,7 +1436,7 @@ Schedule Total       $3,300
 Difference               $0
 ```
 
-### Step 6 — Confirm
+### Step 7 — Confirm
 
 User explicitly confirms:
 

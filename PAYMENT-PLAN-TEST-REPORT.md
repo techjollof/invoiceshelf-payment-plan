@@ -1,6 +1,6 @@
 # Payment Plan Test Report
 
-Date: 2026-09-23
+Date: 2026-09-24
 Branch: `feature/installment-payment-plan`
 
 ## Summary
@@ -11,11 +11,13 @@ Branch: `feature/installment-payment-plan`
 | SDK package validation | Passed | `php vendor/bin/invoiceshelf-module validate-package Modules/PaymentPlan` |
 | PHP syntax | Passed | Changed PaymentPlan and host adapter PHP files passed `php -l` |
 | PaymentPlan unit tests | Passed | 25 tests, 52 assertions |
-| PaymentPlan feature tests | Passed | 29 tests, 121 assertions |
-| PaymentPlan API tests | Passed | 21 tests, 90 assertions |
+| PaymentPlan feature tests | Passed | 30 tests, 127 assertions |
+| PaymentPlan API tests | Passed | 22 tests, 96 assertions |
 | Payment integration tests | Passed | 7 tests, 28 assertions |
 | Pint dirty check | Passed | `php vendor/bin/pint --dirty --format agent` |
-| Frontend lint/build | Previously passed | Not rerun in this backend-only cleanup |
+| Frontend lint | Passed | `pnpm lint` |
+| Frontend build | Passed | `pnpm build` |
+| PaymentPlan typecheck scope | Passed | Full `pnpm typecheck` has no errors under `Modules/PaymentPlan`; command remains non-zero on existing core/dependency errors |
 | Full backend regression, serial | Incomplete | Timed out after 15 minutes without a final summary |
 | Full backend regression, parallel | Failed | Worker memory exhaustion in unrelated `tests/Feature/CustomerStatementTest.php` Dompdf rendering |
 
@@ -29,15 +31,19 @@ php artisan test --compact Modules\PaymentPlan\tests\Unit
 php artisan test --compact Modules\PaymentPlan\tests\Feature
 php artisan test --compact Modules\PaymentPlan\tests\Feature\PaymentPlanApiTest.php
 php artisan test --compact Modules\PaymentPlan\tests\Feature\PaymentPlanPaymentIntegrationTest.php
+pnpm lint
+pnpm build
 ```
 
 Results:
 
 ```text
 PaymentPlan unit: 25 passed, 52 assertions
-PaymentPlan feature: 29 passed, 121 assertions
-PaymentPlan API: 21 passed, 90 assertions
+PaymentPlan feature: 30 passed, 127 assertions
+PaymentPlan API: 22 passed, 96 assertions
 Payment integration: 7 passed, 28 assertions
+Frontend lint: passed
+Frontend build: passed
 ```
 
 ## Failed Or Incomplete Checks
@@ -56,4 +62,4 @@ Result: failed outside PaymentPlan. Paratest stopped because `tests/Feature/Cust
 
 ## Current Assessment
 
-PaymentPlan-specific implementation checks pass. Full InvoiceShelf regression still needs a clean rerun in an environment with enough memory for the customer statement PDF test.
+PaymentPlan-specific implementation checks pass, including duplicate-parent rejection and independent invoice generation. Full InvoiceShelf regression still needs a clean rerun in an environment with enough memory for the customer statement PDF test.

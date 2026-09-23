@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\PaymentPlan\DTOs;
 
+use Modules\PaymentPlan\Models\PaymentPlan;
+
 readonly class PaymentPlanData
 {
     public function __construct(
@@ -24,6 +26,7 @@ readonly class PaymentPlanData
         public ?string $frequency,
         public ?string $firstDueDate,
         public ?string $lastDueDate,
+        public string $invoiceGenerationMode = PaymentPlan::INVOICE_GENERATION_CHILD,
         public array $installments = [],
     ) {}
 
@@ -47,6 +50,7 @@ readonly class PaymentPlanData
             frequency: $data['frequency'] ?? null,
             firstDueDate: $data['first_due_date'] ?? null,
             lastDueDate: $data['last_due_date'] ?? null,
+            invoiceGenerationMode: $data['invoice_generation_mode'] ?? PaymentPlan::INVOICE_GENERATION_CHILD,
             installments: $data['installments'] ?? [],
         );
     }
@@ -71,6 +75,7 @@ readonly class PaymentPlanData
             'frequency' => $this->frequency,
             'first_due_date' => $this->firstDueDate,
             'last_due_date' => $this->lastDueDate,
+            'invoice_generation_mode' => $this->invoiceGenerationMode,
             'installments' => $this->installments,
         ];
     }

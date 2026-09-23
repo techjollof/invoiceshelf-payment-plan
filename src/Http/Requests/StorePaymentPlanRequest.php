@@ -26,6 +26,7 @@ class StorePaymentPlanRequest extends FormRequest
             'interest_rate' => ['required', 'integer', 'min:0', 'max:10000'],
             'interest_amount' => ['nullable', 'integer', 'min:0'],
             'schedule_type' => ['required', 'string', 'in:automatic,manual'],
+            'invoice_generation_mode' => ['sometimes', 'string', 'in:child,independent'],
             'installment_count' => ['required', 'integer', 'min:0', 'max:1000'],
             'frequency' => ['nullable', 'string', 'in:weekly,biweekly,monthly,quarterly'],
             'first_due_date' => ['nullable', 'date'],
@@ -46,6 +47,16 @@ class StorePaymentPlanRequest extends FormRequest
                 $validator->errors()->add('original_invoice_id', 'The selected invoice does not belong to this company.');
 
                 return;
+            }
+
+            if (PaymentPlan::query()
+                ->where('company_id', (int) $this->header('company'))
+                ->where('original_invoice_id', (int) $this->input('original_invoice_id'))
+                ->exists()) {
+                $validator->errors()->add(
+                    'original_invoice_id',
+                    'The selected invoice already has a payment plan.'
+                );
             }
 
             $originalAmount = (int) ($invoice['total'] ?? $this->input('original_amount'));
@@ -77,11 +88,11 @@ class StorePaymentPlanRequest extends FormRequest
                 $validator->errors()->add('installment_count', 'At least one installment is required when there is a financed balance.');
             }
 
-            if ($scheduleType === PaymentPlan::SCHEDULE_AUTOMATIC) {
-                if (! $this->filled('frequency')) {
-                    $validator->errors()->add('frequency', 'Frequency is required for automatic schedules.');
-                }
+            if (! $this->filled('frequency')) {
+                $validator->errors()->add('frequency', 'Frequency is required when there is a financed balance.');
+            }
 
+            if ($scheduleType === PaymentPlan::SCHEDULE_AUTOMATIC) {
                 if (! $this->filled('first_due_date')) {
                     $validator->errors()->add('first_due_date', 'First due date is required for automatic schedules.');
                 }

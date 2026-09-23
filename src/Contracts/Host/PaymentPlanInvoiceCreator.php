@@ -16,7 +16,8 @@ interface PaymentPlanInvoiceCreator
      *     currency_id:int,
      *     description:string,
      *     reference:string,
-     *     template_name?:string|null
+     *     template_name?:string|null,
+     *     invoice_generation_mode?:'child'|'independent',
      * } $data
      * @return array{
      *     id:int,

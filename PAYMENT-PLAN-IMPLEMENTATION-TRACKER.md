@@ -8,7 +8,7 @@
 **Architecture:** Payment Plan scheduling layer + real InvoiceShelf invoices
 **Status:** Implementation complete; PaymentPlan-specific validation passes. Full backend regression revalidation remains open because the suite timed out serially and hit a Dompdf worker memory failure in parallel mode.
 **Tracker note:** Remaining `⬜` rows are targeted follow-up coverage, regression revalidation, or final git/release tasks unless explicitly marked otherwise.
-**Latest verification:** Module/package validation, PHP syntax checks, PaymentPlan unit tests, PaymentPlan feature tests, and Pint pass. Frontend lint/build remain previously verified. Full backend regression is not currently green in this environment.
+**Latest verification:** Module/package validation, PHP syntax checks, PaymentPlan unit and feature tests, frontend lint/build, and Pint pass. Full `vue-tsc` remains blocked by pre-existing core/dependency typing errors, with no PaymentPlan-specific errors. Full backend regression is not currently green in this environment.
 **Test report:** `Modules/PaymentPlan/PAYMENT-PLAN-TEST-REPORT.md`
 
 ---
@@ -563,6 +563,7 @@ Notes:
 - Contract now uses the scalar array payload consumed by `PaymentPlanInvoiceService`.
 - Root Composer autoload now points at `Modules/PaymentPlan`.
 - API generation creates a normal InvoiceShelf invoice with a host-generated invoice number, one installment line, due date, customer, currency, amount, required zero-discount fields, inherited template name, and no `related_invoice_id`.
+- Child versus independent generation is represented by the Payment Plan relationship and description metadata; the host adapter never writes `invoices.related_invoice_id`, which remains reserved for credit notes.
 
 ---
 
@@ -1119,6 +1120,10 @@ Notes:
 - Manual totals are displayed and reconciled against financed total; backend validation remains authoritative.
 - Detail schedule shows generated invoice numbers and links generated invoices to `/admin/invoices/{id}/view`.
 - Schedule controls and manual installment rows now use the shared InvoiceShelf form controls and semantic layout tokens.
+- Manual dates are populated from the selected first due date and remain editable per installment.
+- Manual frequency is selectable and required when a financed balance exists.
+- Money inputs preserve major-unit values in the UI and convert to integer minor units only at calculation/submission boundaries.
+- Percentage interest is displayed as a normal percentage with a `%` suffix; basis-point conversion is API-only.
 
 ---
 
@@ -1663,6 +1668,16 @@ The Payment Plan therefore **organizes and schedules financial obligations witho
 
 ## Latest Implementation Update
 
+- ✅ Corrected percentage input semantics: `10` is displayed and interpreted as `10%`, then converted to `1000` basis points only for the API.
+- ✅ Corrected money input semantics: values such as `500` remain visible as `500` and are converted to `50000` minor units only for calculations/submission.
+- ✅ Completed manual-mode controls: editable default dates, selectable frequency, and exact financed-total reconciliation with server-side validation.
+- ✅ Parent-invoice selection now excludes both invoices already used as payment-plan parents and generated installment/child invoices returned by existing plans.
+- ✅ Duplicate parent selection is also rejected at the API request and service boundaries, so direct API calls cannot create a second plan for the same original invoice.
+- ✅ Added `child` (default) and `independent` invoice-generation modes without changing InvoiceShelf's invoice-number sequence or credit-note relationship field.
+- ✅ Generated installment descriptions now identify the selected relationship mode while the module link remains `payment_plans.original_invoice_id` plus `payment_plan_installments.invoice_id`.
+- ✅ Payment Plan amount displays now use InvoiceShelf's configured document/company currency instead of hardcoded USD formatting.
+- ✅ Focused tests and frontend lint/build were rerun after the latest correction set.
+
 - ✅ Reworked all PaymentPlan pages to follow InvoiceShelf's standard UI composition: `BasePage`, `BasePageHeader`, breadcrumbs, `BaseCard`, shared form controls, `BaseTable`, `BaseTablePagination`, `BaseEmptyPlaceholder`, `BaseErrorAlert`, `BaseButton`, `BaseIcon`, `BaseSpinner`, and `BaseFormatMoney`.
 - ✅ Removed PaymentPlan-specific card, button, input, select, table, badge, SVG, and pagination styling from the list, create, detail, and edit screens while preserving the existing workflow and API behavior.
 - ✅ Frontend verification passed: `pnpm lint`, `pnpm build`, and no PaymentPlan-specific errors were reported by `pnpm typecheck`; the remaining typecheck failures are pre-existing core/dependency issues outside `Modules/PaymentPlan`.
@@ -1680,8 +1695,8 @@ The Payment Plan therefore **organizes and schedules financial obligations witho
 - ✅ `php vendor/bin/invoiceshelf-module validate-package Modules/PaymentPlan` passed.
 - ✅ `php vendor/bin/pint --dirty --format agent` passed.
 - ✅ `php artisan test --compact Modules\PaymentPlan\tests\Unit` passed: 25 tests, 52 assertions.
-- ✅ `php artisan test --compact Modules\PaymentPlan\tests\Feature` passed: 29 tests, 121 assertions.
-- ✅ `php artisan test --compact Modules\PaymentPlan\tests\Feature\PaymentPlanApiTest.php` passed: 21 tests, 90 assertions.
+- ✅ `php artisan test --compact Modules\PaymentPlan\tests\Feature` passed: 30 tests, 127 assertions.
+- ✅ `php artisan test --compact Modules\PaymentPlan\tests\Feature\PaymentPlanApiTest.php` passed: 22 tests, 96 assertions.
 - ✅ `php artisan test --compact Modules\PaymentPlan\tests\Feature\PaymentPlanPaymentIntegrationTest.php` passed: 7 tests, 28 assertions.
 - ✅ `php -l` passed for changed PaymentPlan and host adapter PHP files.
 - ✅ Module source no longer imports InvoiceShelf Eloquent/domain classes; host invoice/customer reads and invoice creation are behind scalar contracts.
@@ -1689,6 +1704,7 @@ The Payment Plan therefore **organizes and schedules financial obligations witho
 - ✅ PaymentPlan resources, policies, and payment integration tests now respect the module boundary after removing module-side host Eloquent relationships.
 - ✅ `pnpm lint` passed.
 - ✅ `pnpm build` passed.
+- ✅ `pnpm typecheck` reports no errors under `Modules/PaymentPlan`; its non-zero result is from existing core/dependency typing errors.
 - 🔵 `php artisan test --compact` timed out after 15 minutes without a final result.
 - 🔴 `php artisan test --compact --parallel --processes=4` stopped on unrelated `CustomerStatementTest` Dompdf memory exhaustion.
 

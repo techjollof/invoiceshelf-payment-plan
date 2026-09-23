@@ -110,6 +110,7 @@ class PaymentPlanController extends Controller
             financedAmount: 0, // Calculated in service
             financedTotal: 0, // Calculated in service
             scheduleType: $data['schedule_type'],
+            invoiceGenerationMode: $data['invoice_generation_mode'] ?? PaymentPlan::INVOICE_GENERATION_CHILD,
             installmentCount: $data['installment_count'],
             frequency: $data['frequency'] ?? null,
             firstDueDate: $data['first_due_date'] ?? null,
@@ -165,6 +166,7 @@ class PaymentPlanController extends Controller
             financedAmount: $paymentPlan->financed_amount,
             financedTotal: $paymentPlan->financed_total,
             scheduleType: $data['schedule_type'] ?? $paymentPlan->schedule_type,
+            invoiceGenerationMode: $data['invoice_generation_mode'] ?? $paymentPlan->invoice_generation_mode,
             installmentCount: $data['installment_count'] ?? $paymentPlan->installment_count,
             frequency: $data['frequency'] ?? $paymentPlan->frequency,
             firstDueDate: $data['first_due_date'] ?? $paymentPlan->first_due_date?->format('Y-m-d'),

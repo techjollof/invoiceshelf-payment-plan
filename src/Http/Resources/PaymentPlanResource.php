@@ -42,6 +42,7 @@ class PaymentPlanResource extends JsonResource
             'interest_amount' => $plan->interest_amount,
             'financed_total' => $plan->financed_total,
             'schedule_type' => $plan->schedule_type,
+            'invoice_generation_mode' => $plan->invoice_generation_mode,
             'installment_count' => $plan->installment_count,
             'frequency' => $plan->frequency,
             'first_due_date' => $plan->first_due_date?->format('Y-m-d'),

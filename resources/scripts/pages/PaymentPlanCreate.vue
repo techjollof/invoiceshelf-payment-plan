@@ -3,11 +3,16 @@ import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { invoiceService } from '@/scripts/api/services/invoice.service'
 import type { Invoice } from '@/scripts/types/domain/invoice'
+import { formatMoney as formatCurrency } from '@/scripts/utils/format-money'
+import type { CurrencyConfig } from '@/scripts/utils/format-money'
 import { usePaymentPlanStore } from '../stores/payment-plan'
 import { paymentPlanApi } from '../services/api'
 import type { PaymentPlan } from '../types'
 
 interface LinkedPaymentPlan extends Pick<PaymentPlan, 'id' | 'reference' | 'status' | 'financed_total'> {}
+
+type Frequency = 'weekly' | 'biweekly' | 'monthly' | 'quarterly'
+type InvoiceGenerationMode = 'child' | 'independent'
 
 const router = useRouter()
 const route = useRoute()
@@ -22,55 +27,77 @@ const form = reactive({
   original_invoice_id: null as number | null,
   reference: '',
   original_amount: 0,
-  down_payment_amount: 0,
+  down_payment_amount: '0',
   interest_type: 'none' as 'none' | 'percentage' | 'fixed',
-  interest_rate: 0,
-  interest_amount: 0,
+  interest_rate: '0',
+  interest_amount: '0',
   schedule_type: 'automatic' as 'automatic' | 'manual',
   installment_count: 12,
-  frequency: 'monthly' as 'weekly' | 'biweekly' | 'monthly' | 'quarterly',
-  first_due_date: '',
+  frequency: 'monthly' as Frequency,
+  first_due_date: getDefaultFirstDueDate(),
+  invoice_generation_mode: 'child' as InvoiceGenerationMode,
 })
 
 const originalInvoice = ref<Invoice | null>(null)
 const invoices = ref<Invoice[]>([])
 const linkedPlans = ref<LinkedPaymentPlan[]>([])
 const linkedPlansLoading = ref(false)
-const manualInstallments = ref<Array<{ due_date: string; amount: number }>>([])
+const manualInstallments = ref<Array<{ due_date: string; amount: string }>>([])
 
 const invoiceOptions = computed(() =>
   invoices.value.map((invoice) => ({
     id: invoice.id,
-    label: `${invoice.invoice_number} - ${invoice.customer?.name || 'Customer'} - ${formatMoney(invoice.due_amount)} outstanding`,
+    label: `${invoice.invoice_number} - ${invoice.customer?.name || 'Customer'} - ${formatMoney(
+      invoice.due_amount,
+      invoice.currency ?? invoice.customer?.currency,
+    )} outstanding`,
   })),
 )
 
-const frequencyOptions = [
+const frequencyOptions: Array<{ id: Frequency; label: string }> = [
   { id: 'weekly', label: 'Weekly' },
   { id: 'biweekly', label: 'Bi-weekly' },
   { id: 'monthly', label: 'Monthly' },
   { id: 'quarterly', label: 'Quarterly' },
 ]
 
-const financedBalance = computed(() => form.original_amount - form.down_payment_amount)
+const originalAmountMajor = computed(() => form.original_amount / 100)
+const installmentCount = computed(() => toCount(form.installment_count))
+const downPaymentAmountMinor = computed(() => toMinor(form.down_payment_amount))
+const financedBalance = computed(() => form.original_amount - downPaymentAmountMinor.value)
 const interestAmount = computed(() => {
   if (form.interest_type === 'percentage') {
-    return Math.round((financedBalance.value * form.interest_rate) / 10000)
+    return Math.round((financedBalance.value * parsePercentage(form.interest_rate)) / 100)
   }
-  return form.interest_type === 'fixed' ? form.interest_amount : 0
+  return form.interest_type === 'fixed' ? toMinor(form.interest_amount) : 0
 })
 const financedTotal = computed(() => financedBalance.value + interestAmount.value)
 const manualScheduleTotal = computed(() =>
-  manualInstallments.value.reduce((total, installment) => total + Number(installment.amount || 0), 0),
+  manualInstallments.value.reduce((total, installment) => total + toMinor(installment.amount), 0),
 )
 
 async function loadInvoices(): Promise<void> {
   try {
     const response = await invoiceService.list({ limit: 'all' })
+    const plansResponse = await paymentPlanApi.list({ limit: 'all' })
+    const usedInvoiceIds = new Set<number>()
+
+    plansResponse.data.forEach((plan) => {
+      if (typeof plan.original_invoice?.id === 'number') {
+        usedInvoiceIds.add(plan.original_invoice.id)
+      }
+
+      plan.installments.forEach((installment) => {
+        if (typeof installment.invoice_id === 'number') {
+          usedInvoiceIds.add(installment.invoice_id)
+        }
+      })
+    })
+
     invoices.value = response.data.filter(
       (invoice: Invoice) =>
         invoice.paid_status === 'UNPAID' || invoice.paid_status === 'PARTIALLY_PAID',
-    )
+    ).filter((invoice: Invoice) => !usedInvoiceIds.has(invoice.id))
 
     const invoiceId = Number(route.query.invoice)
     if (invoiceId && invoices.value.some((invoice) => invoice.id === invoiceId)) {
@@ -94,7 +121,7 @@ async function onInvoiceChange(): Promise<void> {
   originalInvoice.value = invoice
   form.original_amount = invoice.total
   form.reference = `${invoice.invoice_number}-PP-001`
-  form.down_payment_amount = 0
+  form.down_payment_amount = '0'
   linkedPlansLoading.value = true
 
   try {
@@ -113,15 +140,19 @@ function validateStep1(): boolean {
 }
 
 function validateStep2(): boolean {
-  return form.down_payment_amount >= 0 && form.down_payment_amount <= form.original_amount
+  const downPaymentAmount = toMinor(form.down_payment_amount)
+
+  return downPaymentAmount >= 0 && downPaymentAmount <= form.original_amount
 }
 
 function validateStep3(): boolean {
   if (form.interest_type === 'percentage') {
-    return form.interest_rate >= 0 && form.interest_rate <= 10000
+    const rate = parsePercentage(form.interest_rate)
+
+    return rate >= 0 && rate <= 100
   }
   if (form.interest_type === 'fixed') {
-    return form.interest_amount >= 0
+    return toMinor(form.interest_amount) >= 0
   }
   return true
 }
@@ -130,14 +161,14 @@ function validateStep4(): boolean {
   if (financedTotal.value <= 0) return true
 
   if (form.schedule_type === 'automatic') {
-    return form.installment_count > 0 && !!form.first_due_date
+    return installmentCount.value > 0 && !!form.first_due_date
   }
 
   return (
-    form.installment_count > 0 &&
-    manualInstallments.value.length === form.installment_count &&
+    installmentCount.value > 0 &&
+    manualInstallments.value.length === installmentCount.value &&
     manualInstallments.value.every(
-      (installment) => installment.due_date && installment.amount > 0,
+      (installment) => installment.due_date && toMinor(installment.amount) > 0,
     ) &&
     manualScheduleTotal.value === financedTotal.value
   )
@@ -165,17 +196,27 @@ async function submit(): Promise<void> {
   error.value = null
 
   try {
+    const firstDueDate = form.schedule_type === 'manual'
+      ? manualInstallments.value[0]?.due_date || form.first_due_date
+      : form.first_due_date
+
     const data = {
       original_invoice_id: form.original_invoice_id!,
-      down_payment_amount: form.down_payment_amount,
+      down_payment_amount: toMinor(form.down_payment_amount),
       interest_type: form.interest_type,
-      interest_rate: form.interest_type === 'percentage' ? form.interest_rate : 0,
-      interest_amount: form.interest_type === 'fixed' ? form.interest_amount : 0,
+      interest_rate: form.interest_type === 'percentage' ? Math.round(parsePercentage(form.interest_rate) * 100) : 0,
+      interest_amount: form.interest_type === 'fixed' ? toMinor(form.interest_amount) : 0,
       schedule_type: form.schedule_type,
-      installment_count: form.installment_count,
-      frequency: form.schedule_type === 'automatic' ? form.frequency : undefined,
-      first_due_date: form.schedule_type === 'automatic' ? form.first_due_date : undefined,
-      installments: form.schedule_type === 'manual' ? manualInstallments.value : undefined,
+      installment_count: installmentCount.value,
+      frequency: form.frequency,
+      first_due_date: firstDueDate,
+      installments: form.schedule_type === 'manual'
+        ? manualInstallments.value.map((installment) => ({
+          due_date: installment.due_date,
+          amount: toMinor(installment.amount),
+        }))
+        : undefined,
+      invoice_generation_mode: form.invoice_generation_mode,
     }
 
     const plan = await store.createPlan(data)
@@ -187,29 +228,72 @@ async function submit(): Promise<void> {
   }
 }
 
-function formatMoney(amount: number): string {
-  return new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency: 'USD',
-  }).format(amount / 100)
+function toMinor(amount: string | number): number {
+  const parsed = Number(String(amount || 0).replace(/,/g, ''))
+
+  return Number.isFinite(parsed) ? Math.round(parsed * 100) : 0
+}
+
+function parsePercentage(rate: string | number): number {
+  const parsed = Number(String(rate || 0).replace(/,/g, ''))
+
+  return Number.isFinite(parsed) ? parsed : 0
+}
+
+function toCount(value: string | number): number {
+  const parsed = Number(value || 0)
+
+  return Number.isFinite(parsed) ? Math.max(0, Math.trunc(parsed)) : 0
+}
+
+function formatMoney(amount: number, currency?: CurrencyConfig | null): string {
+  return formatCurrency(amount, currency ?? originalInvoice.value?.currency ?? originalInvoice.value?.customer?.currency ?? undefined)
+}
+
+function formatDateInput(date: Date): string {
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+
+  return `${year}-${month}-${day}`
+}
+
+function getDefaultFirstDueDate(): string {
+  const date = new Date()
+  date.setMonth(date.getMonth() + 1, 1)
+
+  return formatDateInput(date)
+}
+
+function getManualDueDate(index: number): string {
+  const date = new Date(`${form.first_due_date}T00:00:00`)
+
+  if (form.frequency === 'weekly') date.setDate(date.getDate() + index * 7)
+  if (form.frequency === 'biweekly') date.setDate(date.getDate() + index * 14)
+  if (form.frequency === 'monthly') date.setMonth(date.getMonth() + index)
+  if (form.frequency === 'quarterly') date.setMonth(date.getMonth() + index * 3)
+
+  return formatDateInput(date)
 }
 
 onMounted(() => {
   void loadInvoices()
-
-  const nextMonth = new Date()
-  nextMonth.setMonth(nextMonth.getMonth() + 1)
-  nextMonth.setDate(1)
-  form.first_due_date = nextMonth.toISOString().split('T')[0]
 })
 
 watch(
-  () => form.installment_count,
-  (count) => {
-    const next = Math.max(0, Number(count || 0))
+  () => [form.schedule_type, form.installment_count] as const,
+  ([scheduleType, count]) => {
+    if (scheduleType !== 'manual') {
+      return
+    }
+
+    const next = toCount(count)
 
     while (manualInstallments.value.length < next) {
-      manualInstallments.value.push({ due_date: '', amount: 0 })
+      manualInstallments.value.push({
+        due_date: getManualDueDate(manualInstallments.value.length),
+        amount: '0',
+      })
     }
 
     manualInstallments.value.splice(next)
@@ -319,11 +403,11 @@ watch(
             </BaseInputGroup>
             <BaseInputGroup label="Down payment" required>
               <BaseInput
-                v-model.number="form.down_payment_amount"
+                v-model="form.down_payment_amount"
                 type="number"
                 min="0"
-                :max="form.original_amount"
-                step="1"
+                :max="originalAmountMajor"
+                step="0.01"
               />
             </BaseInputGroup>
           </BaseInputGrid>
@@ -350,10 +434,16 @@ watch(
                 value="percentage"
                 label="Percentage"
               />
-              <BaseInputGroup v-if="form.interest_type === 'percentage'" label="Rate (basis points)">
-                <BaseInput v-model.number="form.interest_rate" type="number" min="0" max="10000" step="1" />
+              <BaseInputGroup v-if="form.interest_type === 'percentage'" label="Rate (%)">
+                <BaseInput
+                  v-model="form.interest_rate"
+                  type="number"
+                  min="0"
+                  max="100"
+                  step="0.01"
+                  inline-addon="%"
+                />
               </BaseInputGroup>
-              <span v-if="form.interest_type === 'percentage'" class="pb-2 text-sm text-muted">10000 = 100%</span>
             </div>
             <div class="flex flex-wrap items-end gap-3">
               <BaseRadio
@@ -364,7 +454,7 @@ watch(
                 label="Fixed amount"
               />
               <BaseInputGroup v-if="form.interest_type === 'fixed'" label="Interest amount">
-                <BaseInput v-model.number="form.interest_amount" type="number" min="0" step="1" />
+                <BaseInput v-model="form.interest_amount" type="number" min="0" step="0.01" />
               </BaseInputGroup>
             </div>
           </div>
@@ -398,7 +488,7 @@ watch(
           <div v-if="form.schedule_type === 'automatic'" class="ml-7 space-y-4 border-l border-line-light pl-4">
             <BaseInputGrid>
               <BaseInputGroup label="Installment count" required>
-                <BaseInput v-model.number="form.installment_count" type="number" min="1" max="1000" />
+                <BaseInput v-model="form.installment_count" type="number" min="1" max="1000" />
               </BaseInputGroup>
               <BaseInputGroup label="Frequency" required>
                 <BaseSelectInput
@@ -416,7 +506,7 @@ watch(
             <div class="rounded-lg bg-surface-secondary p-4 text-sm text-muted">
               Approximate installment:
               <BaseFormatMoney
-                :amount="Math.round(financedTotal / form.installment_count)"
+                :amount="installmentCount > 0 ? Math.round(financedTotal / installmentCount) : 0"
                 class="font-semibold text-heading"
               />
               <span> (the final installment absorbs rounding)</span>
@@ -433,7 +523,15 @@ watch(
 
           <div v-if="form.schedule_type === 'manual'" class="ml-7 space-y-4 border-l border-line-light pl-4">
             <BaseInputGroup label="Installment count" class="max-w-48" required>
-              <BaseInput v-model.number="form.installment_count" type="number" min="1" max="1000" />
+              <BaseInput v-model="form.installment_count" type="number" min="1" max="1000" />
+            </BaseInputGroup>
+            <BaseInputGroup label="Frequency" required class="max-w-64">
+              <BaseSelectInput
+                v-model="form.frequency"
+                :options="frequencyOptions"
+                value-prop="id"
+                label-key="label"
+              />
             </BaseInputGroup>
 
             <div class="overflow-x-auto rounded-lg border border-line-default">
@@ -452,7 +550,13 @@ watch(
                       <BaseInput v-model="installment.due_date" type="date" />
                     </td>
                     <td class="px-4 py-3">
-                      <BaseInput v-model.number="installment.amount" type="number" min="1" step="1" />
+                      <BaseInput
+                        v-model="installment.amount"
+                        type="number"
+                        min="0.01"
+                        :max="financedTotal / 100"
+                        step="0.01"
+                      />
                     </td>
                   </tr>
                 </tbody>
@@ -468,8 +572,34 @@ watch(
                 <span class="text-body">Financed total</span>
                 <BaseFormatMoney :amount="financedTotal" class="font-semibold text-heading" />
               </div>
+              <p v-if="manualScheduleTotal > financedTotal" class="text-alert-error-text">
+                Manual schedule total cannot exceed the financed total.
+              </p>
+              <p v-else-if="manualScheduleTotal < financedTotal" class="text-alert-warning-text">
+                Manual schedule total must equal the financed total before continuing.
+              </p>
             </div>
           </div>
+        </section>
+
+        <section v-if="step === 4" class="space-y-3 border-t border-line-default pt-6">
+          <h3 class="text-base font-semibold text-heading">Generated invoice relationship</h3>
+          <BaseRadio
+            v-model="form.invoice_generation_mode"
+            id="invoice-generation-child"
+            name="invoice-generation-mode"
+            value="child"
+            label="Child invoice of parent"
+          />
+          <p class="ml-7 text-sm text-muted">Recommended. Links each generated invoice to the selected parent through the Payment Plan.</p>
+          <BaseRadio
+            v-model="form.invoice_generation_mode"
+            id="invoice-generation-independent"
+            name="invoice-generation-mode"
+            value="independent"
+            label="Independent invoice"
+          />
+          <p class="ml-7 text-sm text-muted">Creates a standalone invoice without a parent invoice link.</p>
         </section>
 
         <section v-if="step === 5" class="space-y-4">
@@ -493,7 +623,7 @@ watch(
             </div>
             <div class="flex justify-between gap-4 px-4 py-3 text-sm">
               <dt class="text-muted">Down payment</dt>
-              <dd class="font-medium text-heading"><BaseFormatMoney :amount="form.down_payment_amount" /></dd>
+              <dd class="font-medium text-heading"><BaseFormatMoney :amount="downPaymentAmountMinor" /></dd>
             </div>
             <div class="flex justify-between gap-4 px-4 py-3 text-sm">
               <dt class="text-muted">Interest</dt>
@@ -505,11 +635,13 @@ watch(
             </div>
             <div class="flex justify-between gap-4 px-4 py-3 text-sm">
               <dt class="text-muted">Installments</dt>
-              <dd class="font-medium text-heading">{{ form.installment_count }}</dd>
+              <dd class="font-medium text-heading">{{ installmentCount }}</dd>
             </div>
             <div class="flex justify-between gap-4 px-4 py-3 text-sm">
               <dt class="text-muted">Schedule</dt>
-              <dd class="font-medium capitalize text-heading">{{ form.schedule_type }}{{ form.schedule_type === 'automatic' ? ` (${form.frequency})` : '' }}</dd>
+            <dd class="font-medium capitalize text-heading">
+              {{ form.schedule_type }} ({{ form.frequency }})
+            </dd>
             </div>
           </dl>
         </section>

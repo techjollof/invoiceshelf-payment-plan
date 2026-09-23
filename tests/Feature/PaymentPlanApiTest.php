@@ -143,6 +143,7 @@ class PaymentPlanApiTest extends TestCase
         $this->assertEquals(300000, $response->json('data.financed_amount'));
         $this->assertEquals(30000, $response->json('data.interest_amount'));
         $this->assertEquals(330000, $response->json('data.financed_total'));
+        $this->assertSame('child', $response->json('data.invoice_generation_mode'));
 
         $plan = PaymentPlan::find($response->json('data.id'));
         $this->assertNotNull($plan);
@@ -216,28 +217,31 @@ class PaymentPlanApiTest extends TestCase
         $this->assertSame($this->invoice->invoice_number.'-PP-001', $response->json('data.reference'));
     }
 
-    public function test_generated_payment_plan_references_increment_per_original_invoice(): void
+    public function test_original_invoice_cannot_have_multiple_payment_plans(): void
     {
         $this->setUpTestData();
 
-        foreach ([1, 2] as $index) {
-            $response = $this->withHeader('company', (string) $this->company->id)
-                ->postJson('/api/v1/payment-plans', [
-                    'original_invoice_id' => $this->invoice->id,
-                    'original_amount' => 500000,
-                    'down_payment_amount' => 200000,
-                    'interest_type' => 'none',
-                    'interest_rate' => 0,
-                    'interest_amount' => 0,
-                    'schedule_type' => 'automatic',
-                    'installment_count' => 30,
-                    'frequency' => 'monthly',
-                    'first_due_date' => '2026-10-01',
-                ]);
+        $payload = [
+            'original_invoice_id' => $this->invoice->id,
+            'original_amount' => 500000,
+            'down_payment_amount' => 200000,
+            'interest_type' => 'none',
+            'interest_rate' => 0,
+            'interest_amount' => 0,
+            'schedule_type' => 'automatic',
+            'installment_count' => 30,
+            'frequency' => 'monthly',
+            'first_due_date' => '2026-10-01',
+        ];
 
-            $response->assertStatus(201);
-            $this->assertSame($this->invoice->invoice_number.'-PP-'.str_pad((string) $index, 3, '0', STR_PAD_LEFT), $response->json('data.reference'));
-        }
+        $this->withHeader('company', (string) $this->company->id)
+            ->postJson('/api/v1/payment-plans', $payload)
+            ->assertStatus(201);
+
+        $this->withHeader('company', (string) $this->company->id)
+            ->postJson('/api/v1/payment-plans', $payload)
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('original_invoice_id');
     }
 
     public function test_create_payment_plan_zero_down_payment(): void
@@ -499,15 +503,49 @@ class PaymentPlanApiTest extends TestCase
         $this->assertSame(12345, $invoice->due_amount);
         $this->assertNotNull($invoice->invoice_number);
         $this->assertNull($invoice->related_invoice_id);
+        $this->assertSame($plan->original_invoice_id, $plan->fresh()->original_invoice_id);
         $this->assertCount(1, $invoice->items);
         $this->assertSame(12345, $invoice->items->first()->price);
         $this->assertStringContainsString('Payment Plan Installment 1 of 30', $invoice->items->first()->name);
+        $this->assertStringContainsString('Relationship: Child invoice of parent', $invoice->items->first()->name);
 
         $secondResponse = $this->withHeader('company', (string) $this->company->id)
             ->postJson("/api/v1/payment-plans/{$plan->id}/installments/{$installment->id}/generate-invoice");
 
         $secondResponse->assertStatus(200)
             ->assertJsonPath('invoice.id', $invoice->id);
+    }
+
+    public function test_generate_independent_installment_invoice(): void
+    {
+        $this->setUpTestData();
+        $plan = PaymentPlan::factory()->create([
+            'company_id' => $this->company->id,
+            'original_invoice_id' => $this->invoice->id,
+            'customer_id' => $this->customer->id,
+            'reference' => 'PP-INDEPENDENT',
+            'original_amount' => 500000,
+            'financed_amount' => 300000,
+            'financed_total' => 300000,
+            'invoice_generation_mode' => PaymentPlan::INVOICE_GENERATION_INDEPENDENT,
+            'status' => PaymentPlan::STATUS_ACTIVE,
+        ]);
+        $installment = PaymentPlanInstallment::factory()->create([
+            'company_id' => $this->company->id,
+            'payment_plan_id' => $plan->id,
+            'installment_number' => 1,
+            'due_date' => '2026-10-01',
+            'amount' => 12345,
+        ]);
+
+        $this->withHeader('company', (string) $this->company->id)
+            ->postJson("/api/v1/payment-plans/{$plan->id}/installments/{$installment->id}/generate-invoice")
+            ->assertStatus(200);
+
+        $invoice = Invoice::with('items')->findOrFail($installment->fresh()->invoice_id);
+
+        $this->assertNull($invoice->related_invoice_id);
+        $this->assertStringContainsString('Relationship: Independent invoice', $invoice->items->first()->name);
     }
 
     public function test_cancel_payment_plan(): void

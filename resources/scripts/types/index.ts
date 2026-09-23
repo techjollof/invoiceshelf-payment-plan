@@ -22,6 +22,7 @@ export interface PaymentPlan {
   interest_amount: number;
   financed_total: number;
   schedule_type: 'automatic' | 'manual';
+  invoice_generation_mode: 'child' | 'independent';
   installment_count: number;
   frequency: string | null;
   first_due_date: string | null;
@@ -80,6 +81,7 @@ export interface CreatePaymentPlanData {
   installment_count: number;
   frequency?: string;
   first_due_date?: string;
+  invoice_generation_mode?: 'child' | 'independent';
   installments?: Array<{
     due_date: string;
     amount: number;

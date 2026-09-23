@@ -89,15 +89,20 @@ class PaymentPlanInvoiceService
             'description' => $this->getInstallmentDescription($plan, $installment),
             'reference' => $plan->reference.'-INST-'.$installment->installment_number,
             'template_name' => $this->originalInvoice($plan)['template_name'] ?? 'invoice1',
+            'invoice_generation_mode' => $plan->invoice_generation_mode,
         ];
     }
 
     private function getInstallmentDescription(PaymentPlan $plan, PaymentPlanInstallment $installment): string
     {
         $originalInvoice = $this->originalInvoice($plan);
+        $relationship = $plan->invoice_generation_mode === PaymentPlan::INVOICE_GENERATION_CHILD
+            ? 'Child invoice of parent'
+            : 'Independent invoice';
 
         return "Payment Plan Installment {$installment->installment_number} of {$plan->installment_count}\n"
             .'Original Invoice: '.$originalInvoice['invoice_number']."\n"
+            ."Relationship: {$relationship}\n"
             ."Payment Plan: {$plan->reference}";
     }
 

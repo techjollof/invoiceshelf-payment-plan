@@ -336,6 +336,12 @@ onMounted(() => {
               <dt class="text-muted">Frequency</dt>
               <dd class="capitalize text-body">{{ plan.frequency }}</dd>
             </div>
+            <div class="flex justify-between gap-4 py-3 text-sm">
+              <dt class="text-muted">Generated invoice</dt>
+              <dd class="text-body">
+                {{ plan.invoice_generation_mode === 'child' ? 'Child of parent' : 'Independent' }}
+              </dd>
+            </div>
             <div v-if="plan.first_due_date" class="flex justify-between gap-4 py-3 text-sm">
               <dt class="text-muted">First due</dt>
               <dd class="text-body">{{ formatDate(plan.first_due_date) }}</dd>

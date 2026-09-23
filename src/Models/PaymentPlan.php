@@ -49,6 +49,10 @@ class PaymentPlan extends Model
 
     public const SCHEDULE_MANUAL = 'manual';
 
+    public const INVOICE_GENERATION_CHILD = 'child';
+
+    public const INVOICE_GENERATION_INDEPENDENT = 'independent';
+
     public function installments(): HasMany
     {
         return $this->hasMany(PaymentPlanInstallment::class, 'payment_plan_id');

@@ -23,6 +23,7 @@ class PaymentPlanFactory extends Factory
             'interest_amount' => 0,
             'financed_total' => 0,
             'schedule_type' => PaymentPlan::SCHEDULE_AUTOMATIC,
+            'invoice_generation_mode' => PaymentPlan::INVOICE_GENERATION_CHILD,
             'installment_count' => $this->faker->numberBetween(1, 60),
             'frequency' => 'monthly',
             'first_due_date' => $this->faker->date(),

@@ -26,6 +26,7 @@ class UpdatePaymentPlanRequest extends FormRequest
             'interest_rate' => ['sometimes', 'integer', 'min:0', 'max:10000'],
             'interest_amount' => ['sometimes', 'integer', 'min:0'],
             'schedule_type' => ['sometimes', 'string', 'in:automatic,manual'],
+            'invoice_generation_mode' => ['sometimes', 'string', 'in:child,independent'],
             'installment_count' => ['sometimes', 'integer', 'min:0', 'max:1000'],
             'frequency' => ['nullable', 'string', 'in:weekly,biweekly,monthly,quarterly'],
             'first_due_date' => ['nullable', 'date'],
@@ -78,7 +79,7 @@ class UpdatePaymentPlanRequest extends FormRequest
                 }
 
                 if ($financedTotal > 0 && ! $this->input('frequency', $paymentPlan?->frequency)) {
-                    $validator->errors()->add('frequency', 'Frequency is required for automatic schedules.');
+                    $validator->errors()->add('frequency', 'Frequency is required when there is a financed balance.');
                 }
 
                 if ($financedTotal > 0 && ! $this->input('first_due_date', $paymentPlan?->first_due_date)) {
@@ -103,6 +104,10 @@ class UpdatePaymentPlanRequest extends FormRequest
 
             if ($financedTotal <= 0) {
                 return;
+            }
+
+            if (! $this->input('frequency', $paymentPlan?->frequency)) {
+                $validator->errors()->add('frequency', 'Frequency is required when there is a financed balance.');
             }
 
             if ($installmentCount < 1) {

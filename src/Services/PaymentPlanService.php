@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\PaymentPlan\Services;
 
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Modules\PaymentPlan\Contracts\Host\CustomerReader;
 use Modules\PaymentPlan\Contracts\Host\InvoiceReader;
 use Modules\PaymentPlan\DTOs\PaymentPlanData;
@@ -48,6 +49,15 @@ class PaymentPlanService
                 throw new \InvalidArgumentException('Customer does not belong to this company');
             }
 
+            if (PaymentPlan::query()
+                ->where('company_id', $data->companyId)
+                ->where('original_invoice_id', $data->originalInvoiceId)
+                ->exists()) {
+                throw ValidationException::withMessages([
+                    'original_invoice_id' => 'The selected invoice already has a payment plan.',
+                ]);
+            }
+
             $originalAmount = (int) $originalInvoice['total'];
             $financedAmount = $originalAmount - $data->downPaymentAmount;
 
@@ -85,6 +95,10 @@ class PaymentPlanService
                 $schedule = $data->installments;
             }
 
+            $firstDueDate = $financedTotal > 0
+                ? ($this->firstDueDate($schedule) ?? $data->firstDueDate)
+                : null;
+
             $plan = PaymentPlan::create([
                 'company_id' => $data->companyId,
                 'original_invoice_id' => $data->originalInvoiceId,
@@ -99,9 +113,10 @@ class PaymentPlanService
                 'financed_amount' => $financedAmount,
                 'financed_total' => $financedTotal,
                 'schedule_type' => $data->scheduleType,
+                'invoice_generation_mode' => $data->invoiceGenerationMode,
                 'installment_count' => $installmentCount,
                 'frequency' => $financedTotal > 0 ? $data->frequency : null,
-                'first_due_date' => $financedTotal > 0 ? $data->firstDueDate : null,
+                'first_due_date' => $firstDueDate,
                 'last_due_date' => $financedTotal > 0 ? ($this->lastDueDate($schedule) ?? $data->lastDueDate) : null,
             ]);
 
@@ -253,9 +268,9 @@ class PaymentPlanService
             $plan->financed_amount = $financedAmount;
             $plan->financed_total = $financedTotal;
             $plan->schedule_type = $data->scheduleType;
+            $plan->invoice_generation_mode = $data->invoiceGenerationMode;
             $plan->installment_count = $installmentCount;
             $plan->frequency = $financedTotal > 0 ? $data->frequency : null;
-            $plan->first_due_date = $financedTotal > 0 ? $data->firstDueDate : null;
             $schedule = [];
 
             if ($data->scheduleType === PaymentPlan::SCHEDULE_AUTOMATIC && $financedTotal > 0) {
@@ -270,6 +285,9 @@ class PaymentPlanService
                 $schedule = $data->installments;
             }
 
+            $plan->first_due_date = $financedTotal > 0
+                ? ($this->firstDueDate($schedule) ?? $data->firstDueDate)
+                : null;
             $plan->last_due_date = $financedTotal > 0 ? ($this->lastDueDate($schedule) ?? $data->lastDueDate) : null;
             $plan->save();
 
@@ -331,5 +349,16 @@ class PaymentPlanService
         $last = end($schedule);
 
         return is_array($last) ? $last['due_date'] : $last->dueDate;
+    }
+
+    private function firstDueDate(array $schedule): ?string
+    {
+        if (empty($schedule)) {
+            return null;
+        }
+
+        $first = reset($schedule);
+
+        return is_array($first) ? $first['due_date'] : $first->dueDate;
     }
 }
