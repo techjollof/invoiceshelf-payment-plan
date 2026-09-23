@@ -1,0 +1,232 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\PaymentPlan\Http\Controllers;
+
+use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Routing\Controller;
+use Modules\PaymentPlan\Actions\CancelPaymentPlan;
+use Modules\PaymentPlan\Actions\ConfirmPaymentPlan;
+use Modules\PaymentPlan\Actions\CreatePaymentPlan;
+use Modules\PaymentPlan\Contracts\Host\CustomerReader;
+use Modules\PaymentPlan\DTOs\PaymentPlanData;
+use Modules\PaymentPlan\Http\Requests\ConfirmPaymentPlanRequest;
+use Modules\PaymentPlan\Http\Requests\StorePaymentPlanRequest;
+use Modules\PaymentPlan\Http\Requests\UpdatePaymentPlanRequest;
+use Modules\PaymentPlan\Http\Resources\PaymentPlanCollection;
+use Modules\PaymentPlan\Http\Resources\PaymentPlanResource;
+use Modules\PaymentPlan\Models\PaymentPlan;
+use Modules\PaymentPlan\Services\PaymentPlanService;
+
+class PaymentPlanController extends Controller
+{
+    use AuthorizesRequests;
+
+    public function __construct(
+        private readonly CreatePaymentPlan $createAction,
+        private readonly ConfirmPaymentPlan $confirmAction,
+        private readonly CancelPaymentPlan $cancelAction,
+        private readonly PaymentPlanService $paymentPlanService,
+        private readonly CustomerReader $customerReader,
+    ) {}
+
+    public function index(Request $request): PaymentPlanCollection
+    {
+        $this->authorize('viewAny', PaymentPlan::class);
+
+        $query = PaymentPlan::whereCompany()->with('installments');
+
+        $filters = $request->only([
+            'status',
+            'customer_id',
+            'search',
+            'from_date',
+            'to_date',
+            'orderByField',
+            'orderBy',
+        ]);
+
+        $status = strtolower((string) ($filters['status'] ?? ''));
+
+        if ($status !== '' && $status !== 'all') {
+            $query->whereStatus($status);
+        }
+
+        if (! empty($filters['customer_id'])) {
+            $query->where('customer_id', $filters['customer_id']);
+        }
+
+        if (! empty($filters['search'])) {
+            $customerIds = $this->customerReader->searchCustomerIds(
+                (int) $request->header('company'),
+                (string) $filters['search']
+            );
+            $query->whereIn('customer_id', $customerIds);
+        }
+
+        if (! empty($filters['from_date']) && ! empty($filters['to_date'])) {
+            $query->whereBetween('created_at', [
+                $filters['from_date'],
+                $filters['to_date'],
+            ]);
+        }
+
+        $sortField = in_array($filters['orderByField'] ?? '', ['reference', 'status', 'created_at', 'updated_at'], true)
+            ? $filters['orderByField']
+            : 'created_at';
+        $sortDirection = strtolower((string) ($filters['orderBy'] ?? 'desc')) === 'asc' ? 'asc' : 'desc';
+
+        $query->orderBy($sortField, $sortDirection);
+
+        $limit = $request->get('limit', 15);
+
+        if ($limit === 'all') {
+            return new PaymentPlanCollection($query->get());
+        }
+
+        return new PaymentPlanCollection($query->paginate($limit));
+    }
+
+    public function store(StorePaymentPlanRequest $request): PaymentPlanResource
+    {
+        $this->authorize('create', PaymentPlan::class);
+
+        $data = $request->validated();
+
+        $paymentPlanData = new PaymentPlanData(
+            companyId: (int) request()->header('company'),
+            originalInvoiceId: $data['original_invoice_id'],
+            customerId: 0, // Will be resolved from invoice
+            reference: $data['reference'] ?? '',
+            status: PaymentPlan::STATUS_DRAFT,
+            originalAmount: 0,
+            downPaymentAmount: $data['down_payment_amount'],
+            interestType: $data['interest_type'],
+            interestRate: $data['interest_rate'],
+            interestAmount: $data['interest_amount'] ?? 0,
+            financedAmount: 0, // Calculated in service
+            financedTotal: 0, // Calculated in service
+            scheduleType: $data['schedule_type'],
+            installmentCount: $data['installment_count'],
+            frequency: $data['frequency'] ?? null,
+            firstDueDate: $data['first_due_date'] ?? null,
+            lastDueDate: null,
+            installments: $data['installments'] ?? [],
+        );
+
+        $plan = $this->createAction->handle($paymentPlanData);
+
+        return new PaymentPlanResource($plan->load('installments'));
+    }
+
+    public function show(PaymentPlan $paymentPlan): PaymentPlanResource
+    {
+        $this->authorize('view', $paymentPlan);
+
+        return new PaymentPlanResource(
+            $paymentPlan->load('installments')
+        );
+    }
+
+    public function update(UpdatePaymentPlanRequest $request, PaymentPlan $paymentPlan): PaymentPlanResource
+    {
+        $this->authorize('update', $paymentPlan);
+
+        if (! $this->paymentPlanService->canEditFinancials($paymentPlan)) {
+            return response()->json([
+                'message' => 'Cannot edit financial structure of an active plan with payments',
+            ], 422);
+        }
+
+        $data = $request->validated();
+        $installments = $data['installments'] ?? $paymentPlan->installments()
+            ->orderBy('installment_number')
+            ->get(['due_date', 'amount'])
+            ->map(fn ($installment) => [
+                'due_date' => $installment->due_date->format('Y-m-d'),
+                'amount' => $installment->amount,
+            ])
+            ->all();
+
+        $paymentPlanData = new PaymentPlanData(
+            companyId: (int) request()->header('company'),
+            originalInvoiceId: $paymentPlan->original_invoice_id,
+            customerId: $paymentPlan->customer_id,
+            reference: $data['reference'] ?? $paymentPlan->reference,
+            status: $paymentPlan->status,
+            originalAmount: $paymentPlan->original_amount,
+            downPaymentAmount: $data['down_payment_amount'] ?? $paymentPlan->down_payment_amount,
+            interestType: $data['interest_type'] ?? $paymentPlan->interest_type,
+            interestRate: $data['interest_rate'] ?? $paymentPlan->interest_rate,
+            interestAmount: $data['interest_amount'] ?? $paymentPlan->interest_amount,
+            financedAmount: $paymentPlan->financed_amount,
+            financedTotal: $paymentPlan->financed_total,
+            scheduleType: $data['schedule_type'] ?? $paymentPlan->schedule_type,
+            installmentCount: $data['installment_count'] ?? $paymentPlan->installment_count,
+            frequency: $data['frequency'] ?? $paymentPlan->frequency,
+            firstDueDate: $data['first_due_date'] ?? $paymentPlan->first_due_date?->format('Y-m-d'),
+            lastDueDate: $paymentPlan->last_due_date?->format('Y-m-d'),
+            installments: $installments,
+        );
+
+        $plan = $this->paymentPlanService->updateDraft($paymentPlan, $paymentPlanData);
+
+        return new PaymentPlanResource(
+            $plan->load('installments')
+        );
+    }
+
+    public function byInvoice(int $invoiceId): PaymentPlanCollection
+    {
+        $this->authorize('viewAny', PaymentPlan::class);
+
+        $plans = PaymentPlan::whereCompany()
+            ->where(function ($query) use ($invoiceId) {
+                $query->where('original_invoice_id', $invoiceId)
+                    ->orWhereHas('installments', fn ($installmentQuery) => $installmentQuery->where('invoice_id', $invoiceId));
+            })
+            ->with('installments')
+            ->orderByDesc('created_at')
+            ->get();
+
+        return new PaymentPlanCollection($plans);
+    }
+
+    public function confirm(ConfirmPaymentPlanRequest $request, PaymentPlan $paymentPlan): PaymentPlanResource
+    {
+        $this->authorize('update', $paymentPlan);
+
+        $plan = $this->confirmAction->handle($paymentPlan);
+
+        return new PaymentPlanResource(
+            $plan->load('installments')
+        );
+    }
+
+    public function cancel(PaymentPlan $paymentPlan): JsonResponse
+    {
+        $this->authorize('cancel', $paymentPlan);
+
+        $this->cancelAction->handle($paymentPlan);
+
+        return response()->json(['message' => 'Payment plan cancelled successfully']);
+    }
+
+    public function progress(PaymentPlan $paymentPlan): JsonResponse
+    {
+        $this->authorize('view', $paymentPlan);
+
+        $financialProgress = $this->paymentPlanService->getBalanceService()->calculateFinancialProgress($paymentPlan);
+        $installmentProgress = $this->paymentPlanService->getBalanceService()->calculateInstallmentProgress($paymentPlan);
+        $installments = $this->paymentPlanService->getBalanceService()->getInstallmentStatuses($paymentPlan);
+
+        return response()->json([
+            'financial' => $financialProgress,
+            'schedule' => $installmentProgress,
+            'installments' => $installments,
+        ]);
+    }
+}

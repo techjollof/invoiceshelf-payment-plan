@@ -1,0 +1,280 @@
+<script setup lang="ts">
+import { computed, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
+import { usePaymentPlanStore } from '../stores/payment-plan'
+import type { PaymentPlan } from '../types'
+
+interface PaymentPlanRow extends PaymentPlan {
+  paid_amount: number
+  outstanding_amount: number
+  customer_name: string
+  invoice_number: string
+}
+
+const router = useRouter()
+const store = usePaymentPlanStore()
+
+const search = ref('')
+const statusFilter = ref('ALL')
+const showFilters = ref(false)
+const loading = computed(() => store.loading)
+
+const statusOptions = [
+  { id: 'ALL', label: 'All statuses' },
+  { id: 'draft', label: 'Draft' },
+  { id: 'active', label: 'Active' },
+  { id: 'completed', label: 'Completed' },
+  { id: 'cancelled', label: 'Cancelled' },
+]
+
+const plans = computed<PaymentPlanRow[]>(() => {
+  const term = search.value.trim().toLowerCase()
+
+  return store.plans
+    .filter((plan) => {
+      if (statusFilter.value !== 'ALL' && plan.status !== statusFilter.value) {
+        return false
+      }
+
+      if (!term) return true
+
+      return (
+        plan.reference.toLowerCase().includes(term) ||
+        plan.customer.name.toLowerCase().includes(term) ||
+        plan.original_invoice.invoice_number.toLowerCase().includes(term)
+      )
+    })
+    .map((plan) => ({
+      ...plan,
+      paid_amount: plan.financial_progress.paid,
+      outstanding_amount: plan.financial_progress.outstanding,
+      customer_name: plan.customer.name,
+      invoice_number: plan.original_invoice.invoice_number,
+    }))
+})
+
+const pagination = computed(() => ({
+  currentPage: store.pagination.current_page,
+  totalPages: store.pagination.last_page,
+  totalCount: store.pagination.total,
+  count: store.plans.length,
+  limit: store.pagination.per_page,
+}))
+
+const columns = [
+  {
+    key: 'reference',
+    label: 'Reference',
+    tdClass: 'font-medium text-heading',
+  },
+  { key: 'customer_name', label: 'Customer' },
+  { key: 'invoice_number', label: 'Original invoice' },
+  { key: 'financed_total', label: 'Financed total', tdClass: 'text-right' },
+  { key: 'paid_amount', label: 'Paid', tdClass: 'text-right' },
+  { key: 'outstanding_amount', label: 'Outstanding', tdClass: 'text-right' },
+  { key: 'progress', label: 'Progress', sortable: false },
+  { key: 'status_badge', label: 'Status', sortable: false },
+  { key: 'created_at', label: 'Created', tdClass: 'text-right', sortable: false },
+]
+
+function formatDate(dateString: string | null): string {
+  if (!dateString) return '-'
+  return new Date(dateString).toLocaleDateString()
+}
+
+function statusLabel(status: string): string {
+  return status.charAt(0).toUpperCase() + status.slice(1)
+}
+
+function statusClass(status: string): string {
+  const classes: Record<string, string> = {
+    draft: 'bg-surface-muted text-muted',
+    active: 'bg-primary-100 text-primary-700',
+    completed: 'bg-alert-success-bg text-alert-success-text',
+    cancelled: 'bg-alert-error-bg text-alert-error-text',
+  }
+
+  return classes[status] ?? 'bg-surface-muted text-muted'
+}
+
+async function loadPlans(page = 1): Promise<void> {
+  await store.fetchPlans({
+    status: statusFilter.value === 'ALL' ? undefined : statusFilter.value,
+    search: search.value.trim() || undefined,
+    page,
+  })
+}
+
+function clearFilter(): void {
+  search.value = ''
+  statusFilter.value = 'ALL'
+  void loadPlans()
+}
+
+function navigateToCreate(): void {
+  router.push('/admin/modules/payment-plan/create')
+}
+
+onMounted(() => {
+  void loadPlans()
+})
+</script>
+
+<template>
+  <BasePage>
+    <BasePageHeader title="Payment Plans">
+      <BaseBreadcrumb>
+        <BaseBreadcrumbItem title="Home" to="/admin/dashboard" />
+        <BaseBreadcrumbItem title="Payment Plans" to="#" active />
+      </BaseBreadcrumb>
+
+      <template #actions>
+        <BaseButton
+          variant="primary-outline"
+          @click="showFilters = !showFilters"
+        >
+          <template #left="slotProps">
+            <BaseIcon
+              :name="showFilters ? 'XMarkIcon' : 'FunnelIcon'"
+              :class="slotProps.class"
+            />
+          </template>
+          {{ showFilters ? 'Hide filters' : 'Filter' }}
+        </BaseButton>
+        <BaseButton variant="primary" class="ml-3" @click="navigateToCreate">
+          <template #left="slotProps">
+            <BaseIcon name="PlusIcon" :class="slotProps.class" />
+          </template>
+          Create Payment Plan
+        </BaseButton>
+      </template>
+    </BasePageHeader>
+
+    <BaseFilterWrapper :show="showFilters" class="mt-5" @clear="clearFilter">
+      <BaseInputGroup label="Search">
+        <BaseInput
+          v-model="search"
+          placeholder="Search reference, customer, or invoice"
+          @keyup.enter="loadPlans()"
+        >
+          <template #left="slotProps">
+            <BaseIcon name="MagnifyingGlassIcon" :class="slotProps.class" />
+          </template>
+        </BaseInput>
+      </BaseInputGroup>
+
+      <BaseInputGroup label="Status">
+        <BaseSelectInput
+          v-model="statusFilter"
+          :options="statusOptions"
+          value-prop="id"
+          label-key="label"
+          @update:model-value="loadPlans()"
+        />
+      </BaseInputGroup>
+    </BaseFilterWrapper>
+
+    <BaseEmptyPlaceholder
+      v-if="!loading && !plans.length"
+      title="No payment plans found"
+      description="Create a payment plan from an unpaid invoice."
+    >
+      <template #actions>
+        <BaseButton variant="primary-outline" @click="navigateToCreate">
+          <template #left="slotProps">
+            <BaseIcon name="PlusIcon" :class="slotProps.class" />
+          </template>
+          Create Payment Plan
+        </BaseButton>
+      </template>
+    </BaseEmptyPlaceholder>
+
+    <BaseTable
+      v-else
+      :data="plans"
+      :columns="columns"
+      :loading="loading"
+      :placeholder-count="5"
+      class="mt-5"
+    >
+      <template #cell-reference="{ row }">
+        <router-link
+          :to="`/admin/modules/payment-plan/${row.data.id}`"
+          class="font-medium text-primary-500 hover:text-primary-600"
+        >
+          {{ row.data.reference }}
+        </router-link>
+      </template>
+
+      <template #cell-customer_name="{ row }">
+        {{ row.data.customer_name }}
+      </template>
+
+      <template #cell-invoice_number="{ row }">
+        <router-link
+          :to="`/admin/invoices/${row.data.original_invoice.id}/view`"
+          class="font-medium text-primary-500 hover:text-primary-600"
+        >
+          {{ row.data.original_invoice.invoice_number }}
+        </router-link>
+      </template>
+
+      <template #cell-financed_total="{ row }">
+        <BaseFormatMoney :amount="row.data.financed_total" />
+      </template>
+
+      <template #cell-paid_amount="{ row }">
+        <BaseFormatMoney :amount="row.data.paid_amount" />
+      </template>
+
+      <template #cell-outstanding_amount="{ row }">
+        <BaseFormatMoney :amount="row.data.outstanding_amount" />
+      </template>
+
+      <template #cell-progress="{ row }">
+        <div class="min-w-32">
+          <div class="h-2 overflow-hidden rounded-full bg-line-default">
+            <div
+              class="h-full bg-primary-500 transition-all"
+              :style="{
+                width: `${row.data.financial_progress.total
+                  ? Math.min(
+                      100,
+                      (row.data.financial_progress.paid /
+                        row.data.financial_progress.total) *
+                        100,
+                    )
+                  : 0}%`,
+              }"
+            />
+          </div>
+          <p class="mt-1 text-xs text-subtle">
+            {{ row.data.installment_progress.paid }} /
+            {{ row.data.installment_progress.total }}
+          </p>
+        </div>
+      </template>
+
+      <template #cell-status_badge="{ row }">
+        <span
+          :class="[
+            'inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium',
+            statusClass(row.data.status),
+          ]"
+        >
+          {{ statusLabel(row.data.status) }}
+        </span>
+      </template>
+
+      <template #cell-created_at="{ row }">
+        {{ formatDate(row.data.created_at) }}
+      </template>
+    </BaseTable>
+
+    <BaseTablePagination
+      v-if="pagination.totalPages > 1"
+      :pagination="pagination"
+      @page-change="loadPlans"
+    />
+  </BasePage>
+</template>

@@ -1,0 +1,44 @@
+{
+    "name": "invoiceshelf/module-payment-plan",
+    "description": "Payment Plan / Installment Plan module for InvoiceShelf",
+    "type": "invoiceshelf-module",
+    "license": "AGPL-3.0-only",
+    "require": {
+        "php": "^8.4",
+        "invoiceshelf/modules": "^3.4.0"
+    },
+    "require-dev": {
+        "pestphp/pest": "^3.0",
+        "laravel/pint": "^1.13"
+    },
+    "autoload": {
+        "psr-4": {
+            "Modules\\PaymentPlan\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Modules\\PaymentPlan\\Tests\\": "tests/",
+            "Modules\\PaymentPlan\\Database\\Factories\\": "database/factories/"
+        }
+    },
+    "extra": {
+        "module": {
+            "name": "PaymentPlan",
+            "alias": "payment_plan",
+            "slug": "payment-plan"
+        },
+        "laravel": {
+            "providers": [
+                "Modules\\PaymentPlan\\PaymentPlanServiceProvider"
+            ]
+        }
+    },
+    "minimum-stability": "dev",
+    "prefer-stable": true,
+    "config": {
+        "allow-plugins": {
+            "pestphp/pest-plugin": true
+        }
+    }
+}

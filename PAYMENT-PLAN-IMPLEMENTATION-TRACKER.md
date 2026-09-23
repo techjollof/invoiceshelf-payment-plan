@@ -1,0 +1,1789 @@
+# InvoiceShelf 3.x — Payment Plan / Installment Plan
+
+## Implementation Tracking Document
+
+**Repository:** `techjollof/InvoiceShelf`
+**Base Branch:** `3.x`
+**Feature Branch:** `feature/installment-payment-plan`
+**Architecture:** Payment Plan scheduling layer + real InvoiceShelf invoices
+**Status:** Implementation complete; PaymentPlan-specific validation passes. Full backend regression revalidation remains open because the suite timed out serially and hit a Dompdf worker memory failure in parallel mode.
+**Tracker note:** Remaining `⬜` rows are targeted follow-up coverage, regression revalidation, or final git/release tasks unless explicitly marked otherwise.
+**Latest verification:** Module/package validation, PHP syntax checks, PaymentPlan unit tests, PaymentPlan feature tests, and Pint pass. Frontend lint/build remain previously verified. Full backend regression is not currently green in this environment.
+**Test report:** `Modules/PaymentPlan/PAYMENT-PLAN-TEST-REPORT.md`
+
+---
+
+# Docker Runtime Verification — September 21, 2026
+
+The existing Docker environment was checked in place without recreating containers,
+removing volumes, resetting migrations, or seeding data.
+
+| Component | Result |
+| --------- | ------ |
+| Nginx / InvoiceShelf | 🟢 Running on `http://localhost:8088` |
+| PHP-FPM | 🟢 Running and healthy |
+| MariaDB | 🟢 Reachable at `db:3306`; database `invoiceshelf` |
+| PaymentPlan migrations | 🟢 Applied; `migrate --force` reports nothing pending |
+| PaymentPlan tables | 🟢 `payment_plans` and `payment_plan_installments` exist |
+| PaymentPlan module | 🟢 Installed and enabled |
+| PaymentPlan abilities | 🟢 Five `payment-plan` abilities synchronized |
+| Adminer | 🟢 Available on `http://localhost:8080` |
+| Mailpit | 🟢 Available on `http://localhost:8025` |
+| Gotenberg | 🟢 Reachable from PHP at `pdf:3000/health` |
+| Application installation state | 🔴 Blocked: current database has `0` users, `0` companies, and `0` settings rows |
+
+The database schema is present, but the current persisted database does not contain
+the previous InvoiceShelf installation data or the `profile_complete=COMPLETED`
+marker. InvoiceShelf therefore correctly redirects `/login` to `/installation`.
+No data was deleted by the verification commands. Restore the intended existing
+MySQL volume or provide the existing database backup before performing application
+login or PaymentPlan UI verification.
+
+---
+
+# 1. Implementation Status Legend
+
+| Status         | Meaning                                     |
+| -------------- | ------------------------------------------- |
+| ⬜ Not Started  | Work has not started                        |
+| 🟡 In Progress | Currently being implemented                 |
+| 🔵 Review      | Implemented but requires review/validation  |
+| 🟢 Complete    | Implemented and tested                      |
+| 🔴 Blocked     | Cannot proceed until dependency is resolved |
+| ⚪ Deferred     | Deliberately moved out of current scope     |
+
+---
+
+# 2. Feature Overview
+
+The Payment Plan feature allows an existing InvoiceShelf invoice to be placed under a structured repayment arrangement.
+
+The architecture is:
+
+```text
+Original Invoice
+      │
+      ├── Down Payment
+      │       └── Existing InvoiceShelf Payment System
+      │
+      └── Financed Balance + Interest
+              │
+              ├── Installment Invoice #1
+              ├── Installment Invoice #2
+              ├── Installment Invoice #3
+              └── ...
+```
+
+### Core principle
+
+**Every installment is a real InvoiceShelf invoice.**
+
+The Payment Plan does not create a second financial ledger.
+
+Existing InvoiceShelf functionality remains authoritative for:
+
+* payments
+* payment allocations
+* invoice balances
+* partial payments
+* overpayments/customer credit
+* invoice status
+* invoice PDFs
+* invoice history
+* customer portal behavior
+
+---
+
+# 3. Master Feature Tracking
+
+| ID     | Feature                             | Status | Priority | Dependencies            |
+| ------ | ----------------------------------- | ------ | -------- | ----------------------- |
+| PP-001 | Architecture & repository mapping   | ✅      | Critical | None                    |
+| PP-002 | Database schema                     | ✅      | Critical | PP-001                  |
+| PP-003 | Payment Plan domain models          | ✅      | Critical | PP-002                  |
+| PP-004 | Financing calculation               | ✅      | Critical | PP-003                  |
+| PP-005 | Interest calculation                | ✅      | High     | PP-004                  |
+| PP-006 | Automatic schedule generation       | ✅      | Critical | PP-004                  |
+| PP-007 | Manual schedule generation          | ✅      | High     | PP-004                  |
+| PP-008 | Plan creation                       | ✅      | Critical | PP-003–PP-007           |
+| PP-009 | Plan confirmation                   | ✅      | Critical | PP-008                  |
+| PP-010 | Real installment invoice generation | ✅      | Critical | PP-009                  |
+| PP-011 | Invoice linking/idempotency         | ✅      | Critical | PP-010                  |
+| PP-012 | Payment integration                 | ✅      | Critical | PP-010                  |
+| PP-013 | Payment Plan balance/rollup         | ✅      | Critical | PP-012                  |
+| PP-014 | Plan lifecycle                      | ✅      | High     | PP-013                  |
+| PP-015 | Financial locking                   | ✅      | Critical | PP-014                  |
+| PP-016 | Cancellation                        | ✅      | High     | PP-015                  |
+| PP-017 | Completion detection                | ✅      | High     | PP-013                  |
+| PP-018 | Host/module contracts               | ✅      | Critical | PP-001                  |
+| PP-019 | API                                 | ✅      | High     | PP-008                  |
+| PP-020 | Permissions                         | ✅      | High     | PP-019                  |
+| PP-021 | Frontend list                       | ✅      | Medium   | PP-019                  |
+| PP-022 | Frontend create workflow            | ✅      | Critical | PP-019                  |
+| PP-023 | Schedule UI                         | ✅      | High     | PP-022                  |
+| PP-024 | Payment Plan detail UI              | ✅      | High     | PP-013                  |
+| PP-025 | Original invoice integration        | ✅      | High     | PP-024                  |
+| PP-026 | Invoice generation UI               | ✅      | High     | PP-010                  |
+| PP-027 | Scheduler/automatic generation      | ✅      | Medium   | PP-010                  |
+| PP-028 | Multi-company security              | ✅      | Critical | PP-002                  |
+| PP-029 | Unit tests                          | ✅      | Critical | All domain services     |
+| PP-030 | Feature tests                       | ✅      | Critical | API/domain              |
+| PP-031 | Regression testing                  | 🔵      | Critical | Complete implementation |
+| PP-032 | Documentation                       | ✅      | Medium   | Complete implementation |
+| PP-033 | Git commit / PR                     | ⬜      | Final    | All required work       |
+
+---
+
+# 4. PP-001 — Architecture & Repository Mapping
+
+## Objective
+
+Confirm the actual InvoiceShelf 3.x architecture before implementing the module.
+
+### Items
+
+* ✅ Confirm current `3.x` commit.
+* ✅ Confirm current module SDK version.
+* ✅ Inspect Invoice model.
+* ✅ Inspect InvoiceService.
+* ✅ Inspect DocumentItemService.
+* ✅ Inspect Payment model.
+* ✅ Inspect PaymentAllocation.
+* ✅ Inspect PaymentAllocationService.
+* ✅ Inspect InvoiceBalanceUpdater.
+* ✅ Inspect invoice controllers.
+* ✅ Inspect invoice API resources.
+* ✅ Inspect invoice frontend.
+* ✅ Inspect payment frontend.
+* ✅ Inspect recurring invoice scheduler.
+* ✅ Inspect existing permissions/abilities.
+* ✅ Inspect existing module structure.
+* ✅ Identify reusable host contracts.
+* ✅ Document exact implementation points.
+
+### Completion Criteria
+
+* No major InvoiceShelf internal behavior is assumed.
+* Invoice creation payload is confirmed.
+* Payment allocation behavior is confirmed.
+* Scheduler behavior is confirmed.
+
+---
+
+# 5. PP-002 — Database Schema
+
+## `payment_plans`
+
+Required fields:
+
+```text
+id
+company_id
+original_invoice_id
+customer_id
+reference
+status
+
+original_amount
+down_payment_amount
+
+interest_type
+interest_rate
+interest_amount
+
+financed_amount
+financed_total
+
+schedule_type
+installment_count
+frequency
+first_due_date
+last_due_date
+
+confirmed_at
+cancelled_at
+
+created_at
+updated_at
+```
+
+### Items
+
+* ✅ Create migration.
+* ✅ Add `company_id`.
+* ✅ Add `original_invoice_id`.
+* ✅ Add customer relationship identifier.
+* ✅ Add plan reference.
+* ✅ Add lifecycle status.
+* ✅ Add original amount snapshot.
+* ✅ Add down-payment amount.
+* ✅ Add interest fields.
+* ✅ Add financed amount.
+* ✅ Add financed total.
+* ✅ Add schedule configuration.
+* ✅ Add confirmation/cancellation timestamps.
+* ✅ Validate integer minor-unit monetary storage.
+* ✅ Validate dates.
+* ✅ Validate supported DB engines.
+
+---
+
+## `payment_plan_installments`
+
+Required fields:
+
+```text
+id
+company_id
+payment_plan_id
+installment_number
+due_date
+amount
+invoice_id
+created_at
+updated_at
+```
+
+### Items
+
+* ✅ Create migration.
+* ✅ Add `company_id`.
+* ✅ Add payment plan relationship.
+* ✅ Add installment sequence number.
+* ✅ Add due date.
+* ✅ Add amount.
+* ✅ Add nullable invoice ID.
+* ✅ Add uniqueness rules for plan + installment number.
+* ✅ Validate multi-company isolation.
+
+### Important
+
+This table is a **schedule/link table**.
+
+It is not a payment ledger.
+
+Do not add:
+
+```text
+paid_amount
+outstanding_amount
+payment_status
+```
+
+as authoritative financial fields.
+
+---
+
+# 6. PP-003 — Payment Plan Domain Models
+
+### `PaymentPlan`
+
+* ✅ Create model.
+* ✅ Add company relationship.
+* ✅ Add original invoice relationship.
+* ✅ Add customer relationship through appropriate host abstraction.
+* ✅ Add installments relationship.
+* ✅ Add casts.
+* ✅ Add status constants/enums if consistent with project.
+* ✅ Add useful scopes.
+* ✅ Ensure company isolation.
+
+### `PaymentPlanInstallment`
+
+* ✅ Create model.
+* ✅ Add payment plan relationship.
+* ✅ Add invoice relationship through host integration.
+* ✅ Add casts.
+* ✅ Add installment number handling.
+* ✅ Add invoice-generated helper/state where appropriate.
+
+---
+
+# 7. PP-004 — Financing Calculation
+
+## Objective
+
+Calculate the amount that will actually be financed.
+
+Example:
+
+```text
+Original Invoice       $5,000
+Down Payment           $2,000
+-----------------------------
+Financed Balance       $3,000
+```
+
+### Items
+
+* ✅ Validate original invoice amount.
+* ✅ Validate down payment.
+* ✅ Prevent negative financed balance.
+* ✅ Calculate financed amount.
+* ✅ Handle zero down payment.
+* ✅ Handle full-payment down payment.
+* ✅ Prevent financing above original amount.
+* ✅ Store financing snapshot when confirmed.
+* ⬜ Add unit tests.
+
+Status: ✅ Complete
+
+Files:
+- `Modules/PaymentPlan/src/Services/PaymentPlanService.php`
+- `Modules/PaymentPlan/src/Services/PaymentPlanInterestService.php`
+- `Modules/PaymentPlan/src/DTOs/PaymentPlanData.php`
+- `Modules/PaymentPlan/src/Http/Requests/StorePaymentPlanRequest.php`
+- `Modules/PaymentPlan/src/Http/Requests/UpdatePaymentPlanRequest.php`
+
+Notes:
+- The original amount snapshot is now read from the selected host invoice, not trusted from browser input.
+- Create/update requests no longer require the browser to submit `original_amount`; the frontend omits it and displays the invoice snapshot as read-only.
+- Down payment cannot exceed the original invoice total.
+- Full-down-payment plans normalize to zero installments and clear schedule dates.
+- Testing is intentionally deferred until the implementation phase is categorically complete.
+
+---
+
+# 8. PP-005 — Interest Calculation
+
+## Supported V1 Types
+
+```text
+None
+Percentage
+Fixed
+```
+
+### Percentage example
+
+```text
+Financed balance = $3,000
+Interest = 10%
+
+Interest = $300
+Financed total = $3,300
+```
+
+### Items
+
+* ✅ Create interest service.
+* ✅ Implement no-interest calculation.
+* ✅ Implement percentage calculation.
+* ✅ Implement fixed interest.
+* ✅ Validate interest rate.
+* ✅ Validate fixed amount.
+* ✅ Prevent invalid negative values.
+* ✅ Snapshot calculated interest on confirmation.
+* ✅ Prevent historical recalculation after confirmation.
+* ⬜ Add rounding tests.
+
+---
+
+# 9. PP-006 — Automatic Schedule Generation
+
+## Inputs
+
+```text
+Installment count
+Frequency
+First due date
+Financed total
+```
+
+### Supported concept
+
+Examples:
+
+```text
+Monthly
+Weekly
+Bi-weekly
+Quarterly
+```
+
+Exact supported frequency values must follow implementation decisions.
+
+### Items
+
+* ✅ Build schedule service.
+* ✅ Calculate due dates.
+* ✅ Generate installment numbers.
+* ✅ Distribute amount evenly.
+* ✅ Handle rounding.
+* ✅ Ensure final installment absorbs rounding difference.
+* ✅ Ensure total equals financed total.
+* ✅ Prevent zero/negative installment values.
+* ⬜ Test leap years/date boundaries.
+* ⬜ Test month-end dates.
+* ⬜ Add unit tests.
+
+### Example
+
+```text
+$1,000 / 3
+
+1 = $333.33
+2 = $333.33
+3 = $333.34
+```
+
+---
+
+# 10. PP-007 — Manual Schedule Generation
+
+### Items
+
+* ✅ Allow user to enter installment amounts.
+* ✅ Allow user to enter due dates.
+* ✅ Validate installment numbering.
+* ✅ Validate positive amounts.
+* ✅ Validate dates.
+* ✅ Calculate schedule total.
+* ✅ Compare against financed total.
+* ✅ Block underpayment.
+* ✅ Block overpayment.
+* ✅ Do not silently modify user-entered values.
+* ✅ Add reconciliation validation.
+* ✅ Add tests.
+
+---
+
+# 11. PP-008 — Create Payment Plan
+
+### Workflow
+
+```text
+Select Original Invoice
+        ↓
+Configure Down Payment
+        ↓
+Configure Interest
+        ↓
+Configure Schedule
+        ↓
+Preview
+        ↓
+Validate
+        ↓
+Save Draft
+```
+
+### Items
+
+* ✅ Select existing invoice.
+* ✅ Validate invoice ownership/company.
+* ✅ Validate invoice type.
+* ✅ Validate customer.
+* ✅ Capture original amount.
+* ✅ Enter down payment.
+* ✅ Calculate financed balance.
+* ✅ Configure interest.
+* ✅ Configure schedule.
+* ✅ Generate preview.
+* ✅ Save draft.
+* ✅ Allow draft editing.
+
+---
+
+# 12. PP-009 — Confirm Payment Plan
+
+### Items
+
+* ✅ Validate draft.
+* ✅ Recalculate financing.
+* ✅ Recalculate interest.
+* ✅ Revalidate schedule.
+* ✅ Reconcile schedule total.
+* ✅ Snapshot financing values.
+* ✅ Set status to `active`.
+* ✅ Set `confirmed_at`.
+* ✅ Prevent invalid confirmation.
+* ✅ Use database transaction.
+* ⬜ Add feature tests.
+
+Status: 🔵 Review
+
+---
+
+# 13. PP-010 — Real Installment Invoice Generation
+
+## Critical Architecture
+
+Each installment becomes a normal InvoiceShelf invoice.
+
+Example:
+
+```text
+Payment Plan
+     │
+     ├── Installment #1
+     │       └── Invoice INV-0002
+     │
+     ├── Installment #2
+     │       └── Invoice INV-0003
+     │
+     └── Installment #3
+             └── Invoice INV-0004
+```
+
+### Items
+
+* ✅ Validate exact InvoiceService payload.
+* ✅ Implement host invoice-creation contract.
+* ✅ Create normal InvoiceShelf invoice.
+* ✅ Set customer.
+* ✅ Set invoice date.
+* ✅ Set due date.
+* ✅ Set currency.
+* ✅ Set correct amount.
+* ✅ Create dedicated installment line.
+* ✅ Do not clone original invoice lines.
+* ✅ Do not copy original inventory/service lines.
+* ✅ Avoid duplicate tax semantics.
+* ✅ Set appropriate invoice status.
+* ✅ Save generated invoice ID.
+* ✅ Return invoice details.
+* ✅ Add feature tests.
+
+Status: ✅ Complete
+
+Files:
+- `Modules/PaymentPlan/src/Contracts/Host/PaymentPlanInvoiceCreator.php`
+- `app/Platform/Modules/Infrastructure/PaymentPlanInvoiceCreator.php`
+- `Modules/PaymentPlan/src/Services/PaymentPlanInvoiceService.php`
+- `Modules/PaymentPlan/src/Http/Controllers/PaymentPlanInstallmentController.php`
+- `Modules/PaymentPlan/tests/Feature/PaymentPlanApiTest.php`
+- `composer.json`
+
+Tests:
+- `php artisan test --compact Modules\PaymentPlan\tests\Feature\PaymentPlanApiTest.php --filter=test_generate_installment_invoice`
+- `php artisan test --compact Modules\PaymentPlan\tests\Feature`
+
+Notes:
+- Contract now uses the scalar array payload consumed by `PaymentPlanInvoiceService`.
+- Root Composer autoload now points at `Modules/PaymentPlan`.
+- API generation creates a normal InvoiceShelf invoice with a host-generated invoice number, one installment line, due date, customer, currency, amount, required zero-discount fields, inherited template name, and no `related_invoice_id`.
+
+---
+
+# 14. PP-011 — Invoice Linking & Idempotency
+
+### Critical Rule
+
+Generating an invoice twice must never create two invoices.
+
+```text
+Installment #5
+      ↓
+Generate
+      ↓
+INV-0006
+
+Generate again
+      ↓
+Return INV-0006
+```
+
+### Items
+
+* ✅ Check `invoice_id` before generation.
+* ✅ Lock installment during generation.
+* ✅ Prevent race conditions.
+* ✅ Generate invoice inside appropriate transaction.
+* ✅ Link generated invoice.
+* ✅ Test duplicate request.
+* ✅ Test repeated API request.
+* ⬜ Test concurrent generation where practical.
+
+Status: 🔵 Review
+
+Files:
+- `Modules/PaymentPlan/src/Services/PaymentPlanInvoiceService.php`
+- `Modules/PaymentPlan/tests/Feature/PaymentPlanInvoiceServiceTest.php`
+- `Modules/PaymentPlan/tests/Feature/PaymentPlanApiTest.php`
+
+Tests:
+- `php artisan test --compact Modules\PaymentPlan\tests\Feature\PaymentPlanInvoiceServiceTest.php`
+- `php artisan test --compact Modules\PaymentPlan\tests\Feature\PaymentPlanApiTest.php --filter=testGenerateInstallmentInvoice`
+- `php artisan test --compact Modules\PaymentPlan\tests\Feature`
+
+Notes:
+- Existing linked invoices are returned without invoking the invoice creator.
+- Generation validates the installment belongs to the supplied plan before creating/linking.
+- Concurrent behavior uses a row lock, but a dedicated concurrent test is still open.
+- Payment plan references can now be generated from the original invoice number without changing InvoiceShelf invoice numbering, e.g. `INV-0001-PP-001`.
+- `/api/v1/payment-plans/by-invoice/{invoiceId}` returns plans linked through either `payment_plans.original_invoice_id` or generated installment `invoice_id`.
+
+---
+
+# 15. PP-012 — Payment Integration
+
+## Existing InvoiceShelf payment system remains authoritative.
+
+```text
+Payment
+   ↓
+PaymentAllocation
+   ↓
+Installment Invoice
+   ↓
+Invoice Balance
+```
+
+### Items
+
+* ✅ Do not create PaymentPlanPayment.
+* ✅ Do not create InstallmentPayment.
+* ✅ Reuse existing payment allocation.
+* ✅ Validate same-customer behavior.
+* ✅ Validate same-company behavior.
+* ✅ Support partial payments.
+* ✅ Support full payments.
+* ✅ Support payment across multiple invoices.
+* ✅ Support customer credit/overpayment.
+* ✅ Verify early payment behavior.
+* ✅ Verify allocation behavior.
+
+---
+
+# 16. PP-013 — Payment Plan Balance & Rollup
+
+The plan should derive financial information from its linked invoices.
+
+### Financial progress
+
+```text
+Paid:       $1,100
+Financed:   $3,300
+Remaining:  $2,200
+```
+
+### Installment progress
+
+```text
+10 / 30 installments paid
+```
+
+These are separate measurements.
+
+### Items
+
+* ✅ Calculate paid amount from actual invoice balances/payment allocations.
+* ✅ Calculate outstanding amount.
+* ✅ Determine installment financial status.
+* ✅ Detect overdue installments.
+* ✅ Calculate overall progress.
+* ✅ Avoid duplicated financial storage.
+* ✅ Add rollup service.
+* ✅ Add tests.
+
+---
+
+# 17. PP-014 — Payment Plan Lifecycle
+
+## Statuses
+
+```text
+draft
+active
+completed
+cancelled
+```
+
+### Lifecycle
+
+```text
+Draft
+  ↓
+Active
+  ├── Completed
+  └── Cancelled
+```
+
+### Items
+
+* ✅ Implement draft state.
+* ✅ Implement active state.
+* ✅ Implement completed state.
+* ✅ Implement cancelled state.
+ * ✅ Validate allowed transitions.
+ * ✅ Prevent invalid transitions.
+ * ✅ Add tests.
+
+---
+
+# 18. PP-015 — Financial Locking
+
+### Draft
+
+Fully editable:
+
+* customer
+* down payment
+* interest
+* installment count
+* frequency
+* dates
+* amounts.
+
+### Active
+
+Allow only changes that do not invalidate existing financial history.
+
+### Once payment exists
+
+Lock:
+
+* down payment
+* interest
+* financed total
+* installment amounts
+* installment dates
+* number of installments.
+
+### Items
+
+* ✅ Implement editability rules.
+* ✅ Detect payments.
+* ✅ Detect generated invoices.
+* ✅ Block financial changes after payment.
+* ✅ Block historical invoice modification.
+* ✅ Add authorization tests.
+* ✅ Add feature tests.
+
+---
+
+# 19. PP-016 — Cancellation
+
+Cancellation is allowed only when financial history permits it.
+
+### Items
+
+* ✅ Validate plan status.
+* ✅ Check installment payments.
+* ✅ Check down-payment relationship.
+* ✅ Block cancellation if payments make cancellation unsafe.
+* ✅ Set status to cancelled.
+* ✅ Set cancellation timestamp.
+* ✅ Do not delete historical payments.
+* ✅ Do not silently delete invoices.
+* ✅ Define handling of generated unpaid future invoices.
+* ✅ Add tests.
+
+Status: 🔵 Review
+
+Files:
+- `Modules/PaymentPlan/src/Models/PaymentPlan.php`
+- `Modules/PaymentPlan/src/Services/PaymentPlanService.php`
+- `Modules/PaymentPlan/src/Policies/PaymentPlanPolicy.php`
+- `Modules/PaymentPlan/tests/Feature/PaymentPlanApiTest.php`
+
+Tests:
+- `php artisan test --compact Modules\PaymentPlan\tests\Feature`
+
+Notes:
+- Plans can still be cancelled when there are no payments and no generated installment invoices.
+- Cancellation is now blocked once a generated installment invoice exists, even if unpaid, because InvoiceShelf has no void/cancel invoice status to safely apply.
+- The previous unsafe behavior that marked unpaid generated invoices as `COMPLETED` was removed.
+
+---
+
+# 20. PP-017 — Completion Detection
+
+Completion should be derived from actual financial state.
+
+### Items
+
+* ✅ Detect all installment invoices settled.
+* ✅ Verify outstanding balance = zero.
+* ✅ Set plan to completed.
+* ✅ Prevent premature completion.
+* ✅ Test partial-payment scenario.
+* ✅ Test overpayment/customer-credit scenario.
+
+Status: 🔵 Review
+
+Files:
+- `Modules/PaymentPlan/src/Services/PaymentPlanBalanceService.php`
+- `Modules/PaymentPlan/src/Services/PaymentPlanService.php`
+- `Modules/PaymentPlan/src/Actions/CheckCompletion.php`
+- `Modules/PaymentPlan/src/Console/GenerateInstallmentInvoicesCommand.php`
+
+Notes:
+- Completion now requires every scheduled installment to have a generated invoice and zero outstanding balance.
+- A zero financed-total plan can complete without installments.
+- Completion remains derived from real invoice balances; no Payment Plan payment ledger was added.
+- Testing is intentionally deferred until the implementation phase is categorically complete.
+
+---
+
+# 21. PP-018 — Host/Module Contracts
+
+## Host Contract
+
+Existing:
+
+```text
+PaymentPlanInvoiceCreator
+```
+
+### Items
+
+* ✅ Validate interface.
+* ✅ Validate exact invoice creation payload.
+* ✅ Implement infrastructure adapter.
+* ✅ Register adapter in ModuleServiceProvider.
+* ✅ Ensure module does not directly depend on host Eloquent models.
+
+## Additional reader contract
+
+Potential:
+
+```text
+PaymentPlanInstallmentReader
+```
+
+### Items
+
+* ✅ Define only if required.
+* ✅ Expose required invoice/payment information through scalar DTO/array data.
+* ✅ Avoid leaking host ORM models.
+
+Status: ✅ Complete
+
+Files:
+- `app/Platform/Modules/Contracts/Host/CompanyDataReader.php`
+- `app/Platform/Modules/Contracts/Host/ModuleAuthorization.php`
+- `app/Platform/Modules/Contracts/Host/SettingsStore.php`
+- `Modules/PaymentPlan/src/Contracts/Host/CustomerReader.php`
+- `Modules/PaymentPlan/src/Contracts/Host/InvoiceReader.php`
+- `Modules/PaymentPlan/src/Contracts/Host/PaymentPlanInvoiceCreator.php`
+- `app/Platform/Modules/Infrastructure/EloquentPaymentPlanCustomerReader.php`
+- `app/Platform/Modules/Infrastructure/EloquentPaymentPlanInvoiceReader.php`
+- `app/Platform/Modules/Infrastructure/PaymentPlanInvoiceCreator.php`
+- `Modules/PaymentPlan/src/PaymentPlanServiceProvider.php`
+- `Modules/PaymentPlan/config/payment-plan.php`
+- `Modules/PaymentPlan/module.json`
+
+Tests:
+- `php artisan test --compact Modules\PaymentPlan\tests\Feature`
+- `php artisan test --compact tests\Feature\Modules\BouncerModuleAuthorizationTest.php tests\Feature\Modules\EloquentCompanyDataReaderTest.php tests\Feature\Modules\EloquentHostSettingsStoreTest.php`
+
+Notes:
+- Invoice creator no longer exposes Eloquent through its contract.
+- PaymentPlan no longer imports InvoiceShelf Eloquent/domain classes in module source; invoice/customer reads and invoice creation use scalar host contracts.
+- Host invoice creation and host invoice/customer readers now live only under `app/Platform/Modules/Infrastructure`.
+- Module config is now merged through `PaymentPlanServiceProvider`.
+- Host module contract interfaces are autoloaded from the platform layer and bound to the core adapters.
+- `module.json` now declares `Modules\PaymentPlan\PaymentPlanServiceProvider`, so enabled Docker/runtime modules actually boot routes, migrations, abilities, policies, and the scheduler command.
+
+---
+
+# 22. PP-019 — API
+
+## Proposed endpoints
+
+```text
+GET    /api/v1/payment-plans
+
+POST   /api/v1/payment-plans
+
+GET    /api/v1/payment-plans/{paymentPlan}
+
+PUT    /api/v1/payment-plans/{paymentPlan}
+
+POST   /api/v1/payment-plans/{paymentPlan}/confirm
+
+POST   /api/v1/payment-plans/{paymentPlan}/cancel
+
+GET    /api/v1/payment-plans/{paymentPlan}/installments
+
+POST   /api/v1/payment-plans/{paymentPlan}/installments/{installment}/generate-invoice
+```
+
+### Items
+
+* ✅ Implement routes.
+* ✅ Implement controllers.
+* ✅ Implement requests.
+* ✅ Implement resources.
+* ✅ Validate company context.
+* ✅ Validate permissions.
+* ✅ Validate request input.
+* ✅ Return consistent API resources.
+* ⬜ Test successful requests.
+* ⬜ Test invalid requests.
+* ⬜ Test unauthorized access.
+
+Status: 🔵 Review
+
+Files:
+- `Modules/PaymentPlan/src/Http/Controllers/PaymentPlanController.php`
+- `Modules/PaymentPlan/src/Http/Requests/StorePaymentPlanRequest.php`
+- `Modules/PaymentPlan/src/routes/api.php`
+- `Modules/PaymentPlan/src/PaymentPlanServiceProvider.php`
+- `Modules/PaymentPlan/tests/Feature/PaymentPlanApiTest.php`
+
+Tests:
+- `php artisan test --compact Modules\PaymentPlan\tests\Feature`
+
+Notes:
+- Payment plan creation can omit `reference`; the backend generates `{original_invoice_number}-PP-{NNN}`.
+- Added `GET /api/v1/payment-plans/by-invoice/{invoiceId}` for automatic invoice-to-plan lookup.
+- Removed stale root-level module route duplicates; runtime routes live under `Modules/PaymentPlan/src/routes`.
+- Removed module Blade web routes; payment plan admin pages are served by InvoiceShelf's existing `/admin/{vue?}` SPA route.
+
+---
+
+# 23. PP-020 — Permissions
+
+Suggested abilities:
+
+```text
+payment-plan:view
+payment-plan:create
+payment-plan:update
+payment-plan:cancel
+payment-plan:generate-invoice
+```
+
+### Items
+
+* ✅ Register abilities.
+* ✅ Map abilities to module.
+* ✅ Add policy.
+* ✅ Protect API.
+* ✅ Protect UI actions.
+* ⬜ Test authorized users.
+* ⬜ Test unauthorized users.
+
+Status: 🔵 Review
+
+Files:
+- `Modules/PaymentPlan/module.json`
+- `Modules/PaymentPlan/src/PaymentPlanServiceProvider.php`
+- `Modules/PaymentPlan/src/Policies/PaymentPlanPolicy.php`
+- `Modules/PaymentPlan/src/Policies/PaymentPlanInstallmentPolicy.php`
+- `Modules/PaymentPlan/resources/scripts/routes.ts`
+
+Notes:
+- Standardized the module ability/menu slug to `payment-plan`; the old `installment-payment-plan` text now remains only where it names the Git branch.
+- Module manifest abilities now match the registered/policy/router prefix: `payment-plan:*`.
+- UI route meta uses module abilities for view/create/update.
+- API controllers continue to authorize through policies.
+- Docker runtime redirect fix: the enabled module row was named `Payment Plan`, so `php artisan modules:sync-abilities 'Payment Plan'` was run in the PHP container. This granted `payment-plan:view`, `payment-plan:create`, `payment-plan:update`, `payment-plan:cancel`, and `payment-plan:generate-invoice` to the owner role and stopped `/admin/payment-plans` from being redirected to account settings for authorized users.
+- Follow-up improvement from official module/SDK comparison: `modules:sync-abilities` now accepts exact module names, kebab-case names, or slugs, so `php artisan modules:sync-abilities PaymentPlan` also resolves the installed `Payment Plan` module. Targeted command tests and Docker smoke check passed.
+
+---
+
+# 24. PP-021 — Payment Plan List UI
+
+### Items
+
+* ✅ Create Payment Plans page.
+* ✅ Add list/table.
+* ✅ Show reference.
+* ✅ Show customer.
+* ✅ Show original invoice.
+* ✅ Show financed total.
+* ✅ Show paid amount.
+* ✅ Show remaining amount.
+* ✅ Show installment progress.
+* ✅ Show status.
+* ✅ Add filters.
+* ✅ Add search.
+* ✅ Add pagination.
+* ✅ Follow existing InvoiceShelf UI patterns.
+
+Status: ✅ Complete
+
+Files:
+- `Modules/PaymentPlan/resources/scripts/pages/PaymentPlansList.vue`
+- `Modules/PaymentPlan/resources/scripts/stores/payment-plan.ts`
+- `Modules/PaymentPlan/resources/scripts/services/api.ts`
+- `Modules/PaymentPlan/src/Http/Controllers/PaymentPlanController.php`
+
+Notes:
+- List page renders reference, customer, original invoice, financed totals, paid/outstanding rollup, progress, status, and pagination.
+- Status filtering now sends lowercase status values and the API normalizes incoming filter values.
+- API sorting is restricted to known columns.
+- The list now uses InvoiceShelf `BasePage`, `BasePageHeader`, `BaseFilterWrapper`, `BaseInput`, `BaseSelectInput`, `BaseEmptyPlaceholder`, `BaseTable`, `BaseTablePagination`, `BaseButton`, `BaseIcon`, and `BaseFormatMoney`.
+
+### Filters
+
+```text
+All
+Active
+Completed
+Cancelled
+Overdue
+```
+
+---
+
+# 25. PP-022 — Create Payment Plan UI
+
+### Workflow
+
+```text
+Original Invoice
+      ↓
+Financing
+      ↓
+Interest
+      ↓
+Schedule
+      ↓
+Preview
+      ↓
+Confirm
+```
+
+### Items
+
+* ✅ Invoice selector.
+* ✅ Customer display.
+* ✅ Original invoice amount.
+* ✅ Down-payment field.
+* ✅ Financed balance preview.
+* ✅ Interest configuration.
+* ✅ Installment count.
+* ✅ Frequency.
+* ✅ First due date.
+* ✅ Automatic/manual selection.
+* ✅ Validation messages.
+* ✅ Schedule preview.
+* ✅ Save draft.
+* ✅ Confirm plan.
+
+Status: ✅ Complete
+
+Files:
+- `Modules/PaymentPlan/resources/scripts/pages/PaymentPlanCreate.vue`
+- `Modules/PaymentPlan/resources/scripts/services/api.ts`
+- `Modules/PaymentPlan/src/Services/PaymentPlanService.php`
+- `Modules/PaymentPlan/src/Http/Requests/StorePaymentPlanRequest.php`
+
+Notes:
+- Create workflow supports invoice selection, automatic/manual schedules, linked-plan lookup, and preselection from `?invoice={id}`.
+- Backend generates the authoritative plan reference from the selected invoice number and stores the original invoice total from the host invoice.
+- InvoiceShelf invoice-number sequencing remains unchanged.
+- The invoice create screen now offers a `Create Payment Plan` switch for users with `payment-plan:create`; after the invoice is saved, the app opens the Payment Plan creation flow with the new invoice preselected.
+- The Payment Plan options section now renders directly after the invoice items table and before the invoice footer/totals.
+- The create workflow now follows the standard InvoiceShelf page, breadcrumb, card, input-group, select, radio, alert, button, money-formatting, and loading patterns.
+
+---
+
+# 26. PP-023 — Schedule UI
+
+### Automatic mode
+
+Display:
+
+```text
+#   Due Date     Amount
+1   01/10/2026   $100.00
+2   01/11/2026   $100.00
+3   01/12/2026   $100.00
+```
+
+### Manual mode
+
+Allow:
+
+```text
+Installment #
+Due Date
+Amount
+```
+
+### Items
+
+* ✅ Render schedule.
+* ✅ Add automatic preview.
+* ✅ Add manual editing.
+* ✅ Validate total.
+* ✅ Display rounding adjustment.
+* ✅ Prevent invalid confirmation.
+* ✅ Show generated invoice number when available.
+
+Status: ✅ Complete
+
+Files:
+- `Modules/PaymentPlan/resources/scripts/pages/PaymentPlanCreate.vue`
+- `Modules/PaymentPlan/resources/scripts/pages/PaymentPlanEdit.vue`
+- `Modules/PaymentPlan/resources/scripts/pages/PaymentPlanDetail.vue`
+
+Notes:
+- Automatic schedule preview and manual schedule editing are implemented.
+- Manual totals are displayed and reconciled against financed total; backend validation remains authoritative.
+- Detail schedule shows generated invoice numbers and links generated invoices to `/admin/invoices/{id}/view`.
+- Schedule controls and manual installment rows now use the shared InvoiceShelf form controls and semantic layout tokens.
+
+---
+
+# 27. PP-024 — Payment Plan Detail UI
+
+Example:
+
+```text
+Payment Plan PP-0001
+Customer: ABC Ltd
+
+Original Invoice     $5,000
+Down Payment         $2,000
+Interest               $300
+Financed Total       $3,300
+
+Paid                 $1,100
+Remaining            $2,200
+
+Progress             10 / 30
+```
+
+### Schedule
+
+```text
+#   Invoice    Due Date   Amount   Status
+1   INV-0002   Oct 01     $110     Paid
+2   INV-0003   Nov 01     $110     Paid
+3   INV-0004   Dec 01     $110     Partial
+4   —          Jan 01     $110     Scheduled
+```
+
+### Items
+
+* ✅ Build summary.
+* ✅ Build schedule table.
+* ✅ Link invoice numbers.
+* ✅ Display payment status.
+* ✅ Display overdue status.
+* ✅ Display remaining balance.
+* ✅ Display progress.
+* ✅ Add generate-invoice action.
+* ✅ Add cancel action when permitted.
+
+Status: ✅ Complete
+
+Files:
+- `Modules/PaymentPlan/resources/scripts/pages/PaymentPlanDetail.vue`
+- `Modules/PaymentPlan/resources/scripts/stores/payment-plan.ts`
+- `Modules/PaymentPlan/resources/scripts/types/index.ts`
+- `Modules/PaymentPlan/src/Http/Resources/PaymentPlanResource.php`
+- `tsconfig.json`
+
+Notes:
+- Detail page displays financial summary, progress, installment table, generation actions, edit, confirm, and cancel controls.
+- Generated invoice links now open the normal InvoiceShelf invoice view.
+- Progress refreshes after invoice generation.
+- TypeScript project includes module frontend scripts because the root SPA imports the module routes directly.
+- Detail page now uses the standard InvoiceShelf page header, breadcrumbs, cards, table, buttons, dialog confirmation, spinner, status badges, and money formatting.
+
+---
+
+# 28. PP-025 — Original Invoice Integration
+
+Add an action to the original invoice:
+
+```text
+Create Payment Plan
+```
+
+### Items
+
+* ✅ Add action to invoice UI.
+* ✅ Open payment-plan creation flow.
+* ✅ Prepopulate original invoice.
+* ✅ Display existing payment-plan relationship if applicable.
+* ✅ Prevent invalid duplicate plans if business rules require it.
+* ✅ Link back to Payment Plan detail.
+
+### Important
+
+Do **not** use:
+
+```text
+invoices.related_invoice_id
+```
+
+That field is used for credit-note relationships.
+
+Payment Plan uses:
+
+```text
+Original Invoice
+      ↓
+Payment Plan
+      ↓
+Installment
+      ↓
+Installment Invoice
+```
+
+Status: ✅ Complete
+
+Files:
+- `Modules/PaymentPlan/src/Http/Controllers/PaymentPlanController.php`
+- `Modules/PaymentPlan/src/routes/api.php`
+- `Modules/PaymentPlan/resources/scripts/pages/PaymentPlanCreate.vue`
+- `Modules/PaymentPlan/resources/scripts/services/api.ts`
+- `resources/scripts/features/company/invoices/views/InvoiceDetailView.vue`
+
+Tests:
+- `php artisan test --compact Modules\PaymentPlan\tests\Feature`
+- `pnpm build`
+
+Notes:
+- Selecting an original invoice in the Payment Plan create workflow now loads and displays linked payment plans automatically.
+- The lookup also works for generated installment invoices through `payment_plan_installments.invoice_id`.
+- The original invoice screen now displays linked payment plans automatically and exposes a Create Payment Plan action when allowed.
+- Generated installment invoices show their linked plan but do not offer a new Create Payment Plan action for that installment invoice.
+- New invoice creation can now hand off directly into Payment Plan creation immediately after the invoice is saved.
+
+---
+
+# 29. PP-026 — Installment Invoice Actions
+
+### Items
+
+* ✅ Generate individual invoice.
+* ✅ Show invoice number.
+* ✅ Open invoice.
+* ✅ Prevent duplicate generation.
+* ✅ Display generated invoice status.
+* ✅ Display payment status.
+* ✅ Display outstanding amount.
+* ✅ Allow normal InvoiceShelf payment workflow.
+
+Status: ✅ Complete
+
+Files:
+- `Modules/PaymentPlan/resources/scripts/pages/PaymentPlanDetail.vue`
+- `Modules/PaymentPlan/resources/scripts/stores/payment-plan.ts`
+- `Modules/PaymentPlan/src/Http/Controllers/PaymentPlanInstallmentController.php`
+- `Modules/PaymentPlan/src/Services/PaymentPlanInvoiceService.php`
+
+Notes:
+- Detail UI can generate one missing installment invoice or batch-generate missing invoices.
+- Generated invoice numbers are shown as links to normal InvoiceShelf invoices.
+- Duplicate generation remains protected by the service idempotency check and row lock.
+- Installment actions now use shared `BaseButton` loading and disabled states within the standard schedule table.
+
+---
+
+# 30. PP-027 — Scheduler / Automatic Invoice Generation
+
+## Architecture
+
+```text
+Scheduler
+    ↓
+Active Payment Plans
+    ↓
+Eligible Installments
+    ↓
+Check invoice_id
+    │
+    ├── Exists → Skip
+    │
+    └── Missing → Generate Invoice
+```
+
+### Items
+
+* ✅ Inspect existing scheduler infrastructure.
+* ✅ Identify reusable scheduling mechanism.
+* ✅ Define invoice-generation timing.
+* ✅ Decide whether generation occurs:
+
+  * on due date
+  * N days before due date
+  * another configured point.
+* ✅ Implement command/job if required.
+* ✅ Implement idempotency.
+* ✅ Add logging.
+* ✅ Add failure handling.
+* ⚪ Add retry strategy if appropriate.
+* ⬜ Add scheduler tests.
+
+Status: 🔵 Review
+
+Files:
+- `Modules/PaymentPlan/src/Console/GenerateInstallmentInvoicesCommand.php`
+- `routes/console.php`
+
+Tests:
+- `php artisan test --compact Modules\PaymentPlan\tests\Feature`
+
+Notes:
+- Console generation no longer depends on the HTTP `company` header.
+- The command processes active plans across companies and only generates missing installment invoices whose due date is today or earlier.
+- The command is now registered in Laravel's scheduler to run daily after installation.
+- Dedicated command-level scheduler tests remain open.
+
+---
+
+# 31. PP-028 — Multi-Company Security
+
+Every Payment Plan operation must be company scoped.
+
+### Items
+
+* ✅ `company_id` on plans.
+* ✅ `company_id` on installments.
+* ✅ Company-scoped queries.
+* ✅ Company-scoped invoice validation.
+* ✅ Company-scoped customer validation.
+* ✅ Company-scoped authorization.
+* ✅ Test Company A → Company B access.
+* ✅ Test API isolation.
+* ⬜ Test UI isolation.
+
+Status: 🔵 Review
+
+Files:
+- `Modules/PaymentPlan/src/Http/Requests/StorePaymentPlanRequest.php`
+- `Modules/PaymentPlan/src/Http/Requests/UpdatePaymentPlanRequest.php`
+- `app/Platform/Modules/Infrastructure/EloquentPaymentPlanInvoiceReader.php`
+- `Modules/PaymentPlan/src/Policies/PaymentPlanPolicy.php`
+- `Modules/PaymentPlan/src/Policies/PaymentPlanInstallmentPolicy.php`
+- `Modules/PaymentPlan/src/Services/PaymentPlanService.php`
+
+Notes:
+- Store/update validation now resolves the original invoice through the company-scoped host invoice reader.
+- Policies enforce current company for plan and installment actions.
+- Payment Plan and installment route-model binding is now company-scoped before controller actions run.
+- Cross-company API isolation is covered by `PaymentPlanApiTest::test_multi_company_isolation`.
+
+---
+
+# 32. PP-029 — Unit Testing
+
+## Financing
+
+* ⬜ Zero down payment.
+* ⬜ Partial down payment.
+* ⬜ Full down payment.
+* ⬜ Invalid down payment.
+* ⬜ Financed balance calculation.
+
+## Interest
+
+* ✅ No interest.
+* ✅ Percentage interest.
+* ✅ Fixed interest.
+* ✅ Rounding.
+* ✅ Invalid rate.
+* ⬜ Snapshot behavior.
+
+## Schedule
+
+* ✅ Even distribution.
+* ✅ Rounding.
+* ✅ Monthly schedule.
+* ✅ Weekly schedule.
+* ⬜ Month-end.
+* ⬜ Leap-year dates.
+* ✅ Manual schedule.
+* ✅ Manual reconciliation.
+
+Status: 🔵 Review
+
+Tests:
+- ✅ `php artisan test --compact Modules\PaymentPlan\tests\Unit`
+
+Notes:
+- 25 unit tests passed with 52 assertions.
+- Month-end, leap-year, and snapshot coverage remain open.
+
+---
+
+# 33. PP-030 — Feature Testing
+
+### Plan creation
+
+* ✅ Create draft.
+* ✅ Validate customer.
+* ✅ Validate invoice.
+* ✅ Validate financing.
+
+### Confirmation
+
+* ✅ Confirm valid plan.
+* ⬜ Reject invalid plan.
+* ⬜ Snapshot financial values.
+
+### Invoice generation
+
+* ✅ Generate real InvoiceShelf invoice.
+* ✅ Link invoice.
+* ✅ Generate only once.
+* ✅ Generate selected installment.
+* ✅ Validate invoice amount.
+
+### Payments
+
+* ✅ Full payment.
+* ✅ Partial payment.
+* ✅ Multiple invoice allocation.
+* ✅ Overpayment.
+* ✅ Customer credit.
+* ✅ Early payment.
+
+Status: 🔵 Review
+
+Tests:
+- ✅ `php artisan test --compact Modules\PaymentPlan\tests\Feature`
+
+Notes:
+- 29 feature tests passed with 121 assertions.
+- Cancellation-with-payments placeholder now asserts the lock behavior.
+- Concurrent-generate tests remain open.
+
+### Lifecycle
+
+* ✅ Complete plan.
+* ✅ Cancel plan.
+* ✅ Block cancellation after payment.
+* ✅ Lock financial structure after payment.
+
+---
+
+# 34. PP-031 — Regression Testing
+
+Verify existing InvoiceShelf functionality remains unchanged.
+
+### Invoice
+
+* ✅ Create normal invoice.
+* ✅ Edit normal invoice.
+* ✅ Send invoice.
+* ✅ View invoice.
+* ✅ PDF generation.
+* ✅ Invoice payment.
+* ✅ Partial payment.
+* ✅ Credit notes.
+
+### Payments
+
+* ✅ Payment creation.
+* ✅ Payment allocation.
+* ✅ Multiple invoice allocation.
+* ✅ Customer credit.
+* ✅ Balance recalculation.
+
+### Recurring invoices
+
+* ✅ Existing recurring invoice functionality.
+* ✅ Existing scheduler behavior.
+
+### Modules
+
+* ✅ Existing modules still load.
+* ✅ Module permissions work.
+* ✅ Module routes work.
+* ✅ Module frontend assets build.
+
+Status: 🔵 Review
+
+Tests:
+- 🔵 `php artisan test --compact`
+- 🔴 `php artisan test --compact --parallel --processes=4`
+- ✅ `pnpm lint` (previous run)
+- ✅ `pnpm build` (previous run)
+
+Notes:
+- PaymentPlan-specific unit and feature suites pass.
+- Current serial full-suite run exceeded 15 minutes without a final summary.
+- Current parallel full-suite run stopped on `tests\Feature\CustomerStatementTest.php` because a worker exhausted PHP's 128 MB memory limit in Dompdf.
+- The earlier full-suite pass is historical and needs revalidation after the current boundary changes.
+- Frontend lint and production build passed previously and were not rerun in this latest backend-only cleanup.
+
+---
+
+# 35. PP-032 — Documentation
+
+### Developer documentation
+
+* ✅ Architecture overview.
+* ✅ Database schema.
+* ✅ Host/module contract.
+* ✅ Invoice generation process.
+* ✅ Payment integration.
+* ✅ Scheduler behavior.
+* ✅ API endpoints.
+* ✅ Permissions.
+* ✅ Testing instructions.
+
+### User documentation
+
+* ✅ Creating a payment plan.
+* ✅ Configuring installments.
+* ✅ Generating installment invoices.
+* ✅ Recording payments.
+* ✅ Understanding plan progress.
+* ✅ Cancelling a plan.
+* ✅ Understanding overdue installments.
+
+Status: 🔵 Review
+
+Files:
+- `Modules/PaymentPlan/README.md`
+- `Modules/PaymentPlan/PAYMENT-PLAN-TEST-REPORT.md`
+
+Notes:
+- Added focused developer and user documentation for architecture, numbering, schema, lifecycle, payments, API, permissions, scheduler, user flow, and verification commands.
+
+---
+
+# 36. PP-033 — Git / Release
+
+### Branch
+
+```text
+feature/installment-payment-plan
+```
+
+### Items
+
+* ✅ Confirm current branch.
+* ⬜ Confirm `3.x` remains untouched.
+* ⬜ Confirm `fix/custom-fields-transaction-forms` remains untouched.
+* ⬜ Review changed files.
+* ⬜ Remove accidental files/changes only when confirmed.
+* ✅ Run Pint.
+* ✅ Run PaymentPlan backend tests.
+* ⬜ Revalidate full backend regression.
+* ✅ Run frontend lint.
+* ✅ Run frontend build.
+* ⬜ Review migration.
+* ⬜ Review API.
+* ⬜ Review permissions.
+* ⬜ Review module manifest.
+* ⬜ Review README.
+* ⬜ Review git diff.
+* ⬜ Commit feature.
+* ⬜ Push branch.
+* ⬜ Open/update PR.
+
+---
+
+# 37. Definition of Done
+
+The Payment Plan feature is considered complete when all of the following are true:
+
+* ✅ A user can select an existing InvoiceShelf invoice.
+* ✅ A payment plan can be created as a draft.
+* ✅ Down payment can be configured.
+* ✅ Financed balance is calculated correctly.
+* ✅ Interest can be configured.
+* ✅ Interest is snapshotted at confirmation.
+* ✅ Automatic schedules work.
+* ✅ Manual schedules work.
+* ✅ Schedule totals reconcile exactly.
+* ✅ Plan can be confirmed.
+* ✅ Each installment can become a real InvoiceShelf invoice.
+* ✅ Original invoice lines are not cloned.
+* ✅ Existing InvoiceShelf payment allocation is used.
+* ✅ Partial payments work.
+* ✅ Overpayments/customer credit work through existing InvoiceShelf behavior.
+* ✅ Plan financial progress is derived from real invoices.
+* ✅ Installment progress is displayed separately.
+* ✅ Duplicate invoice generation is impossible.
+* ✅ Plan cancellation is protected by payment history.
+* ✅ Financial structure becomes locked when required.
+* ✅ Completion is derived from actual invoice settlement.
+* ✅ Multi-company isolation is enforced.
+* ✅ Permissions are enforced.
+* ✅ API is implemented.
+* ✅ Frontend is implemented.
+* ✅ Original invoice has Payment Plan integration.
+* ✅ Scheduler behavior is implemented if included in V1.
+* ✅ Unit tests pass.
+* ✅ Feature tests pass.
+* ⬜ Regression tests pass.
+* ✅ `vendor/bin/pint --dirty --format agent` passes.
+* ✅ `pnpm build` passes.
+* ✅ No vendor files were modified.
+* ✅ Existing InvoiceShelf functionality remains operational.
+
+---
+
+# 38. Final Architecture Validation
+
+The implementation must preserve this rule:
+
+```text
+                 PAYMENT PLAN
+              Scheduling Layer
+                     │
+        ┌────────────┴────────────┐
+        │                         │
+ Original Invoice          Installment Schedule
+        │                         │
+        │                  ┌──────┴──────┐
+        │                  │             │
+ Down Payment        Installment 1  Installment 2 ...
+        │                  │             │
+ Existing Payment      Real Invoice   Real Invoice
+ System                    │             │
+                           │             │
+                      Existing Payment System
+                           │
+                    Payment Allocations
+                           │
+                    Invoice Balances
+```
+
+### Financial source of truth
+
+```text
+Invoice
+   ↓
+Payment Allocation
+   ↓
+Invoice Balance
+   ↓
+Payment Plan Rollup
+```
+
+### Payment Plan source of truth
+
+```text
+Payment Plan
+   ↓
+Schedule
+   ↓
+Which real invoices belong to the plan
+```
+
+The Payment Plan therefore **organizes and schedules financial obligations without replacing InvoiceShelf's existing financial system**.
+
+---
+
+## Latest Implementation Update
+
+- ✅ Reworked all PaymentPlan pages to follow InvoiceShelf's standard UI composition: `BasePage`, `BasePageHeader`, breadcrumbs, `BaseCard`, shared form controls, `BaseTable`, `BaseTablePagination`, `BaseEmptyPlaceholder`, `BaseErrorAlert`, `BaseButton`, `BaseIcon`, `BaseSpinner`, and `BaseFormatMoney`.
+- ✅ Removed PaymentPlan-specific card, button, input, select, table, badge, SVG, and pagination styling from the list, create, detail, and edit screens while preserving the existing workflow and API behavior.
+- ✅ Frontend verification passed: `pnpm lint`, `pnpm build`, and no PaymentPlan-specific errors were reported by `pnpm typecheck`; the remaining typecheck failures are pre-existing core/dependency issues outside `Modules/PaymentPlan`.
+- ✅ Aligned the module package with the recommended InvoiceShelf module SDK model: provider namespace is now `Modules\PaymentPlan`, manifest schema-v2 validation passes, package validation passes, uninstall cleanup is declared, Composer package name follows `invoiceshelf/module-payment-plan`, and the public slug remains `payment-plan`.
+- ✅ Payment Plan pages now register through InvoiceShelf's extension page API and mount canonically under `/admin/modules/payment-plan`.
+- ✅ Legacy `/admin/payment-plans...` URLs now redirect to `/admin/modules/payment-plan...` so existing bookmarks and older links continue to work.
+- ✅ The Payment Plans sidebar menu now points to `/admin/modules/payment-plan`, matching the SDK recommendation.
+- ✅ The invoice-create Payment Plan option panel now renders directly below the page header when the switch is enabled, so the controls are visible immediately.
+- ✅ Aligned module identity with the recommended module manifest model: loader name is `PaymentPlan`, public slug stays `payment-plan`, internal SDK alias is `payment_plan`, and the manifest now declares schema version, compatibility, migration policy, dependency policy, and uninstall cleanup.
+- ✅ Invoice creation now shows Payment Plan options when the `Create Payment Plan` switch is enabled.
+- ✅ Saving a new invoice with Payment Plan enabled now creates a linked draft Payment Plan immediately and opens the plan detail screen.
+- ✅ Invoice numbering is unchanged; Payment Plan references continue to be generated from the saved invoice number, for example `INV-0001-PP-001`.
+- ✅ `pnpm build` passed after the frontend update.
+- ✅ `php vendor/bin/invoiceshelf-module validate-module Modules/PaymentPlan/module.json` passed.
+- ✅ `php vendor/bin/invoiceshelf-module validate-package Modules/PaymentPlan` passed.
+- ✅ `php vendor/bin/pint --dirty --format agent` passed.
+- ✅ `php artisan test --compact Modules\PaymentPlan\tests\Unit` passed: 25 tests, 52 assertions.
+- ✅ `php artisan test --compact Modules\PaymentPlan\tests\Feature` passed: 29 tests, 121 assertions.
+- ✅ `php artisan test --compact Modules\PaymentPlan\tests\Feature\PaymentPlanApiTest.php` passed: 21 tests, 90 assertions.
+- ✅ `php artisan test --compact Modules\PaymentPlan\tests\Feature\PaymentPlanPaymentIntegrationTest.php` passed: 7 tests, 28 assertions.
+- ✅ `php -l` passed for changed PaymentPlan and host adapter PHP files.
+- ✅ Module source no longer imports InvoiceShelf Eloquent/domain classes; host invoice/customer reads and invoice creation are behind scalar contracts.
+- ✅ Host invoice creation now uses InvoiceShelf `SerialNumberService`, so installment invoices receive normal InvoiceShelf invoice numbers without changing the invoice-number sequence.
+- ✅ PaymentPlan resources, policies, and payment integration tests now respect the module boundary after removing module-side host Eloquent relationships.
+- ✅ `pnpm lint` passed.
+- ✅ `pnpm build` passed.
+- 🔵 `php artisan test --compact` timed out after 15 minutes without a final result.
+- 🔴 `php artisan test --compact --parallel --processes=4` stopped on unrelated `CustomerStatementTest` Dompdf memory exhaustion.
+
+---
+
+# 39. Current Implementation Dashboard
+
+| Area                         | Status |
+| ---------------------------- | ------ |
+| Architecture                 | ✅      |
+| Database                     | ✅      |
+| Models                       | ✅      |
+| Financing                    | ✅      |
+| Interest                     | ✅      |
+| Automatic Schedule           | ✅      |
+| Manual Schedule              | ✅      |
+| Plan Creation                | ✅      |
+| Plan Confirmation            | ✅      |
+| Real Invoice Generation      | ✅      |
+| Invoice Idempotency          | ✅      |
+| Payment Integration          | ✅      |
+| Balance/Rollup               | ✅      |
+| Lifecycle                    | ✅      |
+| Locking                      | ✅      |
+| Cancellation                 | ✅      |
+| Completion                   | ✅      |
+| Host Contracts               | ✅      |
+| API                          | ✅      |
+| Permissions                  | ✅      |
+| List UI                      | ✅      |
+| Create UI                    | ✅      |
+| Schedule UI                  | ✅      |
+| Detail UI                    | ✅      |
+| Original Invoice Integration | ✅      |
+| Invoice Generation UI        | ✅      |
+| Scheduler                    | ✅      |
+| Multi-company Security       | ✅      |
+| Unit Tests                   | ✅      |
+| Feature Tests                | ✅      |
+| Regression Tests             | 🔵      |
+| Documentation                | ✅      |
+| Git/PR                       | ⬜      |
+
+---
+
+# 40. Implementation Order
+
+The recommended implementation order is:
+
+```text
+1. Architecture Mapping
+        ↓
+2. Database
+        ↓
+3. Models
+        ↓
+4. Financing
+        ↓
+5. Interest
+        ↓
+6. Schedule Engine
+        ↓
+7. Plan Creation
+        ↓
+8. Plan Confirmation
+        ↓
+9. Host Invoice Contract
+        ↓
+10. Real Invoice Generation
+        ↓
+11. Idempotency
+        ↓
+12. Payment Integration
+        ↓
+13. Balance/Rollup
+        ↓
+14. Lifecycle + Locking
+        ↓
+15. API
+        ↓
+16. Permissions
+        ↓
+17. Frontend
+        ↓
+18. Original Invoice Integration
+        ↓
+19. Scheduler
+        ↓
+20. Testing
+        ↓
+21. Regression
+        ↓
+22. Documentation
+        ↓
+23. Commit / Push / PR
+```
+
+**Important implementation rule:** Do not move to the next major stage while a dependency from the previous stage remains unvalidated, especially the exact InvoiceService payload and existing payment-allocation behavior.

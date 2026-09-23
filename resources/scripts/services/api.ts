@@ -1,0 +1,76 @@
+import { client } from '@/scripts/api/client';
+import type {
+  PaymentPlan,
+  PaymentPlanInstallment,
+  PaymentPlanListParams,
+  CreatePaymentPlanData,
+  PaymentPlanProgress,
+  InstallmentGenerationResult,
+} from '../types';
+
+const BASE_PATH = '/api/v1/payment-plans';
+
+export const paymentPlanApi = {
+  async list(params: PaymentPlanListParams = {}): Promise<{ data: PaymentPlan[]; meta?: any }> {
+    const searchParams = new URLSearchParams();
+    Object.entries(params).forEach(([key, value]) => {
+      if (value !== undefined && value !== null) {
+        searchParams.append(key, String(value));
+      }
+    });
+    const response = await client.get(`${BASE_PATH}?${searchParams.toString()}`);
+    return response.data;
+  },
+
+  async get(id: number): Promise<PaymentPlan> {
+    const response = await client.get(`${BASE_PATH}/${id}`);
+    return response.data.data;
+  },
+
+  async byInvoice(invoiceId: number): Promise<{ data: PaymentPlan[]; meta?: any }> {
+    const response = await client.get(`${BASE_PATH}/by-invoice/${invoiceId}`);
+    return response.data;
+  },
+
+  async create(data: CreatePaymentPlanData): Promise<PaymentPlan> {
+    const response = await client.post(BASE_PATH, data);
+    return response.data.data;
+  },
+
+  async update(id: number, data: Partial<CreatePaymentPlanData>): Promise<PaymentPlan> {
+    const response = await client.put(`${BASE_PATH}/${id}`, data);
+    return response.data.data;
+  },
+
+  async confirm(id: number): Promise<PaymentPlan> {
+    const response = await client.post(`${BASE_PATH}/${id}/confirm`);
+    return response.data.data;
+  },
+
+  async cancel(id: number): Promise<{ message: string }> {
+    const response = await client.post(`${BASE_PATH}/${id}/cancel`);
+    return response.data;
+  },
+
+  async getProgress(id: number): Promise<PaymentPlanProgress> {
+    const response = await client.get(`${BASE_PATH}/${id}/progress`);
+    return response.data;
+  },
+
+  async listInstallments(paymentPlanId: number): Promise<PaymentPlanInstallment[]> {
+    const response = await client.get(`${BASE_PATH}/${paymentPlanId}/installments`);
+    return response.data.data || response.data;
+  },
+
+  async generateInvoice(paymentPlanId: number, installmentId: number): Promise<InstallmentGenerationResult> {
+    const response = await client.post(
+      `${BASE_PATH}/${paymentPlanId}/installments/${installmentId}/generate-invoice`
+    );
+    return response.data;
+  },
+
+  async generateBatchInvoices(paymentPlanId: number): Promise<{ results: InstallmentGenerationResult[] }> {
+    const response = await client.post(`${BASE_PATH}/${paymentPlanId}/installments/generate-batch`);
+    return response.data;
+  },
+};

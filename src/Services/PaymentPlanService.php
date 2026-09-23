@@ -1,0 +1,335 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\PaymentPlan\Services;
+
+use Illuminate\Support\Facades\DB;
+use Modules\PaymentPlan\Contracts\Host\CustomerReader;
+use Modules\PaymentPlan\Contracts\Host\InvoiceReader;
+use Modules\PaymentPlan\DTOs\PaymentPlanData;
+use Modules\PaymentPlan\Models\PaymentPlan;
+use Modules\PaymentPlan\Models\PaymentPlanInstallment;
+
+class PaymentPlanService
+{
+    public function __construct(
+        private readonly PaymentPlanInterestService $interestService,
+        private readonly PaymentPlanScheduleService $scheduleService,
+        private readonly PaymentPlanBalanceService $balanceService,
+        private readonly InvoiceReader $invoiceReader,
+        private readonly CustomerReader $customerReader,
+    ) {}
+
+    public function createDraft(PaymentPlanData $data): PaymentPlan
+    {
+        return DB::transaction(function () use ($data) {
+            $originalInvoice = $this->invoiceReader->getInvoice(
+                $data->companyId,
+                $data->originalInvoiceId
+            );
+            if (! $originalInvoice) {
+                throw new \InvalidArgumentException('Original invoice not found');
+            }
+
+            $customer = $this->customerReader->getCustomer(
+                $data->companyId,
+                (int) $originalInvoice['customer_id']
+            );
+            if (! $customer) {
+                throw new \InvalidArgumentException('Customer not found');
+            }
+
+            if ($data->companyId !== $originalInvoice['company_id']) {
+                throw new \InvalidArgumentException('Invoice does not belong to this company');
+            }
+
+            if ($data->companyId !== $customer['company_id']) {
+                throw new \InvalidArgumentException('Customer does not belong to this company');
+            }
+
+            $originalAmount = (int) $originalInvoice['total'];
+            $financedAmount = $originalAmount - $data->downPaymentAmount;
+
+            if ($financedAmount < 0) {
+                throw new \InvalidArgumentException('Down payment cannot exceed original amount');
+            }
+
+            $this->interestService->validateInterest(
+                $data->interestType,
+                $data->interestRate,
+                $data->interestAmount
+            );
+
+            $interestAmount = $this->interestService->calculateInterest(
+                $financedAmount,
+                $data->interestType,
+                $data->interestRate,
+                $data->interestAmount
+            );
+
+            $financedTotal = $financedAmount + $interestAmount;
+            $installmentCount = $financedTotal > 0 ? $data->installmentCount : 0;
+
+            $schedule = [];
+
+            if ($data->scheduleType === PaymentPlan::SCHEDULE_AUTOMATIC && $financedTotal > 0) {
+                $schedule = $this->scheduleService->generateAutomaticSchedule(
+                    $financedTotal,
+                    $installmentCount,
+                    $data->frequency,
+                    $data->firstDueDate
+                );
+            } elseif ($data->scheduleType === PaymentPlan::SCHEDULE_MANUAL && $financedTotal > 0) {
+                $this->scheduleService->validateManualSchedule($data->installments, $financedTotal);
+                $schedule = $data->installments;
+            }
+
+            $plan = PaymentPlan::create([
+                'company_id' => $data->companyId,
+                'original_invoice_id' => $data->originalInvoiceId,
+                'customer_id' => $originalInvoice['customer_id'],
+                'reference' => $data->reference ?: $this->nextReference($originalInvoice['invoice_number'], $data->companyId, $data->originalInvoiceId),
+                'status' => PaymentPlan::STATUS_DRAFT,
+                'original_amount' => $originalAmount,
+                'down_payment_amount' => $data->downPaymentAmount,
+                'interest_type' => $data->interestType,
+                'interest_rate' => $data->interestRate,
+                'interest_amount' => $interestAmount,
+                'financed_amount' => $financedAmount,
+                'financed_total' => $financedTotal,
+                'schedule_type' => $data->scheduleType,
+                'installment_count' => $installmentCount,
+                'frequency' => $financedTotal > 0 ? $data->frequency : null,
+                'first_due_date' => $financedTotal > 0 ? $data->firstDueDate : null,
+                'last_due_date' => $financedTotal > 0 ? ($this->lastDueDate($schedule) ?? $data->lastDueDate) : null,
+            ]);
+
+            if ($financedTotal > 0) {
+                $this->createInstallments($plan, $schedule, $data->companyId);
+            }
+
+            return $plan;
+        });
+    }
+
+    public function confirm(PaymentPlan $plan): PaymentPlan
+    {
+        if (! $plan->isDraft()) {
+            throw new \InvalidArgumentException('Only draft plans can be confirmed');
+        }
+
+        return DB::transaction(function () use ($plan) {
+            $plan->refresh();
+
+            // Skip schedule validation for full down payment (no installments, financed_total = 0)
+            if ($plan->financed_total > 0) {
+                if ($plan->schedule_type === PaymentPlan::SCHEDULE_AUTOMATIC) {
+                    $this->scheduleService->validateScheduleTotal(
+                        $plan->installments->toArray(),
+                        $plan->financed_total
+                    );
+                } else {
+                    $this->scheduleService->validateManualSchedule(
+                        $plan->installments->map(fn ($i) => [
+                            'amount' => $i->amount,
+                            'due_date' => $i->due_date->format('Y-m-d'),
+                        ])->toArray(),
+                        $plan->financed_total
+                    );
+                }
+            }
+
+            $plan->status = PaymentPlan::STATUS_ACTIVE;
+            $plan->confirmed_at = now();
+            $plan->save();
+
+            return $plan;
+        });
+    }
+
+    public function cancel(PaymentPlan $plan): PaymentPlan
+    {
+        if ($plan->isCompleted() || $plan->isCancelled()) {
+            throw new \InvalidArgumentException('Cannot cancel a completed or already cancelled plan');
+        }
+
+        if ($this->balanceService->hasPayments($plan)) {
+            throw new \InvalidArgumentException('Cannot cancel plan with recorded payments');
+        }
+
+        if ($plan->hasGeneratedInvoices()) {
+            throw new \InvalidArgumentException('Cannot cancel plan with generated installment invoices');
+        }
+
+        if ($this->balanceService->hasOriginalInvoicePayment($plan)) {
+            throw new \InvalidArgumentException('Cannot cancel plan with original invoice payments');
+        }
+
+        return DB::transaction(function () use ($plan) {
+            $plan->status = PaymentPlan::STATUS_CANCELLED;
+            $plan->cancelled_at = now();
+            $plan->save();
+
+            return $plan;
+        });
+    }
+
+    public function checkAndUpdateCompletion(PaymentPlan $plan): PaymentPlan
+    {
+        if ($plan->isActive() && $this->balanceService->checkCompletion($plan)) {
+            $plan->status = PaymentPlan::STATUS_COMPLETED;
+            $plan->save();
+        }
+
+        return $plan;
+    }
+
+    private function createInstallments(PaymentPlan $plan, array $schedule, int $companyId): void
+    {
+        foreach ($schedule as $index => $installmentData) {
+            $isArray = is_array($installmentData);
+
+            PaymentPlanInstallment::create([
+                'company_id' => $companyId,
+                'payment_plan_id' => $plan->id,
+                'installment_number' => $isArray ? $index + 1 : $installmentData->installmentNumber,
+                'due_date' => $isArray ? $installmentData['due_date'] : $installmentData->dueDate,
+                'amount' => $isArray ? $installmentData['amount'] : $installmentData->amount,
+            ]);
+        }
+    }
+
+    public function createManualInstallments(PaymentPlan $plan, array $installments): void
+    {
+        $this->scheduleService->validateManualSchedule($installments, $plan->financed_total);
+        $this->createInstallments($plan, $installments, $plan->company_id);
+    }
+
+    public function updateDraft(PaymentPlan $plan, PaymentPlanData $data): PaymentPlan
+    {
+        if (! $this->canEditFinancials($plan)) {
+            throw new \InvalidArgumentException('Cannot edit financial structure for this plan');
+        }
+
+        return DB::transaction(function () use ($plan, $data) {
+            $originalInvoice = $this->invoiceReader->getInvoice(
+                (int) $plan->company_id,
+                (int) $plan->original_invoice_id
+            );
+            if (! $originalInvoice) {
+                throw new \InvalidArgumentException('Original invoice not found');
+            }
+
+            $originalAmount = (int) $originalInvoice['total'];
+            $financedAmount = $originalAmount - $data->downPaymentAmount;
+
+            if ($financedAmount < 0) {
+                throw new \InvalidArgumentException('Down payment cannot exceed original amount');
+            }
+
+            $this->interestService->validateInterest(
+                $data->interestType,
+                $data->interestRate,
+                $data->interestAmount
+            );
+
+            $interestAmount = $this->interestService->calculateInterest(
+                $financedAmount,
+                $data->interestType,
+                $data->interestRate,
+                $data->interestAmount
+            );
+
+            $financedTotal = $financedAmount + $interestAmount;
+            $installmentCount = $financedTotal > 0 ? $data->installmentCount : 0;
+
+            $plan->reference = $data->reference;
+            $plan->original_amount = $originalAmount;
+            $plan->down_payment_amount = $data->downPaymentAmount;
+            $plan->interest_type = $data->interestType;
+            $plan->interest_rate = $data->interestRate;
+            $plan->interest_amount = $interestAmount;
+            $plan->financed_amount = $financedAmount;
+            $plan->financed_total = $financedTotal;
+            $plan->schedule_type = $data->scheduleType;
+            $plan->installment_count = $installmentCount;
+            $plan->frequency = $financedTotal > 0 ? $data->frequency : null;
+            $plan->first_due_date = $financedTotal > 0 ? $data->firstDueDate : null;
+            $schedule = [];
+
+            if ($data->scheduleType === PaymentPlan::SCHEDULE_AUTOMATIC && $financedTotal > 0) {
+                $schedule = $this->scheduleService->generateAutomaticSchedule(
+                    $financedTotal,
+                    $installmentCount,
+                    $data->frequency,
+                    $data->firstDueDate
+                );
+            } elseif ($data->scheduleType === PaymentPlan::SCHEDULE_MANUAL && $financedTotal > 0) {
+                $this->scheduleService->validateManualSchedule($data->installments, $financedTotal);
+                $schedule = $data->installments;
+            }
+
+            $plan->last_due_date = $financedTotal > 0 ? ($this->lastDueDate($schedule) ?? $data->lastDueDate) : null;
+            $plan->save();
+
+            if ($financedTotal > 0) {
+                $plan->installments()->delete();
+                $this->createInstallments($plan, $schedule, $data->companyId);
+            } else {
+                $plan->installments()->delete();
+            }
+
+            return $plan;
+        });
+    }
+
+    public function canEditFinancials(PaymentPlan $plan): bool
+    {
+        if ($plan->isDraft()) {
+            return true;
+        }
+
+        if (
+            $plan->isActive()
+            && ! $this->balanceService->hasPayments($plan)
+            && ! $plan->hasGeneratedInvoices()
+            && ! $this->balanceService->hasOriginalInvoicePayment($plan)
+        ) {
+            return true;
+        }
+
+        return false;
+    }
+
+    public function getBalanceService(): PaymentPlanBalanceService
+    {
+        return $this->balanceService;
+    }
+
+    private function nextReference(string $invoiceNumber, int $companyId, int $originalInvoiceId): string
+    {
+        $prefix = substr("{$invoiceNumber}-PP", 0, 46);
+        $sequence = PaymentPlan::query()
+            ->where('company_id', $companyId)
+            ->where('original_invoice_id', $originalInvoiceId)
+            ->count() + 1;
+
+        do {
+            $reference = sprintf('%s-%03d', $prefix, $sequence++);
+        } while (PaymentPlan::query()->where('reference', $reference)->exists());
+
+        return $reference;
+    }
+
+    private function lastDueDate(array $schedule): ?string
+    {
+        if (empty($schedule)) {
+            return null;
+        }
+
+        $last = end($schedule);
+
+        return is_array($last) ? $last['due_date'] : $last->dueDate;
+    }
+}

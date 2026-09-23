@@ -1,0 +1,10 @@
+/vendor/
+/node_modules/
+/.phpunit.cache/
+/.pest.cache/
+/.vscode/
+/.idea/
+*.log
+.env
+.env.*
+!.env.example

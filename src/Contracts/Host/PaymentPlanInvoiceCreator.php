@@ -1,0 +1,29 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\PaymentPlan\Contracts\Host;
+
+interface PaymentPlanInvoiceCreator
+{
+    /**
+     * @param array{
+     *     company_id:int,
+     *     customer_id:int,
+     *     invoice_date:string,
+     *     due_date:string,
+     *     amount:int,
+     *     currency_id:int,
+     *     description:string,
+     *     reference:string,
+     *     template_name?:string|null
+     * } $data
+     * @return array{
+     *     id:int,
+     *     invoice_number:string|null,
+     *     total:int,
+     *     due_amount:int
+     * }
+     */
+    public function createInstallmentInvoice(array $data): array;
+}

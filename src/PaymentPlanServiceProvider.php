@@ -1,0 +1,94 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\PaymentPlan;
+
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\ServiceProvider;
+use InvoiceShelf\Modules\Registry;
+use Modules\PaymentPlan\Console\GenerateInstallmentInvoicesCommand;
+use Modules\PaymentPlan\Models\PaymentPlan;
+use Modules\PaymentPlan\Models\PaymentPlanInstallment;
+use Modules\PaymentPlan\Policies\PaymentPlanInstallmentPolicy;
+use Modules\PaymentPlan\Policies\PaymentPlanPolicy;
+
+class PaymentPlanServiceProvider extends ServiceProvider
+{
+    public function register(): void
+    {
+        $this->mergeConfigFrom(__DIR__.'/../config/payment-plan.php', 'payment-plan');
+
+    }
+
+    public function boot(): void
+    {
+        $this->loadMigrationsFrom(__DIR__.'/../database/migrations');
+        $this->loadRoutesFrom(__DIR__.'/routes/api.php');
+        $this->loadFactoriesFrom(__DIR__.'/../database/factories');
+
+        // Register module abilities with the InvoiceShelf Modules Registry
+        $this->registerAbilities();
+        $this->registerMenu();
+
+        Gate::policy(PaymentPlan::class, PaymentPlanPolicy::class);
+        Gate::policy(PaymentPlanInstallment::class, PaymentPlanInstallmentPolicy::class);
+
+        if ($this->app->runningInConsole()) {
+            $this->commands([
+                GenerateInstallmentInvoicesCommand::class,
+            ]);
+        }
+    }
+
+    private function registerAbilities(): void
+    {
+        $slug = 'payment-plan';
+
+        Registry::registerAbility($slug, [
+            'ability' => 'view',
+            'name' => 'View Payment Plans',
+            'depends_on' => [],
+            'owner_only' => false,
+        ]);
+
+        Registry::registerAbility($slug, [
+            'ability' => 'create',
+            'name' => 'Create Payment Plans',
+            'depends_on' => ['view'],
+            'owner_only' => false,
+        ]);
+
+        Registry::registerAbility($slug, [
+            'ability' => 'update',
+            'name' => 'Update Payment Plans',
+            'depends_on' => ['view'],
+            'owner_only' => false,
+        ]);
+
+        Registry::registerAbility($slug, [
+            'ability' => 'cancel',
+            'name' => 'Cancel Payment Plans',
+            'depends_on' => ['view'],
+            'owner_only' => false,
+        ]);
+
+        Registry::registerAbility($slug, [
+            'ability' => 'generate-invoice',
+            'name' => 'Generate Installment Invoices',
+            'depends_on' => ['view'],
+            'owner_only' => false,
+        ]);
+    }
+
+    private function registerMenu(): void
+    {
+        Registry::registerMenu('payment-plan', [
+            'title' => 'Payment Plans',
+            'link' => '/admin/modules/payment-plan',
+            'icon' => 'DocumentTextIcon',
+            'group' => 'documents',
+            'priority' => 35,
+        ]);
+    }
+}

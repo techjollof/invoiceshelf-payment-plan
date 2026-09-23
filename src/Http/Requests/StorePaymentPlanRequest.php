@@ -1,0 +1,115 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\PaymentPlan\Http\Requests;
+
+use Illuminate\Foundation\Http\FormRequest;
+use Modules\PaymentPlan\Contracts\Host\InvoiceReader;
+use Modules\PaymentPlan\Models\PaymentPlan;
+
+class StorePaymentPlanRequest extends FormRequest
+{
+    public function authorize(): bool
+    {
+        return $this->user()->can('create', PaymentPlan::class);
+    }
+
+    public function rules(): array
+    {
+        return [
+            'original_invoice_id' => ['required', 'integer', 'exists:invoices,id'],
+            'reference' => ['nullable', 'string', 'max:50', 'unique:payment_plans,reference'],
+            'original_amount' => ['sometimes', 'integer', 'min:1'],
+            'down_payment_amount' => ['required', 'integer', 'min:0'],
+            'interest_type' => ['required', 'string', 'in:none,percentage,fixed'],
+            'interest_rate' => ['required', 'integer', 'min:0', 'max:10000'],
+            'interest_amount' => ['nullable', 'integer', 'min:0'],
+            'schedule_type' => ['required', 'string', 'in:automatic,manual'],
+            'installment_count' => ['required', 'integer', 'min:0', 'max:1000'],
+            'frequency' => ['nullable', 'string', 'in:weekly,biweekly,monthly,quarterly'],
+            'first_due_date' => ['nullable', 'date'],
+            'installments' => ['nullable', 'array'],
+            'installments.*.due_date' => ['required_with:installments', 'date'],
+            'installments.*.amount' => ['required_with:installments', 'integer', 'min:1'],
+        ];
+    }
+
+    public function withValidator($validator): void
+    {
+        $validator->after(function ($validator) {
+            $invoice = app(InvoiceReader::class)->getInvoice(
+                (int) $this->header('company'),
+                (int) $this->input('original_invoice_id')
+            );
+            if (! $invoice) {
+                $validator->errors()->add('original_invoice_id', 'The selected invoice does not belong to this company.');
+
+                return;
+            }
+
+            $originalAmount = (int) ($invoice['total'] ?? $this->input('original_amount'));
+            $downPaymentAmount = $this->input('down_payment_amount');
+            $interestType = $this->input('interest_type');
+            $interestRate = $this->input('interest_rate');
+            $interestAmount = $this->input('interest_amount') ?? 0;
+            $scheduleType = $this->input('schedule_type');
+            $installmentCount = $this->input('installment_count');
+
+            if ($downPaymentAmount > $originalAmount) {
+                $validator->errors()->add('down_payment_amount', 'Down payment cannot exceed original amount.');
+            }
+
+            $financedAmount = $originalAmount - $downPaymentAmount;
+            $financedTotal = $financedAmount;
+
+            if ($interestType === 'percentage' && $interestRate > 0) {
+                $financedTotal += (int) round($financedAmount * $interestRate / 10000);
+            } elseif ($interestType === 'fixed') {
+                $financedTotal += $interestAmount;
+            }
+
+            if ($financedTotal <= 0) {
+                return;
+            }
+
+            if ($installmentCount < 1) {
+                $validator->errors()->add('installment_count', 'At least one installment is required when there is a financed balance.');
+            }
+
+            if ($scheduleType === PaymentPlan::SCHEDULE_AUTOMATIC) {
+                if (! $this->filled('frequency')) {
+                    $validator->errors()->add('frequency', 'Frequency is required for automatic schedules.');
+                }
+
+                if (! $this->filled('first_due_date')) {
+                    $validator->errors()->add('first_due_date', 'First due date is required for automatic schedules.');
+                }
+            }
+
+            if ($scheduleType === PaymentPlan::SCHEDULE_MANUAL) {
+                $installments = $this->input('installments', []);
+
+                if (count($installments) !== (int) $installmentCount) {
+                    $validator->errors()->add('installments', 'Manual schedule row count must match installment count.');
+                }
+
+                $manualTotal = array_sum(array_map(fn ($installment) => (int) ($installment['amount'] ?? 0), $installments));
+
+                if ($manualTotal !== $financedTotal) {
+                    $validator->errors()->add('installments', 'Manual schedule total must match financed total.');
+                }
+            }
+        });
+    }
+
+    public function messages(): array
+    {
+        return [
+            'original_invoice_id.exists' => 'The selected invoice does not exist.',
+            'reference.unique' => 'A payment plan with this reference already exists.',
+            'down_payment_amount.min' => 'Down payment cannot be negative.',
+            'interest_rate.max' => 'Interest rate cannot exceed 100%.',
+        ];
+    }
+}

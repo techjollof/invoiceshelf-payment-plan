@@ -1,0 +1,75 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\PaymentPlan\Console;
+
+use Carbon\CarbonImmutable;
+use Illuminate\Console\Command;
+use Modules\PaymentPlan\Actions\CheckCompletion;
+use Modules\PaymentPlan\Actions\GenerateInstallmentInvoices;
+use Modules\PaymentPlan\Models\PaymentPlan;
+
+class GenerateInstallmentInvoicesCommand extends Command
+{
+    protected $signature = 'payment-plan:generate-invoices';
+
+    protected $description = 'Generate due installment invoices for active payment plans';
+
+    public function __construct(
+        private readonly GenerateInstallmentInvoices $generateAction,
+        private readonly CheckCompletion $checkCompletionAction,
+    ) {
+        parent::__construct();
+    }
+
+    public function handle(): int
+    {
+        $plans = PaymentPlan::query()
+            ->where('status', PaymentPlan::STATUS_ACTIVE)
+            ->with('installments')
+            ->get();
+
+        $generated = 0;
+        $errors = 0;
+
+        foreach ($plans as $plan) {
+            try {
+                $installmentIds = $plan->installments
+                    ->whereNull('invoice_id')
+                    ->filter(fn ($installment) => $installment->due_date->lte(CarbonImmutable::today()))
+                    ->pluck('id')
+                    ->all();
+
+                if (empty($installmentIds)) {
+                    $this->checkCompletionAction->handle($plan);
+
+                    continue;
+                }
+
+                $results = $this->generateAction->handle($plan, $installmentIds);
+
+                foreach ($results as $result) {
+                    if (isset($result['error'])) {
+                        $this->error("Plan {$plan->reference} Installment {$result['installment_number']}: {$result['error']}");
+                        $errors++;
+                    } else {
+                        $this->info("Generated invoice {$result['invoice']['invoice_number']} for plan {$plan->reference} installment {$result['installment_number']}");
+                        $generated++;
+                    }
+                }
+
+                // Check completion
+                $this->checkCompletionAction->handle($plan);
+
+            } catch (\Exception $e) {
+                $this->error("Failed to process plan {$plan->reference}: ".$e->getMessage());
+                $errors++;
+            }
+        }
+
+        $this->info("Generated: {$generated}, Errors: {$errors}");
+
+        return $errors > 0 ? 1 : 0;
+    }
+}
