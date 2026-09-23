@@ -324,7 +324,7 @@ Financed Balance       $3,000
 * ✅ Handle full-payment down payment.
 * ✅ Prevent financing above original amount.
 * ✅ Store financing snapshot when confirmed.
-* ⬜ Add unit tests.
+* ✅ Add unit tests.
 
 Status: ✅ Complete
 
@@ -340,7 +340,7 @@ Notes:
 - Create/update requests no longer require the browser to submit `original_amount`; the frontend omits it and displays the invoice snapshot as read-only.
 - Down payment cannot exceed the original invoice total.
 - Full-down-payment plans normalize to zero installments and clear schedule dates.
-- Testing is intentionally deferred until the implementation phase is categorically complete.
+- Unit and feature coverage now pass; full repository regression remains open because of the documented Dompdf memory failure.
 
 ---
 
@@ -375,7 +375,7 @@ Financed total = $3,300
 * ✅ Prevent invalid negative values.
 * ✅ Snapshot calculated interest on confirmation.
 * ✅ Prevent historical recalculation after confirmation.
-* ⬜ Add rounding tests.
+* ✅ Add rounding tests.
 
 ---
 
@@ -415,7 +415,7 @@ Exact supported frequency values must follow implementation decisions.
 * ✅ Prevent zero/negative installment values.
 * ⬜ Test leap years/date boundaries.
 * ⬜ Test month-end dates.
-* ⬜ Add unit tests.
+* ✅ Add unit tests.
 
 ### Example
 
@@ -499,9 +499,9 @@ Save Draft
 * ✅ Set `confirmed_at`.
 * ✅ Prevent invalid confirmation.
 * ✅ Use database transaction.
-* ⬜ Add feature tests.
+* ✅ Add feature tests.
 
-Status: 🔵 Review
+Status: ✅ Complete
 
 ---
 
@@ -771,7 +771,7 @@ Cancellation is allowed only when financial history permits it.
 * ✅ Define handling of generated unpaid future invoices.
 * ✅ Add tests.
 
-Status: 🔵 Review
+Status: ✅ Complete
 
 Files:
 - `Modules/PaymentPlan/src/Models/PaymentPlan.php`
@@ -802,7 +802,7 @@ Completion should be derived from actual financial state.
 * ✅ Test partial-payment scenario.
 * ✅ Test overpayment/customer-credit scenario.
 
-Status: 🔵 Review
+Status: ✅ Complete
 
 Files:
 - `Modules/PaymentPlan/src/Services/PaymentPlanBalanceService.php`
@@ -814,7 +814,7 @@ Notes:
 - Completion now requires every scheduled installment to have a generated invoice and zero outstanding balance.
 - A zero financed-total plan can complete without installments.
 - Completion remains derived from real invoice balances; no Payment Plan payment ledger was added.
-- Testing is intentionally deferred until the implementation phase is categorically complete.
+- Unit and feature coverage now pass; full repository regression remains open because of the documented Dompdf memory failure.
 
 ---
 
@@ -912,11 +912,11 @@ POST   /api/v1/payment-plans/{paymentPlan}/installments/{installment}/generate-i
 * ✅ Validate permissions.
 * ✅ Validate request input.
 * ✅ Return consistent API resources.
-* ⬜ Test successful requests.
-* ⬜ Test invalid requests.
-* ⬜ Test unauthorized access.
+* ✅ Test successful requests.
+* ✅ Test invalid requests.
+* ✅ Test unauthorized access.
 
-Status: 🔵 Review
+Status: ✅ Complete
 
 Files:
 - `Modules/PaymentPlan/src/Http/Controllers/PaymentPlanController.php`
@@ -955,10 +955,10 @@ payment-plan:generate-invoice
 * ✅ Add policy.
 * ✅ Protect API.
 * ✅ Protect UI actions.
-* ⬜ Test authorized users.
-* ⬜ Test unauthorized users.
+* ✅ Test authorized users.
+* ✅ Test unauthorized users.
 
-Status: 🔵 Review
+Status: ✅ Complete
 
 Files:
 - `Modules/PaymentPlan/module.json`
@@ -1441,7 +1441,7 @@ Tests:
 - ✅ `php artisan test --compact Modules\PaymentPlan\tests\Feature`
 
 Notes:
-- 29 feature tests passed with 121 assertions.
+- 30 feature tests passed with 136 assertions.
 - Cancellation-with-payments placeholder now asserts the lock behavior.
 - Concurrent-generate tests remain open.
 
@@ -1494,8 +1494,8 @@ Status: 🔵 Review
 Tests:
 - 🔵 `php artisan test --compact`
 - 🔴 `php artisan test --compact --parallel --processes=4`
-- ✅ `pnpm lint` (previous run)
-- ✅ `pnpm build` (previous run)
+- ✅ `pnpm lint`
+- ✅ `pnpm build`
 
 Notes:
 - PaymentPlan-specific unit and feature suites pass.
@@ -1530,7 +1530,7 @@ Notes:
 * ✅ Cancelling a plan.
 * ✅ Understanding overdue installments.
 
-Status: 🔵 Review
+Status: ✅ Complete
 
 Files:
 - `Modules/PaymentPlan/README.md`
@@ -1554,19 +1554,19 @@ feature/installment-payment-plan
 * ✅ Confirm current branch.
 * ⬜ Confirm `3.x` remains untouched.
 * ⬜ Confirm `fix/custom-fields-transaction-forms` remains untouched.
-* ⬜ Review changed files.
+* ✅ Review changed files.
 * ⬜ Remove accidental files/changes only when confirmed.
 * ✅ Run Pint.
 * ✅ Run PaymentPlan backend tests.
 * ⬜ Revalidate full backend regression.
 * ✅ Run frontend lint.
 * ✅ Run frontend build.
-* ⬜ Review migration.
-* ⬜ Review API.
-* ⬜ Review permissions.
-* ⬜ Review module manifest.
-* ⬜ Review README.
-* ⬜ Review git diff.
+* ✅ Review migration.
+* ✅ Review API.
+* ✅ Review permissions.
+* ✅ Review module manifest.
+* ✅ Review README.
+* ✅ Review git diff.
 * ⬜ Commit feature.
 * ⬜ Push branch.
 * ⬜ Open/update PR.
@@ -1695,12 +1695,15 @@ The Payment Plan therefore **organizes and schedules financial obligations witho
 - ✅ `php vendor/bin/invoiceshelf-module validate-package Modules/PaymentPlan` passed.
 - ✅ `php vendor/bin/pint --dirty --format agent` passed.
 - ✅ `php artisan test --compact Modules\PaymentPlan\tests\Unit` passed: 25 tests, 52 assertions.
-- ✅ `php artisan test --compact Modules\PaymentPlan\tests\Feature` passed: 30 tests, 127 assertions.
-- ✅ `php artisan test --compact Modules\PaymentPlan\tests\Feature\PaymentPlanApiTest.php` passed: 22 tests, 96 assertions.
+- ✅ `php artisan test --compact Modules\PaymentPlan\tests\Feature` passed: 30 tests, 136 assertions.
+- ✅ `php artisan test --compact Modules\PaymentPlan\tests\Feature\PaymentPlanApiTest.php` passed: 22 tests, 105 assertions.
 - ✅ `php artisan test --compact Modules\PaymentPlan\tests\Feature\PaymentPlanPaymentIntegrationTest.php` passed: 7 tests, 28 assertions.
 - ✅ `php -l` passed for changed PaymentPlan and host adapter PHP files.
 - ✅ Module source no longer imports InvoiceShelf Eloquent/domain classes; host invoice/customer reads and invoice creation are behind scalar contracts.
 - ✅ Host invoice creation now uses InvoiceShelf `SerialNumberService`, so installment invoices receive normal InvoiceShelf invoice numbers without changing the invoice-number sequence.
+- ✅ Generated installment invoices now store a Payment Plan installment reference in InvoiceShelf's existing `reference_number` field using the format `PP-INV-000004-001-I01`.
+- ✅ Invoice detail and Payment Plan detail views now distinguish `Child invoice of parent` from `Independent invoice`, show the Payment Plan/installment references, and only link the parent invoice in child mode.
+- ✅ Independent invoice descriptions now use `Source Invoice` so the original invoice is not presented as a parent.
 - ✅ PaymentPlan resources, policies, and payment integration tests now respect the module boundary after removing module-side host Eloquent relationships.
 - ✅ `pnpm lint` passed.
 - ✅ `pnpm build` passed.

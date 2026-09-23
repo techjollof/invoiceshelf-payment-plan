@@ -915,7 +915,7 @@ Example:
 ```text
 Payment Plan Installment #1
 Payment Plan: PP-00001
-Original Invoice: INV-0001
+Parent Invoice: INV-0001
 
 Amount: $110
 ```
@@ -927,6 +927,21 @@ Do not recreate the original inventory transaction.
 Do not duplicate original sales quantities.
 
 Tax treatment must be explicitly defined so the original transaction is not accidentally taxed twice.
+
+The generated InvoiceShelf invoice keeps its normal invoice number. The
+Payment Plan relationship is displayed separately through the Payment Plan
+reference and installment reference:
+
+```text
+Invoice number:       INV-0002
+Payment Plan:         INV-0001-PP-001
+Installment reference: INV-0001-PP-001-I01
+Relationship:         Child invoice of parent
+```
+
+Independent mode uses the same normal invoice-number sequence and the same
+Payment Plan/installment links, but is displayed as `Independent invoice` and
+does not present the source invoice as its parent.
 
 ---
 

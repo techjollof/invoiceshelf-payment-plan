@@ -87,7 +87,12 @@ class PaymentPlanInvoiceService
             'amount' => $installment->amount,
             'currency_id' => $this->getCurrencyId($plan),
             'description' => $this->getInstallmentDescription($plan, $installment),
-            'reference' => $plan->reference.'-INST-'.$installment->installment_number,
+            'reference' => $plan->reference.'-I'.str_pad(
+                (string) $installment->installment_number,
+                2,
+                '0',
+                STR_PAD_LEFT
+            ),
             'template_name' => $this->originalInvoice($plan)['template_name'] ?? 'invoice1',
             'invoice_generation_mode' => $plan->invoice_generation_mode,
         ];
@@ -100,8 +105,12 @@ class PaymentPlanInvoiceService
             ? 'Child invoice of parent'
             : 'Independent invoice';
 
+        $invoiceLabel = $plan->invoice_generation_mode === PaymentPlan::INVOICE_GENERATION_CHILD
+            ? 'Parent Invoice'
+            : 'Source Invoice';
+
         return "Payment Plan Installment {$installment->installment_number} of {$plan->installment_count}\n"
-            .'Original Invoice: '.$originalInvoice['invoice_number']."\n"
+            ."{$invoiceLabel}: ".$originalInvoice['invoice_number']."\n"
             ."Relationship: {$relationship}\n"
             ."Payment Plan: {$plan->reference}";
     }
@@ -124,6 +133,7 @@ class PaymentPlanInvoiceService
         return [
             'id' => $invoice['id'],
             'invoice_number' => $invoice['invoice_number'],
+            'reference_number' => $invoice['reference_number'] ?? null,
             'total' => $invoice['total'],
             'due_amount' => $invoice['due_amount'],
         ];

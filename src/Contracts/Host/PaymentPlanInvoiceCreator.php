@@ -22,6 +22,7 @@ interface PaymentPlanInvoiceCreator
      * @return array{
      *     id:int,
      *     invoice_number:string|null,
+     *     reference_number:string|null,
      *     total:int,
      *     due_amount:int
      * }

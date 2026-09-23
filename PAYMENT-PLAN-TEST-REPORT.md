@@ -11,8 +11,8 @@ Branch: `feature/installment-payment-plan`
 | SDK package validation | Passed | `php vendor/bin/invoiceshelf-module validate-package Modules/PaymentPlan` |
 | PHP syntax | Passed | Changed PaymentPlan and host adapter PHP files passed `php -l` |
 | PaymentPlan unit tests | Passed | 25 tests, 52 assertions |
-| PaymentPlan feature tests | Passed | 30 tests, 127 assertions |
-| PaymentPlan API tests | Passed | 22 tests, 96 assertions |
+| PaymentPlan feature tests | Passed | 30 tests, 136 assertions |
+| PaymentPlan API tests | Passed | 22 tests, 105 assertions |
 | Payment integration tests | Passed | 7 tests, 28 assertions |
 | Pint dirty check | Passed | `php vendor/bin/pint --dirty --format agent` |
 | Frontend lint | Passed | `pnpm lint` |
@@ -39,8 +39,8 @@ Results:
 
 ```text
 PaymentPlan unit: 25 passed, 52 assertions
-PaymentPlan feature: 30 passed, 127 assertions
-PaymentPlan API: 22 passed, 96 assertions
+PaymentPlan feature: 30 passed, 136 assertions
+PaymentPlan API: 22 passed, 105 assertions
 Payment integration: 7 passed, 28 assertions
 Frontend lint: passed
 Frontend build: passed
@@ -62,4 +62,4 @@ Result: failed outside PaymentPlan. Paratest stopped because `tests/Feature/Cust
 
 ## Current Assessment
 
-PaymentPlan-specific implementation checks pass, including duplicate-parent rejection and independent invoice generation. Full InvoiceShelf regression still needs a clean rerun in an environment with enough memory for the customer statement PDF test.
+PaymentPlan-specific implementation checks pass, including duplicate-parent rejection, standard InvoiceShelf invoice numbering, separate Payment Plan installment references, child-versus-independent relationship presentation, and independent invoice generation. Full InvoiceShelf regression still needs a clean rerun in an environment with enough memory for the customer statement PDF test.

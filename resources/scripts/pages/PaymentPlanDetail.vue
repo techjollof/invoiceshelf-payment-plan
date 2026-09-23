@@ -44,6 +44,7 @@ const installmentColumns = [
   { key: 'paid_amount', label: 'Paid' },
   { key: 'outstanding_amount', label: 'Outstanding' },
   { key: 'invoice_number', label: 'Invoice' },
+  { key: 'invoice_reference', label: 'Reference' },
   { key: 'actions', label: '', sortable: false, tdClass: 'text-right' },
 ]
 
@@ -290,6 +291,13 @@ onMounted(() => {
                 <span v-else class="text-muted">Not generated</span>
               </template>
 
+              <template #cell-invoice_reference="{ row }">
+                <span v-if="row.data.invoice_reference" class="font-medium text-body">
+                  {{ row.data.invoice_reference }}
+                </span>
+                <span v-else class="text-muted">-</span>
+              </template>
+
               <template #cell-actions="{ row }">
                 <BaseButton
                   v-if="plan.status === 'active' && !row.data.is_generated"
@@ -337,9 +345,29 @@ onMounted(() => {
               <dd class="capitalize text-body">{{ plan.frequency }}</dd>
             </div>
             <div class="flex justify-between gap-4 py-3 text-sm">
-              <dt class="text-muted">Generated invoice</dt>
-              <dd class="text-body">
-                {{ plan.invoice_generation_mode === 'child' ? 'Child of parent' : 'Independent' }}
+              <dt class="text-muted">Invoice relationship</dt>
+              <dd class="text-right text-body">
+                {{
+                  plan.invoice_generation_mode === 'child'
+                    ? 'Child invoice of parent'
+                    : 'Independent invoice'
+                }}
+              </dd>
+            </div>
+            <div class="flex justify-between gap-4 py-3 text-sm">
+              <dt class="text-muted">
+                {{ plan.invoice_generation_mode === 'child' ? 'Parent invoice' : 'Source invoice' }}
+              </dt>
+              <dd class="text-right">
+                <router-link
+                  :to="`/admin/invoices/${plan.original_invoice.id}/view`"
+                  class="font-medium text-primary-500 hover:text-primary-600"
+                >
+                  {{ plan.original_invoice.invoice_number }}
+                </router-link>
+                <span v-if="plan.original_invoice.reference_number" class="block text-xs text-muted">
+                  {{ plan.original_invoice.reference_number }}
+                </span>
               </dd>
             </div>
             <div v-if="plan.first_due_date" class="flex justify-between gap-4 py-3 text-sm">

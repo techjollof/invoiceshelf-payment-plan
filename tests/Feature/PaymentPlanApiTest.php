@@ -502,12 +502,16 @@ class PaymentPlanApiTest extends TestCase
         $this->assertSame(12345, $invoice->total);
         $this->assertSame(12345, $invoice->due_amount);
         $this->assertNotNull($invoice->invoice_number);
+        $this->assertNotSame($plan->reference.'-I01', $invoice->invoice_number);
+        $this->assertSame($plan->reference.'-I01', $invoice->reference_number);
         $this->assertNull($invoice->related_invoice_id);
         $this->assertSame($plan->original_invoice_id, $plan->fresh()->original_invoice_id);
         $this->assertCount(1, $invoice->items);
         $this->assertSame(12345, $invoice->items->first()->price);
         $this->assertStringContainsString('Payment Plan Installment 1 of 30', $invoice->items->first()->name);
+        $this->assertStringContainsString('Parent Invoice: '.$this->invoice->invoice_number, $invoice->items->first()->name);
         $this->assertStringContainsString('Relationship: Child invoice of parent', $invoice->items->first()->name);
+        $this->assertStringNotContainsString('Original Invoice:', $invoice->items->first()->name);
 
         $secondResponse = $this->withHeader('company', (string) $this->company->id)
             ->postJson("/api/v1/payment-plans/{$plan->id}/installments/{$installment->id}/generate-invoice");
@@ -544,8 +548,13 @@ class PaymentPlanApiTest extends TestCase
 
         $invoice = Invoice::with('items')->findOrFail($installment->fresh()->invoice_id);
 
+        $this->assertNotNull($invoice->invoice_number);
+        $this->assertNotSame($plan->reference.'-I01', $invoice->invoice_number);
+        $this->assertSame($plan->reference.'-I01', $invoice->reference_number);
         $this->assertNull($invoice->related_invoice_id);
+        $this->assertStringContainsString('Source Invoice: '.$this->invoice->invoice_number, $invoice->items->first()->name);
         $this->assertStringContainsString('Relationship: Independent invoice', $invoice->items->first()->name);
+        $this->assertStringNotContainsString('Parent Invoice:', $invoice->items->first()->name);
     }
 
     public function test_cancel_payment_plan(): void

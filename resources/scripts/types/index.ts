@@ -11,6 +11,7 @@ export interface PaymentPlan {
   original_invoice: {
     id: number;
     invoice_number: string;
+    reference_number?: string | null;
     total: number;
     due_amount: number;
   };
@@ -50,6 +51,7 @@ export interface PaymentPlanInstallment {
   amount: number;
   invoice_id: number | null;
   invoice_number: string | null;
+  invoice_reference: string | null;
   financial_status: 'scheduled' | 'unpaid' | 'partially_paid' | 'paid';
   paid_amount: number;
   outstanding_amount: number;
