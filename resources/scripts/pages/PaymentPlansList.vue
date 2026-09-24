@@ -112,7 +112,7 @@ function clearFilter(): void {
 }
 
 function navigateToCreate(): void {
-  router.push('/admin/modules/payment-plan/create')
+  router.push('/admin/payment-plan/create')
 }
 
 onMounted(() => {
@@ -199,7 +199,7 @@ onMounted(() => {
     >
       <template #cell-reference="{ row }">
         <router-link
-          :to="`/admin/modules/payment-plan/${row.data.id}`"
+              :to="`/admin/payment-plan/${row.data.id}`"
           class="font-medium text-primary-500 hover:text-primary-600"
         >
           {{ row.data.reference }}

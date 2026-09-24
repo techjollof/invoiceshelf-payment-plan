@@ -218,7 +218,7 @@ async function submit(): Promise<void> {
     }
 
     const plan = await store.createPlan(data)
-    router.push(`/admin/modules/payment-plan/${plan.id}`)
+    router.push(`/admin/payment-plan/${plan.id}`)
   } catch (submitError: any) {
     error.value = submitError.response?.data?.message || 'Failed to create payment plan'
   } finally {
@@ -308,7 +308,7 @@ watch(
     <BasePageHeader title="Create Payment Plan">
       <BaseBreadcrumb>
         <BaseBreadcrumbItem title="Home" to="/admin/dashboard" />
-        <BaseBreadcrumbItem title="Payment Plans" to="/admin/modules/payment-plan" />
+        <BaseBreadcrumbItem title="Payment Plans" to="/admin/payment-plan" />
         <BaseBreadcrumbItem title="Create" to="#" active />
       </BaseBreadcrumb>
     </BasePageHeader>
@@ -371,7 +371,7 @@ watch(
             >
               <div>
                 <router-link
-                  :to="`/admin/modules/payment-plan/${plan.id}`"
+                    :to="`/admin/payment-plan/${plan.id}`"
                   class="font-medium text-primary-500 hover:text-primary-600"
                 >
                   {{ plan.reference }}
@@ -382,7 +382,7 @@ watch(
               </div>
               <BaseButton
                 tag="a"
-                :href="`/admin/modules/payment-plan/${plan.id}`"
+                    :href="`/admin/payment-plan/${plan.id}`"
                 size="sm"
                 variant="primary-outline"
               >

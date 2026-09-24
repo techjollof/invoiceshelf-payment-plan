@@ -407,7 +407,7 @@ var ee = { class: "flex flex-wrap items-center justify-between gap-4" }, te = { 
 					})) : void 0,
 					invoice_generation_mode: T.invoice_generation_mode
 				}, n = await h.createPlan(t);
-				o.push(`/admin/modules/payment-plan/${n.id}`);
+				o.push(`/admin/payment-plan/${n.id}`);
 			} catch (e) {
 				C.value = e.response?.data?.message || "Failed to create payment plan";
 			} finally {
@@ -463,7 +463,7 @@ var ee = { class: "flex flex-wrap items-center justify-between gap-4" }, te = { 
 								}),
 								d(n, {
 									title: "Payment Plans",
-									to: "/admin/modules/payment-plan"
+									to: "/admin/payment-plan"
 								}),
 								d(n, {
 									title: "Create",
@@ -532,7 +532,7 @@ var ee = { class: "flex flex-wrap items-center justify-between gap-4" }, te = { 
 									key: e.id,
 									class: "flex flex-wrap items-center justify-between gap-3 px-4 py-3"
 								}, [u("div", null, [d(h, {
-									to: `/admin/modules/payment-plan/${e.id}`,
+									to: `/admin/payment-plan/${e.id}`,
 									class: "font-medium text-primary-500 hover:text-primary-600"
 								}, {
 									default: v(() => [f(p(e.reference), 1)]),
@@ -543,7 +543,7 @@ var ee = { class: "flex flex-wrap items-center justify-between gap-4" }, te = { 
 									t[16] ||= f(" financed ", -1)
 								])]), d(j, {
 									tag: "a",
-									href: `/admin/modules/payment-plan/${e.id}`,
+									href: `/admin/payment-plan/${e.id}`,
 									size: "sm",
 									variant: "primary-outline"
 								}, {
@@ -975,7 +975,7 @@ var ee = { class: "flex flex-wrap items-center justify-between gap-4" }, te = { 
 								_: 1
 							}, 8, ["disabled"])) : g("", !0),
 							d(k, {
-								to: `/admin/modules/payment-plan/${i.value.id}/edit`,
+								to: `/admin/payment-plan/${i.value.id}/edit`,
 								class: "ml-3"
 							}, {
 								default: v(() => [d(o, {
@@ -996,7 +996,7 @@ var ee = { class: "flex flex-wrap items-center justify-between gap-4" }, te = { 
 								}),
 								d(r, {
 									title: "Payment Plans",
-									to: "/admin/modules/payment-plan"
+									to: "/admin/payment-plan"
 								}),
 								d(r, {
 									title: i.value.reference,
@@ -1256,7 +1256,7 @@ var ee = { class: "flex flex-wrap items-center justify-between gap-4" }, te = { 
 							amount: V(e.amount)
 						})) : void 0,
 						invoice_generation_mode: T.invoice_generation_mode
-					}), s.push(`/admin/modules/payment-plan/${h.value}`);
+					}), s.push(`/admin/payment-plan/${h.value}`);
 				} catch (e) {
 					w.value = e.response?.data?.message || "Failed to update payment plan";
 				} finally {
@@ -1287,7 +1287,7 @@ var ee = { class: "flex flex-wrap items-center justify-between gap-4" }, te = { 
 								}),
 								d(n, {
 									title: "Payment Plans",
-									to: "/admin/modules/payment-plan"
+									to: "/admin/payment-plan"
 								}),
 								d(n, {
 									title: "Edit",
@@ -1309,7 +1309,7 @@ var ee = { class: "flex flex-wrap items-center justify-between gap-4" }, te = { 
 						class: "mt-5"
 					}, {
 						header: v(() => [u("h2", zt, [f(p(S.value.reference) + " ", 1), u("span", Bt, "(" + p(S.value.status) + ")", 1)])]),
-						footer: v(() => [u("div", cn, [d(M, { to: `/admin/modules/payment-plan/${h.value}` }, {
+						footer: v(() => [u("div", cn, [d(M, { to: `/admin/payment-plan/${h.value}` }, {
 							default: v(() => [d(j, { variant: "white" }, {
 								default: v(() => [...t[22] ||= [f("Cancel", -1)]]),
 								_: 1
@@ -1676,7 +1676,7 @@ var ee = { class: "flex flex-wrap items-center justify-between gap-4" }, te = { 
 			o.value = "", s.value = "ALL", k();
 		}
 		function M() {
-			r.push("/admin/modules/payment-plan/create");
+			r.push("/admin/payment-plan/create");
 		}
 		return a(() => {
 			k();
@@ -1777,7 +1777,7 @@ var ee = { class: "flex flex-wrap items-center justify-between gap-4" }, te = { 
 						class: "mt-5"
 					}, {
 						"cell-reference": v(({ row: e }) => [d(R, {
-							to: `/admin/modules/payment-plan/${e.data.id}`,
+							to: `/admin/payment-plan/${e.data.id}`,
 							class: "font-medium text-primary-500 hover:text-primary-600"
 						}, {
 							default: v(() => [f(p(e.data.reference), 1)]),
@@ -1816,30 +1816,45 @@ var ee = { class: "flex flex-wrap items-center justify-between gap-4" }, te = { 
 //#endregion
 //#region Modules/PaymentPlan/resources/scripts/routes.ts
 function hn(e) {
-	e.registerPage({
-		id: "payment-plans-list",
-		module: "payment-plan",
-		path: "",
+	let t = (e) => ({
+		ability: e,
+		requiresAuth: !0,
+		extensionModule: "payment-plan"
+	});
+	e.router.addRoute("admin", {
+		path: "payment-plan",
+		name: "extension.page.payment-plan.payment-plans-list",
+		props: !0,
 		component: mn,
-		meta: { ability: "payment-plan:view" }
-	}), e.registerPage({
-		id: "payment-plans-create",
-		module: "payment-plan",
-		path: "create",
+		meta: t("payment-plan:view")
+	}), e.router.addRoute("admin", {
+		path: "payment-plan/create",
+		name: "extension.page.payment-plan.payment-plans-create",
+		props: !0,
 		component: Y,
-		meta: { ability: "payment-plan:create" }
-	}), e.registerPage({
-		id: "payment-plans-detail",
-		module: "payment-plan",
-		path: ":id",
+		meta: t("payment-plan:create")
+	}), e.router.addRoute("admin", {
+		path: "payment-plan/:id",
+		name: "extension.page.payment-plan.payment-plans-detail",
+		props: !0,
 		component: Rt,
-		meta: { ability: "payment-plan:view" }
-	}), e.registerPage({
-		id: "payment-plans-edit",
-		module: "payment-plan",
-		path: ":id/edit",
+		meta: t("payment-plan:view")
+	}), e.router.addRoute("admin", {
+		path: "payment-plan/:id/edit",
+		name: "extension.page.payment-plan.payment-plans-edit",
+		props: !0,
 		component: un,
-		meta: { ability: "payment-plan:update" }
+		meta: t("payment-plan:update")
+	}), e.router.addRoute("admin", {
+		path: "modules/payment-plan/:pathMatch(.*)*",
+		redirect: (e) => {
+			let t = Array.isArray(e.params.pathMatch) ? e.params.pathMatch.join("/") : String(e.params.pathMatch ?? "");
+			return {
+				path: `/admin/payment-plan${t ? `/${t}` : ""}`,
+				query: e.query,
+				hash: e.hash
+			};
+		}
 	});
 }
 //#endregion
@@ -2055,7 +2070,7 @@ var gn = {
 		}, { immediate: !0 }), (e, t) => {
 			let n = _("BaseButton"), r = _("router-link"), i = _("BaseFormatMoney"), m = _("BaseCard");
 			return c(), l(x, null, [a.value && s.value ? (c(), l("div", An, [d(r, {
-				to: `/admin/modules/payment-plan/create?invoice=${a.value.id}`,
+				to: `/admin/payment-plan/create?invoice=${a.value.id}`,
 				class: "inline-flex rounded-lg"
 			}, {
 				default: v(() => [d(n, {
@@ -2075,7 +2090,7 @@ var gn = {
 					class: "flex flex-wrap items-center justify-between gap-4 py-3 text-sm"
 				}, [u("div", null, [
 					d(r, {
-						to: `/admin/modules/payment-plan/${e.id}`,
+						to: `/admin/payment-plan/${e.id}`,
 						class: "font-medium text-primary-600 hover:text-primary-700"
 					}, {
 						default: v(() => [f(p(e.reference), 1)]),
@@ -2127,7 +2142,7 @@ function zn(e) {
 					first_due_date: D.firstDueDate,
 					invoice_generation_mode: D.invoiceGenerationMode
 				});
-				await j().push(`/admin/modules/payment-plan/${e.id}`);
+				await j().push(`/admin/payment-plan/${e.id}`);
 			} catch (n) {
 				e.notify("error", Hn(n)), await j().push(`/admin/invoices/${t.id}/view`);
 			}

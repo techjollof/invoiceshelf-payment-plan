@@ -105,7 +105,7 @@ onMounted(() => {
       <BasePageHeader :title="plan.reference">
         <BaseBreadcrumb>
           <BaseBreadcrumbItem title="Home" to="/admin/dashboard" />
-          <BaseBreadcrumbItem title="Payment Plans" to="/admin/modules/payment-plan" />
+      <BaseBreadcrumbItem title="Payment Plans" to="/admin/payment-plan" />
           <BaseBreadcrumbItem :title="plan.reference" to="#" active />
         </BaseBreadcrumb>
 
@@ -136,7 +136,7 @@ onMounted(() => {
           >
             Cancel Plan
           </BaseButton>
-          <router-link :to="`/admin/modules/payment-plan/${plan.id}/edit`" class="ml-3">
+        <router-link :to="`/admin/payment-plan/${plan.id}/edit`" class="ml-3">
             <BaseButton variant="white" :disabled="loading">Edit</BaseButton>
           </router-link>
         </template>

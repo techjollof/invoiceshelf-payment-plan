@@ -25,7 +25,20 @@ export interface InvoiceDetailContext {
 
 export interface PaymentPlanExtensionApi {
   readonly client: import('./runtime').PaymentPlanHttpClient
-  readonly router: PaymentPlanRouter
+  readonly router: PaymentPlanRouter & {
+    addRoute(parentName: string, route: {
+      path: string
+      name?: string
+      props?: boolean
+      component?: unknown
+      redirect?: (to: {
+        params: Record<string, unknown>
+        query: Record<string, unknown>
+        hash: string
+      }) => unknown
+      meta?: Record<string, unknown>
+    }): () => void
+  }
   registerPage(contribution: {
     id: string
     module: string

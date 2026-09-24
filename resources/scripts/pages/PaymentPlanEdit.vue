@@ -169,7 +169,7 @@ async function submit(): Promise<void> {
         : undefined,
       invoice_generation_mode: form.invoice_generation_mode,
     })
-    router.push(`/admin/modules/payment-plan/${planId.value}`)
+    router.push(`/admin/payment-plan/${planId.value}`)
   } catch (submitError: any) {
     error.value = submitError.response?.data?.message || 'Failed to update payment plan'
   } finally {
@@ -207,7 +207,7 @@ watch(
     <BasePageHeader title="Edit Payment Plan">
       <BaseBreadcrumb>
         <BaseBreadcrumbItem title="Home" to="/admin/dashboard" />
-        <BaseBreadcrumbItem title="Payment Plans" to="/admin/modules/payment-plan" />
+      <BaseBreadcrumbItem title="Payment Plans" to="/admin/payment-plan" />
         <BaseBreadcrumbItem title="Edit" to="#" active />
       </BaseBreadcrumb>
     </BasePageHeader>
@@ -404,7 +404,7 @@ watch(
 
       <template #footer>
         <div class="flex justify-end gap-3">
-          <router-link :to="`/admin/modules/payment-plan/${planId}`">
+          <router-link :to="`/admin/payment-plan/${planId}`">
             <BaseButton variant="white">Cancel</BaseButton>
           </router-link>
           <BaseButton

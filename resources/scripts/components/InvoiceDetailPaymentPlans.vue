@@ -62,7 +62,7 @@ watch(
 <template>
   <div v-if="invoice && canStartPaymentPlan" class="mb-4 flex justify-end">
     <router-link
-      :to="`/admin/modules/payment-plan/create?invoice=${invoice.id}`"
+          :to="`/admin/payment-plan/create?invoice=${invoice.id}`"
       class="inline-flex rounded-lg"
     >
       <BaseButton tag="span" variant="primary-outline">
@@ -81,7 +81,7 @@ watch(
       >
         <div>
           <router-link
-            :to="`/admin/modules/payment-plan/${plan.id}`"
+              :to="`/admin/payment-plan/${plan.id}`"
             class="font-medium text-primary-600 hover:text-primary-700"
           >
             {{ plan.reference }}

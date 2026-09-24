@@ -61,7 +61,7 @@ export function registerPaymentPlanInvoiceExtensions(
           invoice_generation_mode: invoiceCreatePaymentPlanState.invoiceGenerationMode,
         })
 
-        await paymentPlanRouter().push(`/admin/modules/payment-plan/${plan.id}`)
+      await paymentPlanRouter().push(`/admin/payment-plan/${plan.id}`)
       } catch (error: unknown) {
         extensions.notify('error', paymentPlanErrorMessage(error))
         await paymentPlanRouter().push(`/admin/invoices/${savedInvoice.id}/view`)
