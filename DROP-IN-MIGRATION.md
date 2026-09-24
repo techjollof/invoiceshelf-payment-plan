@@ -1,6 +1,7 @@
 # Payment Plan Drop-in Migration
 
 Date started: 2026-09-24
+Latest module commit: `44b207f` (`Make PaymentPlan standalone on untouched hosts`)
 
 ## Purpose
 
@@ -45,8 +46,18 @@ registration, and invoice-generation path. Inline invoice-create and
 invoice-detail contributions are detected and used when available, but are not
 required for the module to work on an untouched host.
 
-Implementation status: module implementation complete. Clean-install and
-browser verification remain pending.
+Implementation status: standalone module implementation complete. Clean-install
+and browser verification remain pending.
+
+Validation completed for commit `44b207f`:
+
+- 29 focused backend tests passed, 133 assertions
+- PHP syntax checks passed
+- Pint passed
+- module manifest validation passed
+- module package validation passed
+- module frontend build passed
+- no parent InvoiceShelf files were committed or pushed
 
 ## Host changes required
 
@@ -106,19 +117,22 @@ Current contracts:
 - [deferred] Replace the compatibility adapters with official SDK invoice
   contracts if the SDK adds them.
 
-### Phase 3: Invoice frontend extension points
+### Phase 3: Optional invoice frontend extension points
 
-Status: complete for standalone operation; inline hooks optional
+Status: optional; not required for untouched-host operation
 
-Add generic SDK extension points for:
+The installed SDK 3.4 does not expose invoice-create/detail extension hooks.
+Therefore these contributions are supported only when an extended host
+provides compatible hooks:
 
-- [complete] invoice-create form sections
-- [complete] invoice-create save hooks
-- [complete] invoice-detail panels
-- [complete] invoice context data
+- [optional] invoice-create form sections
+- [optional] invoice-create save hooks
+- [optional] invoice-detail panels
+- [optional] invoice context data
 
 - [complete] Register module pages from its own frontend asset.
-- [complete] Use invoice-create and invoice-detail contributions when the host
+- [complete] Use invoice-create and invoice-detail contributions when an
+  extended host
   exposes the optional hooks.
 - [complete] Skip those optional contributions safely on an untouched host.
 
@@ -212,6 +226,18 @@ and pending module migrations in the existing installation. They do not reset
 the database or remove existing users, companies, invoices, payments, or
 Payment Plan records.
 
+For the local module checkout, use the standalone commit before applying the
+commands:
+
+```powershell
+git -C Modules/PaymentPlan checkout 44b207f
+composer dump-autoload
+php artisan migrate --force
+php artisan module:enable PaymentPlan
+php artisan modules:sync-abilities payment-plan
+php artisan optimize:clear
+```
+
 ## Rollback
 
 If a migration phase fails:
@@ -224,9 +250,12 @@ If a migration phase fails:
 
 ## Acceptance rule
 
-Current status: [pending clean-install verification].
+Current status: [pending clean-install and browser verification].
 
 The implementation no longer requires manual Payment Plan-specific edits to
 InvoiceShelf core files. The migration is accepted after Phase 6 clean
 installation and browser verification pass. No parent-host Payment Plan commit
 or submodule-pointer update is part of this target.
+
+Until Phase 6 is completed, the module is implementation-ready but not yet
+claimed as verified on a newly installed untouched InvoiceShelf instance.
