@@ -100,7 +100,8 @@ Payment Plan pages are mounted through the InvoiceShelf module extension API:
 /admin/modules/payment-plan/{id}/edit
 ```
 
-Legacy `/admin/payment-plans...` URLs redirect to the canonical module path.
+Use the canonical module path. Older `/admin/payment-plans...` URLs are not
+part of the drop-in module contract.
 
 ## Permissions
 
@@ -116,7 +117,7 @@ payment-plan:generate-invoice
 
 ## Scheduler
 
-The `payment-plan:generate-invoices` command processes active plans across companies and generates missing installment invoices whose due date is today or earlier. It is registered in `routes/console.php` to run daily.
+The `payment-plan:generate-invoices` command processes active plans across companies and generates missing installment invoices whose due date is today or earlier. The module service provider registers it to run daily when the module is enabled.
 
 ## User Flow
 

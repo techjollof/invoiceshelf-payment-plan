@@ -44,6 +44,28 @@ export interface PaymentPlan {
   installments: PaymentPlanInstallment[];
 }
 
+export interface InvoiceCurrency {
+  precision: number
+  thousand_separator: string
+  decimal_separator: string
+  symbol: string
+  swap_currency_symbol?: boolean
+}
+
+export interface Invoice {
+  id: number
+  invoice_number: string
+  total: number
+  due_amount: number
+  paid_status: string
+  type?: string
+  customer?: {
+    name?: string
+    currency?: InvoiceCurrency
+  }
+  currency?: InvoiceCurrency
+}
+
 export interface PaymentPlanInstallment {
   id: number;
   installment_number: number;

@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace Modules\PaymentPlan\Contracts\Host;
 
-interface PaymentPlanInvoiceCreator
+/**
+ * Temporary module-owned fallback for the missing SDK invoice capability.
+ */
+interface InvoiceCreator extends \InvoiceShelf\Modules\Contracts\Host\InvoiceCreator
 {
     /**
      * @param array{
@@ -27,5 +30,5 @@ interface PaymentPlanInvoiceCreator
      *     due_amount:int
      * }
      */
-    public function createInstallmentInvoice(array $data): array;
+    public function create(array $data): array;
 }

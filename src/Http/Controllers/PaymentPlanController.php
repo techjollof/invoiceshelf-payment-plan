@@ -11,7 +11,6 @@ use Illuminate\Routing\Controller;
 use Modules\PaymentPlan\Actions\CancelPaymentPlan;
 use Modules\PaymentPlan\Actions\ConfirmPaymentPlan;
 use Modules\PaymentPlan\Actions\CreatePaymentPlan;
-use Modules\PaymentPlan\Contracts\Host\CustomerReader;
 use Modules\PaymentPlan\DTOs\PaymentPlanData;
 use Modules\PaymentPlan\Http\Requests\ConfirmPaymentPlanRequest;
 use Modules\PaymentPlan\Http\Requests\StorePaymentPlanRequest;
@@ -20,6 +19,7 @@ use Modules\PaymentPlan\Http\Resources\PaymentPlanCollection;
 use Modules\PaymentPlan\Http\Resources\PaymentPlanResource;
 use Modules\PaymentPlan\Models\PaymentPlan;
 use Modules\PaymentPlan\Services\PaymentPlanService;
+use Modules\PaymentPlan\Contracts\Host\CustomerReader;
 
 class PaymentPlanController extends Controller
 {

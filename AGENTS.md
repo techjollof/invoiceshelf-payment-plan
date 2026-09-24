@@ -589,7 +589,7 @@ The module must not directly depend on InvoiceShelf's internal Eloquent models.
 Use a host contract such as:
 
 ```text
-PaymentPlanInvoiceCreator
+Modules\PaymentPlan\Contracts\Host\InvoiceCreator
 ```
 
 Architecture:
@@ -629,6 +629,13 @@ inside module domain code.
 Use host contracts.
 
 Host infrastructure may internally use InvoiceShelf Eloquent models.
+
+SDK 3.4 does not provide customer, invoice-read, or invoice-create contracts.
+For those missing capabilities only, PaymentPlan keeps temporary fallback
+interfaces under `Modules\PaymentPlan\Contracts\Host` and adapts them to the
+generic host contracts under `app/Platform/Modules/Contracts/Host`. The host
+must bind only the generic contracts; it must not bind or import PaymentPlan
+interfaces.
 
 ---
 
@@ -1270,7 +1277,7 @@ Tests:
 - ...
 
 Notes:
-- Uses PaymentPlanInvoiceCreator
+- Uses the module-owned generic InvoiceCreator fallback contract
 - Creates normal InvoiceShelf invoice
 - Does not clone original lines
 ```

@@ -1,10 +1,13 @@
-import type { InvoiceShelfExtensionApi } from '@/scripts/extensions/types'
+import type { PaymentPlanExtensionApi } from './host'
+
+export type { PaymentPlanExtensionApi } from './host'
+
 import PaymentPlanCreate from './pages/PaymentPlanCreate.vue'
 import PaymentPlanDetail from './pages/PaymentPlanDetail.vue'
 import PaymentPlanEdit from './pages/PaymentPlanEdit.vue'
 import PaymentPlansList from './pages/PaymentPlansList.vue'
 
-export function registerPaymentPlanPages(extensions: InvoiceShelfExtensionApi): void {
+export function registerPaymentPlanPages(extensions: PaymentPlanExtensionApi): void {
   extensions.registerPage({
     id: 'payment-plans-list',
     module: 'payment-plan',

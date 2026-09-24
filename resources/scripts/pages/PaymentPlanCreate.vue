@@ -1,21 +1,19 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
-import { invoiceService } from '@/scripts/api/services/invoice.service'
-import type { Invoice } from '@/scripts/types/domain/invoice'
-import { formatMoney as formatCurrency } from '@/scripts/utils/format-money'
-import type { CurrencyConfig } from '@/scripts/utils/format-money'
+import { paymentPlanRoute, paymentPlanRouter } from '../runtime'
+import { invoiceApi } from '../services/invoices'
 import { usePaymentPlanStore } from '../stores/payment-plan'
 import { paymentPlanApi } from '../services/api'
-import type { PaymentPlan } from '../types'
+import type { Invoice, InvoiceCurrency, PaymentPlan } from '../types'
+import { formatPaymentPlanMoney } from '../utils/money'
 
 interface LinkedPaymentPlan extends Pick<PaymentPlan, 'id' | 'reference' | 'status' | 'financed_total'> {}
 
 type Frequency = 'weekly' | 'biweekly' | 'monthly' | 'quarterly'
 type InvoiceGenerationMode = 'child' | 'independent'
 
-const router = useRouter()
-const route = useRoute()
+const router = paymentPlanRouter()
+const route = computed(() => paymentPlanRoute())
 const store = usePaymentPlanStore()
 
 const loading = ref(false)
@@ -78,7 +76,7 @@ const manualScheduleTotal = computed(() =>
 
 async function loadInvoices(): Promise<void> {
   try {
-    const response = await invoiceService.list({ limit: 'all' })
+    const response = await invoiceApi.list()
     const plansResponse = await paymentPlanApi.list({ limit: 'all' })
     const usedInvoiceIds = new Set<number>()
 
@@ -99,7 +97,7 @@ async function loadInvoices(): Promise<void> {
         invoice.paid_status === 'UNPAID' || invoice.paid_status === 'PARTIALLY_PAID',
     ).filter((invoice: Invoice) => !usedInvoiceIds.has(invoice.id))
 
-    const invoiceId = Number(route.query.invoice)
+    const invoiceId = Number(route.value.query.invoice)
     if (invoiceId && invoices.value.some((invoice) => invoice.id === invoiceId)) {
       form.original_invoice_id = invoiceId
       await onInvoiceChange()
@@ -246,8 +244,11 @@ function toCount(value: string | number): number {
   return Number.isFinite(parsed) ? Math.max(0, Math.trunc(parsed)) : 0
 }
 
-function formatMoney(amount: number, currency?: CurrencyConfig | null): string {
-  return formatCurrency(amount, currency ?? originalInvoice.value?.currency ?? originalInvoice.value?.customer?.currency ?? undefined)
+function formatMoney(amount: number, currency?: InvoiceCurrency | null): string {
+  return formatPaymentPlanMoney(
+    amount,
+    currency ?? originalInvoice.value?.currency ?? originalInvoice.value?.customer?.currency,
+  )
 }
 
 function formatDateInput(date: Date): string {

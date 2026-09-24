@@ -1,0 +1,50 @@
+export interface InvoiceCreateContext {
+  isEdit: () => boolean
+  isRecurring: () => boolean
+  can: (ability: string) => boolean
+  total: () => number
+  currency: () => unknown
+}
+
+export interface InvoiceCreateSaveHookContribution {
+  id: string
+  priority?: number
+  visible?: () => boolean
+  handle(
+    savedInvoice: { id: number },
+    context: InvoiceCreateContext,
+  ): boolean | void | Promise<boolean | void>
+}
+
+export interface InvoiceDetailContext {
+  invoice: () => Record<string, unknown> | null
+  can: (ability: string) => boolean
+}
+
+export interface PaymentPlanExtensionApi {
+  readonly client: import('./runtime').PaymentPlanHttpClient
+  registerPage(contribution: {
+    id: string
+    module: string
+    path: string
+    component: unknown
+    meta?: Record<string, unknown>
+  }): () => void
+  registerInvoiceCreateSection(contribution: {
+    id: string
+    priority?: number
+    component: unknown
+  }): () => void
+  registerInvoiceCreateSaveHook(
+    contribution: InvoiceCreateSaveHookContribution,
+  ): () => void
+  registerInvoiceDetailPanel(contribution: {
+    id: string
+    priority?: number
+    component: unknown
+  }): () => void
+  notify(
+    type: 'success' | 'error' | 'warning' | 'info',
+    message: string,
+  ): void
+}

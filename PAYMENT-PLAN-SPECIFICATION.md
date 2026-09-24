@@ -1616,18 +1616,29 @@ The module itself should not.
 
 # 51. Host Contract
 
-A host contract is required for creating an installment invoice.
+A generic host invoice-creation contract is required for creating an
+installment invoice. Because SDK 3.4 does not provide customer, invoice, and
+invoice-creation contracts, PaymentPlan temporarily owns generic fallback
+interfaces for those capabilities.
 
 Conceptually:
 
 ```php
-interface PaymentPlanInvoiceCreator
+interface InvoiceCreator
 {
-    public function createInstallmentInvoice(array $data): array;
+    public function create(array $data): array;
 }
 ```
 
 The module passes only the information required to create the installment invoice.
+
+Customer and invoice reads use the corresponding generic host contracts:
+
+```text
+Modules\PaymentPlan\Contracts\Host\CustomerReader
+Modules\PaymentPlan\Contracts\Host\InvoiceReader
+Modules\PaymentPlan\Contracts\Host\InvoiceCreator
+```
 
 The host implementation handles the InvoiceShelf-specific details.
 
@@ -2235,10 +2246,10 @@ Lock
 Implement:
 
 ```text
-PaymentPlanInvoiceCreator
+Modules\PaymentPlan\Contracts\Host\InvoiceCreator
 ```
 
-and the host infrastructure implementation.
+and the generic host infrastructure implementation.
 
 ---
 
@@ -2483,12 +2494,14 @@ app/
     └── Modules/
         ├── Contracts/
         │   └── Host/
-        │       ├── PaymentPlanInvoiceCreator.php
-        │       └── PaymentPlanInstallmentReader.php
+│       ├── CustomerReader.php
+│       ├── InvoiceReader.php
+│       └── InvoiceCreator.php
         │
         ├── Infrastructure/
-        │   ├── PaymentPlanInvoiceCreator.php
-        │   └── PaymentPlanInstallmentReader.php
+│   ├── EloquentCustomerReader.php
+│   ├── EloquentInvoiceReader.php
+│   └── EloquentInvoiceCreator.php
         │
         └── ModuleServiceProvider.php
 ```

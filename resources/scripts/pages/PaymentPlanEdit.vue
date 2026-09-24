@@ -1,20 +1,23 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
-import { useCompanyStore } from '@/scripts/stores/company.store'
-import { formatMoney as formatCurrency } from '@/scripts/utils/format-money'
+import {
+  loadPaymentPlanCurrency,
+  paymentPlanCurrency,
+  paymentPlanRoute,
+  paymentPlanRouter,
+} from '../runtime'
 import { usePaymentPlanStore } from '../stores/payment-plan'
 import type { PaymentPlan } from '../types'
+import { formatPaymentPlanMoney } from '../utils/money'
 
 type Frequency = 'weekly' | 'biweekly' | 'monthly' | 'quarterly'
 type InvoiceGenerationMode = 'child' | 'independent'
 
-const route = useRoute()
-const router = useRouter()
-const companyStore = useCompanyStore()
+const route = computed(() => paymentPlanRoute())
+const router = paymentPlanRouter()
 const store = usePaymentPlanStore()
 
-const planId = computed(() => Number(route.params.id))
+const planId = computed(() => Number(route.value.params.id))
 const plan = ref<PaymentPlan | null>(null)
 const loading = ref(false)
 const error = ref<string | null>(null)
@@ -90,7 +93,7 @@ async function loadPlan(): Promise<void> {
 }
 
 function formatMoney(amount: number): string {
-  return formatCurrency(amount, companyStore.selectedCompanyCurrency ?? undefined)
+  return formatPaymentPlanMoney(amount, paymentPlanCurrency())
 }
 
 function toMinor(amount: string | number): number {
@@ -175,7 +178,7 @@ async function submit(): Promise<void> {
 }
 
 onMounted(() => {
-  void loadPlan()
+  void Promise.all([loadPaymentPlanCurrency(), loadPlan()])
 })
 
 watch(

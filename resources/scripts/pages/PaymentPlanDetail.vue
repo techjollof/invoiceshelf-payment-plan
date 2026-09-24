@@ -1,17 +1,12 @@
 <script setup lang="ts">
 import { computed, onMounted } from 'vue'
-import { useI18n } from 'vue-i18n'
-import { useRoute } from 'vue-router'
-import { useDialogStore } from '@/scripts/stores/dialog.store'
+import { paymentPlanRoute } from '../runtime'
 import { usePaymentPlanStore } from '../stores/payment-plan'
 import type { PaymentPlanInstallment } from '../types'
 
-const route = useRoute()
-const { t } = useI18n()
-const dialogStore = useDialogStore()
 const store = usePaymentPlanStore()
 
-const planId = computed(() => Number(route.params.id))
+const planId = computed(() => Number(paymentPlanRoute().params.id))
 const plan = computed(() => store.currentPlan)
 const progress = computed(() => store.progress)
 const loading = computed(() => store.loading)
@@ -83,17 +78,7 @@ async function handleConfirm(): Promise<void> {
 }
 
 async function handleCancel(): Promise<void> {
-  const confirmed = await dialogStore.openDialog({
-    title: t('general.are_you_sure'),
-    message: 'Are you sure you want to cancel this payment plan?',
-    yesLabel: t('general.ok'),
-    noLabel: t('general.cancel'),
-    variant: 'danger',
-    hideNoButton: false,
-    size: 'lg',
-  })
-
-  if (!confirmed) return
+  if (!window.confirm('Are you sure you want to cancel this payment plan?')) return
 
   await store.cancelPlan(planId.value)
   await loadPlan()

@@ -11,12 +11,12 @@ use App\Domains\Sales\Models\Invoice;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Mockery\MockInterface;
-use Modules\PaymentPlan\Contracts\Host\PaymentPlanInvoiceCreator;
 use Modules\PaymentPlan\Models\PaymentPlan;
 use Modules\PaymentPlan\Models\PaymentPlanInstallment;
 use Modules\PaymentPlan\PaymentPlanServiceProvider;
 use Modules\PaymentPlan\Services\PaymentPlanInvoiceService;
 use Tests\TestCase;
+use Modules\PaymentPlan\Contracts\Host\InvoiceCreator;
 
 class PaymentPlanInvoiceServiceTest extends TestCase
 {
@@ -66,8 +66,8 @@ class PaymentPlanInvoiceServiceTest extends TestCase
             'invoice_id' => $installmentInvoice->id,
         ]);
 
-        $this->mock(PaymentPlanInvoiceCreator::class, function (MockInterface $mock) {
-            $mock->shouldNotReceive('createInstallmentInvoice');
+        $this->mock(InvoiceCreator::class, function (MockInterface $mock) {
+            $mock->shouldNotReceive('create');
         });
 
         $invoice = $this->app->make(PaymentPlanInvoiceService::class)

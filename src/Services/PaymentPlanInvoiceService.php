@@ -5,15 +5,15 @@ declare(strict_types=1);
 namespace Modules\PaymentPlan\Services;
 
 use Illuminate\Support\Facades\DB;
+use Modules\PaymentPlan\Contracts\Host\InvoiceCreator;
 use Modules\PaymentPlan\Contracts\Host\InvoiceReader;
-use Modules\PaymentPlan\Contracts\Host\PaymentPlanInvoiceCreator;
 use Modules\PaymentPlan\Models\PaymentPlan;
 use Modules\PaymentPlan\Models\PaymentPlanInstallment;
 
 class PaymentPlanInvoiceService
 {
     public function __construct(
-        private readonly PaymentPlanInvoiceCreator $invoiceCreator,
+        private readonly InvoiceCreator $invoiceCreator,
         private readonly InvoiceReader $invoiceReader,
     ) {}
 
@@ -35,7 +35,7 @@ class PaymentPlanInvoiceService
                 return $this->existingInvoiceData($installment);
             }
 
-            $invoice = $this->invoiceCreator->createInstallmentInvoice($this->buildInvoiceData($plan, $installment));
+            $invoice = $this->invoiceCreator->create($this->buildInvoiceData($plan, $installment));
 
             $installment->invoice_id = $invoice['id'];
             $installment->save();

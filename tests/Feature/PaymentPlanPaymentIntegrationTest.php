@@ -13,20 +13,21 @@ use App\Domains\Receivables\Models\PaymentAllocation;
 use App\Domains\Receivables\Models\PaymentMethod;
 use App\Domains\Sales\Application\InvoiceBalanceService;
 use App\Domains\Sales\Models\Invoice;
-use App\Platform\Modules\Infrastructure\EloquentPaymentPlanCustomerReader;
-use App\Platform\Modules\Infrastructure\EloquentPaymentPlanInvoiceReader;
-use App\Platform\Modules\Infrastructure\PaymentPlanInvoiceCreator;
+use App\Platform\Modules\Infrastructure\EloquentCustomerReader;
+use App\Platform\Modules\Infrastructure\EloquentInvoiceCreator;
+use App\Platform\Modules\Infrastructure\EloquentInvoiceReader;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Laravel\Sanctum\Sanctum;
-use Modules\PaymentPlan\Contracts\Host\CustomerReader;
-use Modules\PaymentPlan\Contracts\Host\InvoiceReader;
 use Modules\PaymentPlan\Models\PaymentPlan;
 use Modules\PaymentPlan\Models\PaymentPlanInstallment;
 use Modules\PaymentPlan\PaymentPlanServiceProvider;
 use Modules\PaymentPlan\Services\PaymentPlanBalanceService;
 use Silber\Bouncer\BouncerFacade;
 use Tests\TestCase;
+use Modules\PaymentPlan\Contracts\Host\CustomerReader;
+use Modules\PaymentPlan\Contracts\Host\InvoiceCreator;
+use Modules\PaymentPlan\Contracts\Host\InvoiceReader;
 
 class PaymentPlanPaymentIntegrationTest extends TestCase
 {
@@ -54,16 +55,16 @@ class PaymentPlanPaymentIntegrationTest extends TestCase
 
         // Ensure bindings are available (in case service provider register() isn't called)
         $this->app->bind(
-            \Modules\PaymentPlan\Contracts\Host\PaymentPlanInvoiceCreator::class,
-            PaymentPlanInvoiceCreator::class
+            InvoiceCreator::class,
+            EloquentInvoiceCreator::class
         );
         $this->app->bind(
             InvoiceReader::class,
-            EloquentPaymentPlanInvoiceReader::class
+            EloquentInvoiceReader::class
         );
         $this->app->bind(
             CustomerReader::class,
-            EloquentPaymentPlanCustomerReader::class
+            EloquentCustomerReader::class
         );
     }
 

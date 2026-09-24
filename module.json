@@ -26,5 +26,7 @@
     "uninstall": {
         "data_cleanup": "Modules\\PaymentPlan\\Lifecycle\\DataCleanup"
     },
-    "assets": []
+    "assets": [
+        "dist/init.js"
+    ]
 }

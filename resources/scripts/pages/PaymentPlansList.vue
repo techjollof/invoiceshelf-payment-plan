@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { paymentPlanRouter } from '../runtime'
 import { usePaymentPlanStore } from '../stores/payment-plan'
 import type { PaymentPlan } from '../types'
 
@@ -11,7 +11,7 @@ interface PaymentPlanRow extends PaymentPlan {
   invoice_number: string
 }
 
-const router = useRouter()
+const router = paymentPlanRouter()
 const store = usePaymentPlanStore()
 
 const search = ref('')

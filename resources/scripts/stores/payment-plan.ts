@@ -1,21 +1,20 @@
-import { defineStore } from 'pinia';
-import { ref, computed } from 'vue';
+import { computed, ref } from 'vue'
 import { paymentPlanApi } from '../services/api';
 import type { PaymentPlan, PaymentPlanListParams, CreatePaymentPlanData, PaymentPlanProgress } from '../types';
 
-export const usePaymentPlanStore = defineStore('paymentPlan', () => {
-  const plans = ref<PaymentPlan[]>([]);
-  const currentPlan = ref<PaymentPlan | null>(null);
-  const progress = ref<PaymentPlanProgress | null>(null);
-  const loading = ref(false);
-  const error = ref<string | null>(null);
-  const pagination = ref({
-    current_page: 1,
-    last_page: 1,
-    per_page: 15,
-    total: 0,
-  });
+const plans = ref<PaymentPlan[]>([])
+const currentPlan = ref<PaymentPlan | null>(null)
+const progress = ref<PaymentPlanProgress | null>(null)
+const loading = ref(false)
+const error = ref<string | null>(null)
+const pagination = ref({
+  current_page: 1,
+  last_page: 1,
+  per_page: 15,
+  total: 0,
+})
 
+export function usePaymentPlanStore() {
   const filteredPlans = computed(() => plans.value);
 
   async function fetchPlans(params: PaymentPlanListParams = {}) {
@@ -201,5 +200,5 @@ export const usePaymentPlanStore = defineStore('paymentPlan', () => {
     generateBatchInvoices,
     clearCurrentPlan,
     clearError,
-  };
-});
+  }
+}

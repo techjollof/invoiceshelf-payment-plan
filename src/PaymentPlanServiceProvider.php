@@ -5,9 +5,16 @@ declare(strict_types=1);
 namespace Modules\PaymentPlan;
 
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Schedule;
 use Illuminate\Support\ServiceProvider;
 use InvoiceShelf\Modules\Registry;
 use Modules\PaymentPlan\Console\GenerateInstallmentInvoicesCommand;
+use Modules\PaymentPlan\Contracts\Host\CustomerReader;
+use Modules\PaymentPlan\Contracts\Host\InvoiceCreator;
+use Modules\PaymentPlan\Contracts\Host\InvoiceReader;
+use Modules\PaymentPlan\Infrastructure\Host\CustomerReaderAdapter;
+use Modules\PaymentPlan\Infrastructure\Host\InvoiceCreatorAdapter;
+use Modules\PaymentPlan\Infrastructure\Host\InvoiceReaderAdapter;
 use Modules\PaymentPlan\Models\PaymentPlan;
 use Modules\PaymentPlan\Models\PaymentPlanInstallment;
 use Modules\PaymentPlan\Policies\PaymentPlanInstallmentPolicy;
@@ -19,6 +26,18 @@ class PaymentPlanServiceProvider extends ServiceProvider
     {
         $this->mergeConfigFrom(__DIR__.'/../config/payment-plan.php', 'payment-plan');
 
+        $this->app->bind(
+            CustomerReader::class,
+            CustomerReaderAdapter::class,
+        );
+        $this->app->bind(
+            InvoiceReader::class,
+            InvoiceReaderAdapter::class,
+        );
+        $this->app->bind(
+            InvoiceCreator::class,
+            InvoiceCreatorAdapter::class,
+        );
     }
 
     public function boot(): void
@@ -26,6 +45,8 @@ class PaymentPlanServiceProvider extends ServiceProvider
         $this->loadMigrationsFrom(__DIR__.'/../database/migrations');
         $this->loadRoutesFrom(__DIR__.'/routes/api.php');
         $this->loadFactoriesFrom(__DIR__.'/../database/factories');
+
+        Registry::registerScript('payment-plan', __DIR__.'/../dist/init.js');
 
         // Register module abilities with the InvoiceShelf Modules Registry
         $this->registerAbilities();
@@ -38,6 +59,10 @@ class PaymentPlanServiceProvider extends ServiceProvider
             $this->commands([
                 GenerateInstallmentInvoicesCommand::class,
             ]);
+
+            Schedule::command('payment-plan:generate-invoices')
+                ->daily()
+                ->withoutOverlapping();
         }
     }
 
