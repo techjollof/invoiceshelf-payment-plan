@@ -40,3 +40,4 @@ export const withDirectives = runtime.withDirectives
 export const vShow = runtime.vShow
 export const unref = runtime.unref
 export const isRef = runtime.isRef
+export const markRaw = runtime.markRaw

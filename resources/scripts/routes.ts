@@ -1,4 +1,5 @@
 import type { PaymentPlanExtensionApi } from './host'
+import { markRaw } from './runtime/vue-shim'
 
 export type { PaymentPlanExtensionApi } from './host'
 
@@ -18,7 +19,7 @@ export function registerPaymentPlanPages(extensions: PaymentPlanExtensionApi): v
     path: 'payment-plan',
     name: 'extension.page.payment-plan.payment-plans-list',
     props: true,
-    component: PaymentPlansList,
+    component: markRaw(PaymentPlansList),
     meta: meta('payment-plan:view'),
   })
 
@@ -26,7 +27,7 @@ export function registerPaymentPlanPages(extensions: PaymentPlanExtensionApi): v
     path: 'payment-plan/create',
     name: 'extension.page.payment-plan.payment-plans-create',
     props: true,
-    component: PaymentPlanCreate,
+    component: markRaw(PaymentPlanCreate),
     meta: meta('payment-plan:create'),
   })
 
@@ -34,7 +35,7 @@ export function registerPaymentPlanPages(extensions: PaymentPlanExtensionApi): v
     path: 'payment-plan/:id',
     name: 'extension.page.payment-plan.payment-plans-detail',
     props: true,
-    component: PaymentPlanDetail,
+    component: markRaw(PaymentPlanDetail),
     meta: meta('payment-plan:view'),
   })
 
@@ -42,7 +43,7 @@ export function registerPaymentPlanPages(extensions: PaymentPlanExtensionApi): v
     path: 'payment-plan/:id/edit',
     name: 'extension.page.payment-plan.payment-plans-edit',
     props: true,
-    component: PaymentPlanEdit,
+    component: markRaw(PaymentPlanEdit),
     meta: meta('payment-plan:update'),
   })
 

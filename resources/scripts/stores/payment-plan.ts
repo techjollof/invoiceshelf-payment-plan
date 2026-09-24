@@ -1,4 +1,4 @@
-import { computed, ref } from 'vue'
+import { computed, reactive, ref } from 'vue'
 import { paymentPlanApi } from '../services/api';
 import type { PaymentPlan, PaymentPlanListParams, CreatePaymentPlanData, PaymentPlanProgress } from '../types';
 
@@ -181,7 +181,7 @@ export function usePaymentPlanStore() {
     error.value = null;
   }
 
-  return {
+  return reactive({
     plans,
     currentPlan,
     progress,
@@ -200,5 +200,5 @@ export function usePaymentPlanStore() {
     generateBatchInvoices,
     clearCurrentPlan,
     clearError,
-  }
+  })
 }

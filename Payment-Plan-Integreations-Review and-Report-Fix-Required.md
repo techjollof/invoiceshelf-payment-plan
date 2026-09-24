@@ -1,0 +1,443 @@
+# Payment Plan —  Product & Development Review
+
+## 1. Purpose
+
+The Payment Plan functionality is already under development. This document is a **product and UI/UX review of the current implementation**.
+
+The purpose of this review is to identify the remaining issues that should be corrected before completing .
+
+This is **not a request to redesign the Payment Plan module or rebuild functionality that is already implemented**.
+
+The focus for  is:
+
+* Fix identified UI/UX issues.
+* Correct missing or incorrect actions.
+* Make actions reflect the current state.
+* Correct positioning and alignment.
+* Ensure the Invoice ↔ Payment Plan relationship is clear.
+* Keep the existing workflow and architecture unless a change is required to fix one of the identified issues.
+
+---
+
+# 2.  Review Items
+
+## 2.1 Invoice More Actions — Create Payment Plan
+
+**Screenshot:**
+`Modules\PaymentPlan\img\ActionListOnInvoicesIsMissingCreatePaymentPlan.png`
+
+The Invoice Action List is currently missing the **Create Payment Plan** action where it should be available.
+
+### Required
+
+Add:
+
+**Create Payment Plan**
+
+to the Invoice → More Actions list when the invoice is eligible.
+
+Expected:
+
+```text
+Invoice
+  → More Actions
+      → Create Payment Plan
+```
+
+### State consideration
+
+The action should not be shown when:
+
+* The invoice is already associated with a Payment Plan.
+* The invoice is generated/linked through an existing Payment Plan where another plan is not permitted.
+* The current invoice state does not allow Payment Plan creation.
+
+The existing Invoice action pattern should be reused. No new action framework is required.
+
+---
+
+# 2.2 Create Payment Plan — State-Based Availability
+
+The availability of **Create Payment Plan** should be determined by the current invoice state and existing Payment Plan relationship.
+
+The basic rule is:
+
+```text
+Eligible invoice
+      ↓
+Show Create Payment Plan
+```
+
+```text
+Already associated / not eligible
+      ↓
+Do not show Create Payment Plan
+```
+
+For an invoice that already has a Payment Plan, the UI should show the existing relationship instead of continuing to offer another Create Payment Plan action.
+
+The purpose is to prevent users from being presented with an action that is not valid for the current situation.
+
+---
+
+# 2.3 Payment Plan Actions Based on Current State
+
+**Screenshot:**
+`Modules\PaymentPlan\img\PaymentPlansShouldActionsBasedOnCurrentState.png`
+
+The Payment Plan action list should reflect the current Payment Plan state.
+
+The same generic actions should not be displayed for every Payment Plan.
+
+For example:
+
+* Draft → draft-related actions
+* Active → active-related actions
+* Partially Paid → payment-related actions
+* Completed → completed/view-related actions
+* Cancelled → cancelled/view-related actions
+* Expired → expired/view-related actions
+
+### Required
+
+Review the existing actions and remove actions that are clearly not applicable to the current state.
+
+For example, a Completed Payment Plan should not continue to display actions intended to modify or activate an active/draft Payment Plan.
+
+###  approach
+
+Keep this simple.
+
+There is no need to introduce a complex state-management framework for this change.
+
+The requirement is simply:
+
+> **Show actions that make sense for the current state and hide actions that are no longer applicable.**
+
+---
+
+# 2.4 New Invoice — Payment Plan Toggle Position
+
+**Screenshot:**
+`Modules\PaymentPlan\img\newInvoice1-PymentPlaneToggleInwrongPosstion.png`
+
+The Payment Plan toggle/option on New Invoice is currently positioned incorrectly.
+
+### Required
+
+Move the existing Payment Plan option to the correct agreed location.
+
+The control should:
+
+* Be logically associated with the invoice/payment options.
+* Align with surrounding controls.
+* Follow the existing InvoiceSelf UI pattern.
+* Clearly communicate that enabling it creates/configures a Payment Plan.
+
+This is a **UI positioning correction**, not a request to change the existing Payment Plan functionality.
+
+---
+
+# 2.5 New Invoice — Payment Plan Configuration Alignment
+
+**Screenshot:**
+`Modules\PaymentPlan\img\newInvoice2-GenerateUIWhenToggleIsEnabledIsNotAligned.png`
+
+When the Payment Plan option is enabled, the generated Payment Plan configuration UI is not correctly aligned.
+
+### Required
+
+Correct:
+
+* Position
+* Alignment
+* Spacing
+* Labels
+* Input controls
+* Container placement
+* Relationship between the toggle and the generated configuration
+
+The configuration should visually appear as part of the Payment Plan option.
+
+### Important
+
+Do not redesign the existing Payment Plan configuration.
+
+The requirement is to make the current implementation visually consistent and usable.
+
+---
+
+# 2.6 New Payment Plan — Step Alignment
+
+**Screenshot:**
+`Modules\PaymentPlan\img\NewPaymentPlanStepsUINotAligned.png`
+
+The existing New Payment Plan steps have alignment inconsistencies.
+
+### Required
+
+Correct the layout across the existing steps, including:
+
+* Step headings
+* Form width
+* Field alignment
+* Margins
+* Spacing
+* Buttons
+* Navigation
+* Content containers
+
+Moving from one step to another should feel like the same workflow rather than separate layouts.
+
+###  scope
+
+Keep the existing workflow.
+
+This review does not require adding or removing steps unless an existing step is clearly broken.
+
+---
+
+# 2.7 Payment Plan in Main → New
+
+**Screenshot:**
+`Modules\PaymentPlan\img\PaymentPlanMissingFromMain-New-Dropdwon.png`
+
+Payment Plan should be available from the main **New** menu.
+
+Expected:
+
+```text
+Main
+  → New
+      → Payment Plan
+```
+
+### Required
+
+Verify that:
+
+* Payment Plan is present.
+* The existing Payment Plan creation workflow opens correctly.
+* The menu uses the same styling and terminology as the other New options.
+
+If this is already implemented, no additional development is required beyond verification.
+
+---
+
+# 2.8 View Invoice — Payment Plan Position
+
+**Screenshot:**
+`Modules\PaymentPlan\img\ViewingInvoiceTogglePossition.png`
+
+The Payment Plan control/section on View Invoice needs to be positioned consistently with the rest of the Invoice UI.
+
+### Required
+
+* Correct the position of the Payment Plan control.
+* Keep it consistent with New/Edit Invoice.
+* Maintain the existing functionality.
+
+If the invoice already has a Payment Plan, the View Invoice screen should communicate that relationship rather than presenting the user with a generic Create Payment Plan action.
+
+---
+
+# 2.9 Invoice ↔ Payment Plan Relationship
+
+The existing UI should make the relationship between an Invoice and its Payment Plan clear.
+
+Example:
+
+```text
+Invoice
+INV-000004
+
+Payment Plan
+PP-INV-000004-001
+```
+
+The user should be able to understand immediately:
+
+* Which invoice the Payment Plan belongs to.
+* Which Payment Plan belongs to the invoice.
+* The current Payment Plan status.
+
+This should use the existing UI patterns rather than introducing a new relationship-management interface.
+
+---
+
+# 2.10 Payment Plan Naming
+
+The Payment Plan naming convention is:
+
+**`PP-[Invoice Number]-[Sequence]`**
+
+Example:
+
+**`PP-INV-000004-001`**
+
+Where:
+
+* `PP` = Payment Plan
+* `INV-000004` = Original Invoice
+* `001` = Payment Plan sequence
+
+### Important
+
+This is the **Payment Plan naming convention**.
+
+It is **not a screenshot naming convention**.
+
+The original Invoice Number and Payment Plan identifier should remain separately identifiable.
+
+---
+
+# 2.11 Payment Plan Navigation / Structure
+
+**Screenshot:**
+`Modules\PaymentPlan\img\PaymentPlanNationStructureNotAlighed.png`
+
+The existing Payment Plan page/navigation structure needs UI alignment and clarity improvements.
+
+The user should be able to understand the basic relationship:
+
+```text
+Customer
+   ↓
+Original Invoice
+   ↓
+Payment Plan
+   ↓
+Installments / Schedule
+   ↓
+Payments
+```
+
+### Required
+
+* Correct the identified alignment issues.
+* Make the Invoice and Payment Plan relationship clear.
+* Keep the existing navigation structure.
+* Avoid adding additional navigation layers unless necessary.
+
+This is primarily a **UI/UX correction**.
+
+---
+
+# 3.  Consistency Requirement
+
+The same basic Payment Plan rules should apply wherever the user accesses the functionality.
+
+Relevant existing entry points include:
+
+* Invoice List
+* Invoice More Actions
+* View Invoice
+* Edit Invoice
+* New Invoice
+* Payment Plan List
+* Payment Plan Details
+
+For example:
+
+If:
+
+**INV-000004**
+
+already has:
+
+**PP-INV-000004-001**
+
+the user should not see **Create Payment Plan** on one screen while another screen correctly shows the existing Payment Plan.
+
+The UI should remain consistent with the current state.
+
+---
+
+# 4.  State-Based Action Principle
+
+The implementation does not need to become over-engineered.
+
+The principle is simply:
+
+```text
+Current state
+     ↓
+Determine applicable actions
+     ↓
+Display those actions
+```
+
+The user should not be offered actions that clearly cannot be performed in the current state.
+
+This applies to both:
+
+* Invoice → Create Payment Plan
+* Payment Plan → available actions
+
+---
+
+# 5.  Acceptance Checklist
+
+### Invoice Actions
+
+* [ ] Create Payment Plan is available from Invoice → More Actions where applicable.
+* [ ] Create Payment Plan is not shown when the invoice already has a Payment Plan where another is not permitted.
+* [ ] Invoice state is considered before showing the action.
+
+### Payment Plan Actions
+
+* [ ] Payment Plan actions reflect the current state.
+* [ ] Completed plans do not show inappropriate active/draft actions.
+* [ ] Cancelled/expired plans do not show inappropriate active actions.
+* [ ] Existing workflow and functionality remain intact.
+
+### New Invoice
+
+* [ ] Payment Plan toggle is positioned correctly.
+* [ ] Toggle aligns with surrounding UI.
+* [ ] Generated Payment Plan configuration is correctly aligned.
+* [ ] Existing functionality continues to work.
+
+### New Payment Plan
+
+* [ ] Existing steps are consistently aligned.
+* [ ] Form fields, headings, navigation and buttons are aligned.
+* [ ] Existing workflow is preserved.
+
+### Navigation
+
+* [ ] Payment Plan is available from Main → New.
+* [ ] Existing navigation remains consistent.
+
+### View Invoice
+
+* [ ] Payment Plan control is correctly positioned.
+* [ ] Existing Payment Plan relationship is clearly shown.
+* [ ] Create Payment Plan is not incorrectly shown when a Payment Plan already exists.
+
+### Naming
+
+* [ ] Payment Plan uses `PP-[Invoice Number]-[Sequence]`.
+* [ ] Example: `PP-INV-000004-001`.
+* [ ] Payment Plan naming is not confused with screenshot naming.
+
+### Overall
+
+* [ ] All identified screenshot issues have been reviewed.
+* [ ] Existing functionality is not unnecessarily redesigned.
+* [ ]  remains focused on fixing and completing the current implementation.
+* [ ] No unnecessary new architecture or feature scope is introduced.
+
+---
+
+# 6.  Product Direction
+
+The goal of this review is straightforward:
+
+> **Complete and polish the existing Payment Plan implementation rather than expanding the scope.**
+
+The development team should focus on the issues identified in this review, verify what is already working, and correct only what is missing, inconsistent, or not behaving correctly.
+
+** should be simple, consistent, and reliable.**
+
+New capabilities that are not required to resolve the current issues should be considered separately rather than added to this  scope.
