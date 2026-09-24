@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace Modules\PaymentPlan\Contracts\Host;
 
 /**
- * Temporary module-owned fallback for the missing SDK customer capability.
+ * Module-owned compatibility contract for company-scoped customer reads.
  */
-interface CustomerReader extends \InvoiceShelf\Modules\Contracts\Host\CustomerReader
+interface CustomerReader
 {
     /** @return array<string, mixed>|null */
     public function getCustomer(int $companyId, int $customerId): ?array;

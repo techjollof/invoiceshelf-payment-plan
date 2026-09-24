@@ -4,17 +4,79 @@ declare(strict_types=1);
 
 namespace Modules\PaymentPlan\Infrastructure\Host;
 
-use InvoiceShelf\Modules\Contracts\Host\InvoiceCreator as GenericInvoiceCreator;
+use App\Domains\Sales\Application\InvoiceService;
+use App\Domains\Sales\Application\SerialNumberService;
+use App\Domains\Sales\Models\Invoice;
 use Modules\PaymentPlan\Contracts\Host\InvoiceCreator;
 
 final class InvoiceCreatorAdapter implements InvoiceCreator
 {
     public function __construct(
-        private readonly GenericInvoiceCreator $creator,
+        private readonly InvoiceService $invoiceService,
     ) {}
 
     public function create(array $data): array
     {
-        return $this->creator->create($data);
+        $invoiceNumber = (new SerialNumberService)
+            ->setCompany($data['company_id'])
+            ->setCustomer($data['customer_id'])
+            ->setSequenceScope(['type' => Invoice::TYPE_INVOICE])
+            ->setModel(Invoice::class)
+            ->getNextNumber();
+
+        $invoice = $this->invoiceService->create(
+            attributes: [
+                'company_id' => $data['company_id'],
+                'customer_id' => $data['customer_id'],
+                'invoice_date' => $data['invoice_date'],
+                'due_date' => $data['due_date'],
+                'currency_id' => $data['currency_id'],
+                'invoice_number' => $invoiceNumber,
+                'reference_number' => $data['reference'],
+                'discount' => 0,
+                'discount_val' => 0,
+                'sub_total' => $data['amount'],
+                'total' => $data['amount'],
+                'tax' => 0,
+                'tax_per_item' => 'NO',
+                'discount_per_item' => 'NO',
+                'tax_included' => false,
+                'due_amount' => $data['amount'],
+                'base_total' => $data['amount'],
+                'base_discount_val' => 0,
+                'base_sub_total' => $data['amount'],
+                'base_tax' => 0,
+                'base_due_amount' => $data['amount'],
+                'exchange_rate' => 1,
+                'status' => Invoice::STATUS_SENT,
+                'paid_status' => Invoice::STATUS_UNPAID,
+                'type' => Invoice::TYPE_INVOICE,
+                'credit_reason' => null,
+                'sent' => true,
+                'viewed' => false,
+                'creator_id' => auth()->id(),
+                'template_name' => $data['template_name'] ?? 'invoice1',
+            ],
+            items: [
+                [
+                    'name' => $data['description'],
+                    'description' => $data['description'],
+                    'quantity' => 1,
+                    'price' => $data['amount'],
+                    'discount_type' => 'fixed',
+                    'discount' => 0,
+                    'discount_val' => 0,
+                    'tax' => 0,
+                ],
+            ],
+        );
+
+        return [
+            'id' => $invoice->id,
+            'invoice_number' => $invoice->invoice_number,
+            'reference_number' => $invoice->reference_number,
+            'total' => $invoice->total,
+            'due_amount' => $invoice->due_amount,
+        ];
     }
 }

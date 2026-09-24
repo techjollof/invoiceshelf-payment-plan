@@ -6,11 +6,11 @@
 **Base Branch:** `3.x`
 **Feature Branch:** `feature/installment-payment-plan`
 **Architecture:** Payment Plan scheduling layer + real InvoiceShelf invoices
-**Status:** Implementation complete; PaymentPlan-specific validation passes. Drop-in migration Phases 2–4 are complete for SDK 3.4, and Phase 5 is in progress because the host still supplies temporary fallback-contract adapters. Full backend regression revalidation remains open because the suite timed out serially and hit a Dompdf worker memory failure in parallel mode.
+**Status:** Implementation complete; PaymentPlan-specific validation passes. The standalone drop-in migration implementation for an untouched SDK 3.4 host is complete. Clean-install/browser verification and full backend regression remain open because the suite timed out serially and hit a Dompdf worker memory failure in parallel mode.
 **Tracker note:** Remaining `⬜` rows are targeted follow-up coverage, regression revalidation, or final git/release tasks unless explicitly marked otherwise.
 **Latest verification:** Module/package validation, PHP syntax checks, PaymentPlan unit and feature tests, frontend lint/build, and Pint pass. Full `vue-tsc` remains blocked by pre-existing core/dependency typing errors, with no PaymentPlan-specific errors. Full backend regression is not currently green in this environment.
 **Test report:** `Modules/PaymentPlan/PAYMENT-PLAN-TEST-REPORT.md`
-**Drop-in migration:** Started on September 24, 2026. The migration is documented in `DROP-IN-MIGRATION.md`. Existing SDK contracts remain official; only capabilities missing from SDK 3.4 use module-owned fallback contracts. Invoice-create/detail contributions and scheduler registration now come from the PaymentPlan package.
+**Drop-in migration:** Started on September 24, 2026. The migration is documented in `DROP-IN-MIGRATION.md`. The module owns its compatibility contracts/adapters, pages, API, migrations, permissions, scheduler, and invoice generation. Invoice-create/detail contributions are optional on hosts that expose those extra hooks; no parent-host Payment Plan changes are required.
 
 ---
 
@@ -132,7 +132,7 @@ Existing InvoiceShelf functionality remains authoritative for:
 | PP-031 | Regression testing                  | 🔵      | Critical | Complete implementation |
 | PP-032 | Documentation                       | ✅      | Medium   | Complete implementation |
 | PP-033 | Git commit / PR                     | ⬜      | Final    | All required work       |
-| PP-034 | Drop-in package migration           | 🟡      | Critical | PP-018, PP-025, PP-027  |
+| PP-034 | Drop-in package migration           | 🔵      | Critical | PP-018, PP-025, PP-027  |
 
 ---
 
@@ -149,24 +149,25 @@ without copying Payment Plan-specific code into InvoiceShelf core files.
 * ✅ Identify current host coupling.
 * ✅ Define reversible migration phases.
 * ✅ Move frontend page registration to a module-owned compiled asset.
-* ✅ Add module-owned fallback contracts for capabilities missing from SDK 3.4.
-* ⚪ Replace fallback contracts with official SDK contracts when a future SDK release provides them.
-* ✅ Add generic invoice-create extension points.
-* ✅ Add generic invoice-detail extension points.
-* ✅ Move invoice-create Payment Plan behavior into the module.
-* ✅ Move invoice-detail Payment Plan behavior into the module.
+* ✅ Add module-owned compatibility contracts for capabilities missing from SDK 3.4.
+* ✅ Add module-owned adapters for customer reads, invoice reads, and invoice creation.
+* ⚪ Replace compatibility adapters with official SDK contracts when a future SDK release provides them.
+* ⚪ Use generic invoice-create extension points when an extended host provides them.
+* ⚪ Use generic invoice-detail extension points when an extended host provides them.
+* ✅ Keep standalone invoice selection and Payment Plan detail behavior inside the module.
 * ✅ Move scheduler registration into the module lifecycle.
-* ✅ Replace Payment Plan-specific host bindings with generic SDK host capability bindings.
-* ✅ Remove direct Payment Plan page imports from the host main frontend bundle.
-* ✅ Remove Payment Plan-specific invoice view edits.
-* ✅ Remove Payment Plan-specific scheduler edits from `routes/console.php`.
-* ⬜ Verify clean installation in a compatible InvoiceShelf host.
+* ✅ Keep Payment Plan bindings inside the module.
+* ✅ Avoid required Payment Plan edits in the host frontend bundle.
+* ✅ Avoid required Payment Plan edits in host invoice views.
+* ✅ Avoid required Payment Plan edits in `routes/console.php`.
+* ✅ Avoid required Payment Plan edits in host Composer files.
+* ⬜ Verify clean installation in an untouched compatible InvoiceShelf host.
 
 ### Migration rule
 
-Do not remove existing host integrations until their replacement module
-extension is implemented and verified. This prevents loss of invoice-create,
-invoice-detail, scheduler, and existing database behavior.
+The standalone module must not require Payment Plan-specific host integrations.
+On an extended host, optional invoice-create/detail contributions may be used;
+on an untouched host, the module's own pages and API remain the supported path.
 
 ---
 
@@ -585,11 +586,10 @@ Status: ✅ Complete
 
 Files:
 - `Modules/PaymentPlan/src/Contracts/Host/InvoiceCreator.php`
-- `app/Platform/Modules/Infrastructure/EloquentInvoiceCreator.php`
+- `Modules/PaymentPlan/src/Infrastructure/Host/InvoiceCreatorAdapter.php`
 - `Modules/PaymentPlan/src/Services/PaymentPlanInvoiceService.php`
 - `Modules/PaymentPlan/src/Http/Controllers/PaymentPlanInstallmentController.php`
 - `Modules/PaymentPlan/tests/Feature/PaymentPlanApiTest.php`
-- `composer.json`
 
 Tests:
 - `php artisan test --compact Modules\PaymentPlan\tests\Feature\PaymentPlanApiTest.php --filter=test_generate_installment_invoice`
@@ -872,7 +872,7 @@ InvoiceCreator
 * ✅ Validate exact invoice creation payload.
 * ✅ Implement infrastructure adapter.
 * ✅ Register adapter in ModuleServiceProvider.
-* ✅ Ensure module does not directly depend on host Eloquent models.
+* ✅ Keep host model access isolated inside module-owned compatibility adapters.
 
 ## Additional reader contract
 
@@ -891,15 +891,12 @@ PaymentPlanInstallmentReader
 Status: ✅ Complete
 
 Files:
-- `app/Platform/Modules/Contracts/Host/CompanyDataReader.php`
-- `app/Platform/Modules/Contracts/Host/ModuleAuthorization.php`
-- `app/Platform/Modules/Contracts/Host/SettingsStore.php`
 - `Modules/PaymentPlan/src/Contracts/Host/CustomerReader.php`
 - `Modules/PaymentPlan/src/Contracts/Host/InvoiceReader.php`
 - `Modules/PaymentPlan/src/Contracts/Host/InvoiceCreator.php`
-- `app/Platform/Modules/Infrastructure/EloquentCustomerReader.php`
-- `app/Platform/Modules/Infrastructure/EloquentInvoiceReader.php`
-- `app/Platform/Modules/Infrastructure/EloquentInvoiceCreator.php`
+- `Modules/PaymentPlan/src/Infrastructure/Host/CustomerReaderAdapter.php`
+- `Modules/PaymentPlan/src/Infrastructure/Host/InvoiceReaderAdapter.php`
+- `Modules/PaymentPlan/src/Infrastructure/Host/InvoiceCreatorAdapter.php`
 - `Modules/PaymentPlan/src/PaymentPlanServiceProvider.php`
 - `Modules/PaymentPlan/config/payment-plan.php`
 - `Modules/PaymentPlan/module.json`
@@ -910,11 +907,11 @@ Tests:
 
 Notes:
 - Generic invoice creation no longer exposes Eloquent through its contract.
-- PaymentPlan no longer imports InvoiceShelf Eloquent/domain classes in module source; invoice/customer reads and invoice creation use scalar host contracts.
-- Host invoice creation and host invoice/customer readers now live under generic names in `app/Platform/Modules/Infrastructure`.
+- PaymentPlan keeps InvoiceShelf Eloquent/domain access isolated inside module-owned compatibility adapters so an untouched host needs no parent bindings.
+- The module's own adapters use the existing InvoiceShelf customer/invoice models and `InvoiceService` only for the missing SDK 3.4 capabilities.
 - Module config is now merged through `PaymentPlanServiceProvider`.
-- Module-owned fallback interfaces are autoloaded from the module package and bound by the host to the core adapters.
-- The current installed SDK remains `3.4`; no SDK release is required for this fallback strategy.
+- Module-owned compatibility interfaces are autoloaded and bound by the module provider.
+- The current installed SDK remains `3.4`; no SDK release or parent-host contract is required for this strategy.
 - `module.json` now declares `Modules\PaymentPlan\PaymentPlanServiceProvider`, so enabled Docker/runtime modules actually boot routes, migrations, abilities, policies, and the scheduler command.
 
 ---
@@ -1389,7 +1386,7 @@ Status: 🔵 Review
 Files:
 - `Modules/PaymentPlan/src/Http/Requests/StorePaymentPlanRequest.php`
 - `Modules/PaymentPlan/src/Http/Requests/UpdatePaymentPlanRequest.php`
-- `app/Platform/Modules/Infrastructure/EloquentInvoiceReader.php`
+- `Modules/PaymentPlan/src/Infrastructure/Host/InvoiceReaderAdapter.php`
 - `Modules/PaymentPlan/src/Policies/PaymentPlanPolicy.php`
 - `Modules/PaymentPlan/src/Policies/PaymentPlanInstallmentPolicy.php`
 - `Modules/PaymentPlan/src/Services/PaymentPlanService.php`
@@ -1739,13 +1736,14 @@ The Payment Plan therefore **organizes and schedules financial obligations witho
 - ✅ `php artisan test --compact Modules\PaymentPlan\tests\Feature\PaymentPlanApiTest.php` passed: 22 tests, 105 assertions.
 - ✅ `php artisan test --compact Modules\PaymentPlan\tests\Feature\PaymentPlanPaymentIntegrationTest.php` passed: 7 tests, 28 assertions.
 - ✅ `php -l` passed for changed PaymentPlan and host adapter PHP files.
-- ✅ Module source no longer imports InvoiceShelf Eloquent/domain classes; host invoice/customer reads and invoice creation are behind scalar contracts.
+- ✅ Module host access is isolated behind module-owned scalar contracts and compatibility adapters; no parent-host bindings are required.
 - ✅ Host invoice creation now uses InvoiceShelf `SerialNumberService`, so installment invoices receive normal InvoiceShelf invoice numbers without changing the invoice-number sequence.
 - ✅ Generated installment invoices now store a Payment Plan installment reference in InvoiceShelf's existing `reference_number` field using the format `PP-INV-000004-001-I01`.
 - ✅ Invoice detail and Payment Plan detail views now distinguish `Child invoice of parent` from `Independent invoice`, show the Payment Plan/installment references, and only link the parent invoice in child mode.
 - ✅ Independent invoice descriptions now use `Source Invoice` so the original invoice is not presented as a parent.
 - ✅ PaymentPlan resources, policies, and payment integration tests now respect the module boundary after removing module-side host Eloquent relationships.
-- ✅ PaymentPlan now consumes module-owned generic fallback `CustomerReader`, `InvoiceReader`, and `InvoiceCreator` contracts; the module adapts them to generic host capabilities, and the host binds those capabilities to generic Eloquent adapters.
+- ✅ PaymentPlan now consumes module-owned `CustomerReader`, `InvoiceReader`, and `InvoiceCreator` contracts; the module binds them to its own InvoiceShelf compatibility adapters.
+- ✅ The compiled frontend uses standard SDK 3.4 page registration on untouched hosts and skips unavailable invoice-create/detail hooks without failing.
 - ✅ The module remains compatible with the installed SDK `3.4`; future SDK contract adoption is optional cleanup, not a release blocker.
 - ✅ `pnpm lint` passed.
 - ✅ `pnpm build` passed.
@@ -1853,20 +1851,18 @@ The recommended implementation order is:
 
 ## Latest Drop-in Migration Update — September 24, 2026
 
-- ✅ Added generic host extension points for invoice-create sections, invoice-create save hooks, and invoice-detail panels.
-- ✅ Added generic invoice context getters for edit/recurring state, permissions, totals, currency, and loaded invoice data.
-- ✅ Moved the PaymentPlan create switch and options section into the module frontend bundle; it renders after invoice items.
-- ✅ Moved PaymentPlan creation after invoice save into a module-owned save hook.
-- ✅ Preserved percentage display as normal percentages and major-unit money entry in the module-owned invoice-create panel.
-- ✅ Preserved child-invoice default behavior and exposed independent-invoice selection in the module-owned panel.
-- ✅ Moved linked PaymentPlan loading, child/independent relationship display, installment references, and create action into a module-owned invoice-detail panel.
+- ✅ Uses standard SDK 3.4 page registration and the host HTTP client on untouched hosts.
+- ✅ Uses the module-owned Payment Plan create page to select an existing invoice and configure a plan.
+- ✅ Uses the module-owned detail page to show linked plans, installments, references, and payment progress.
+- ✅ Uses optional invoice-create and invoice-detail contributions only when an extended host exposes those hooks.
+- ✅ Skips unavailable invoice-page hooks safely on untouched hosts.
 - ✅ Moved daily installment generation scheduling into `PaymentPlanServiceProvider`.
-- ✅ Removed PaymentPlan-specific invoice markup/save logic from the host views.
-- ✅ Removed the PaymentPlan route bridge from the host router; `/admin/modules/payment-plan` is the drop-in canonical route.
-- ✅ Removed explicit PaymentPlan PSR-4 entries from the root Composer file; the module Composer manifest supplies its own autoloading.
-- ✅ Moved SDK 3.4 fallback bindings behind generic `InvoiceShelf\Modules\Contracts\Host` capability contracts so InvoiceShelf core no longer imports PaymentPlan contracts.
-- ✅ Added module-owned adapters from the temporary PaymentPlan fallback contracts to those generic host capabilities.
+- ✅ Kept PaymentPlan-specific invoice markup/save logic out of the required host surface.
+- ✅ Kept the `/admin/modules/payment-plan` route inside the module's compiled asset.
+- ✅ Kept PaymentPlan PSR-4 loading and compatibility bindings inside the module package.
+- ✅ Added module-owned adapters for InvoiceShelf customer reads, invoice reads, and normal invoice creation.
+- ✅ Removed dependencies on unavailable SDK 3.4 `CustomerReader`, `InvoiceReader`, and `InvoiceCreator` contracts.
 - ✅ Rebuilt `Modules/PaymentPlan/dist/init.js` successfully.
-- ✅ Rebuilt the host frontend successfully.
-- ✅ Host ESLint passed for the changed extension and invoice view files.
-- ⬜ Full backend and browser verification remain deferred until the implementation migration is complete.
+- ✅ Rebuilt the module frontend successfully.
+- ✅ Focused standalone adapter/API/payment coverage passed: 29 tests, 133 assertions.
+- ⬜ Clean-install/browser verification on an untouched InvoiceShelf host remains pending.

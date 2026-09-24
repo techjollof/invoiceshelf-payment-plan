@@ -9,21 +9,21 @@ use App\Domains\Accounts\Models\User;
 use App\Domains\Contacts\Models\Customer;
 use App\Domains\Money\Models\Currency;
 use App\Domains\Sales\Models\Invoice;
-use App\Platform\Modules\Infrastructure\EloquentCustomerReader;
-use App\Platform\Modules\Infrastructure\EloquentInvoiceCreator;
-use App\Platform\Modules\Infrastructure\EloquentInvoiceReader;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Laravel\Sanctum\Sanctum;
+use Modules\PaymentPlan\Contracts\Host\CustomerReader;
+use Modules\PaymentPlan\Contracts\Host\InvoiceCreator;
+use Modules\PaymentPlan\Contracts\Host\InvoiceReader;
+use Modules\PaymentPlan\Infrastructure\Host\CustomerReaderAdapter;
+use Modules\PaymentPlan\Infrastructure\Host\InvoiceCreatorAdapter;
+use Modules\PaymentPlan\Infrastructure\Host\InvoiceReaderAdapter;
 use Modules\PaymentPlan\Models\PaymentPlan;
 use Modules\PaymentPlan\Models\PaymentPlanInstallment;
 use Modules\PaymentPlan\PaymentPlanServiceProvider;
 use Modules\PaymentPlan\Services\PaymentPlanService;
 use Silber\Bouncer\BouncerFacade;
 use Tests\TestCase;
-use Modules\PaymentPlan\Contracts\Host\CustomerReader;
-use Modules\PaymentPlan\Contracts\Host\InvoiceCreator;
-use Modules\PaymentPlan\Contracts\Host\InvoiceReader;
 
 class PaymentPlanApiTest extends TestCase
 {
@@ -50,15 +50,15 @@ class PaymentPlanApiTest extends TestCase
         // Ensure bindings are available (in case service provider register() isn't called)
         $this->app->bind(
             InvoiceCreator::class,
-            EloquentInvoiceCreator::class
+            InvoiceCreatorAdapter::class
         );
         $this->app->bind(
             InvoiceReader::class,
-            EloquentInvoiceReader::class
+            InvoiceReaderAdapter::class
         );
         $this->app->bind(
             CustomerReader::class,
-            EloquentCustomerReader::class
+            CustomerReaderAdapter::class
         );
     }
 

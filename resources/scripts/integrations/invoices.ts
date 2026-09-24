@@ -10,6 +10,14 @@ import type { PaymentPlanExtensionApi } from '../host'
 export function registerPaymentPlanInvoiceExtensions(
   extensions: PaymentPlanExtensionApi,
 ): void {
+  if (
+    !extensions.registerInvoiceCreateSection
+    || !extensions.registerInvoiceCreateSaveHook
+    || !extensions.registerInvoiceDetailPanel
+  ) {
+    return
+  }
+
   extensions.registerInvoiceCreateSection({
     id: 'payment-plan.invoice-create',
     priority: 80,

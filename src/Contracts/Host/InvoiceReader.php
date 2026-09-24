@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace Modules\PaymentPlan\Contracts\Host;
 
 /**
- * Temporary module-owned fallback for the missing SDK invoice capability.
+ * Module-owned compatibility contract for company-scoped invoice reads.
  */
-interface InvoiceReader extends \InvoiceShelf\Modules\Contracts\Host\InvoiceReader
+interface InvoiceReader
 {
     /** @return array<string, mixed>|null */
     public function getInvoice(int $companyId, int $invoiceId): ?array;

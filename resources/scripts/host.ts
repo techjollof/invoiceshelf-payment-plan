@@ -1,3 +1,5 @@
+import type { PaymentPlanRouter } from './runtime'
+
 export interface InvoiceCreateContext {
   isEdit: () => boolean
   isRecurring: () => boolean
@@ -23,6 +25,7 @@ export interface InvoiceDetailContext {
 
 export interface PaymentPlanExtensionApi {
   readonly client: import('./runtime').PaymentPlanHttpClient
+  readonly router: PaymentPlanRouter
   registerPage(contribution: {
     id: string
     module: string
@@ -30,19 +33,19 @@ export interface PaymentPlanExtensionApi {
     component: unknown
     meta?: Record<string, unknown>
   }): () => void
-  registerInvoiceCreateSection(contribution: {
+  registerInvoiceCreateSection?: (contribution: {
     id: string
     priority?: number
     component: unknown
-  }): () => void
-  registerInvoiceCreateSaveHook(
+  }) => () => void
+  registerInvoiceCreateSaveHook?: (
     contribution: InvoiceCreateSaveHookContribution,
-  ): () => void
-  registerInvoiceDetailPanel(contribution: {
+  ) => () => void
+  registerInvoiceDetailPanel?: (contribution: {
     id: string
     priority?: number
     component: unknown
-  }): () => void
+  }) => () => void
   notify(
     type: 'success' | 'error' | 'warning' | 'info',
     message: string,

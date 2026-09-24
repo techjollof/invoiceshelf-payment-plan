@@ -2105,7 +2105,7 @@ var gn = {
 //#endregion
 //#region Modules/PaymentPlan/resources/scripts/integrations/invoices.ts
 function zn(e) {
-	e.registerInvoiceCreateSection({
+	!e.registerInvoiceCreateSection || !e.registerInvoiceCreateSaveHook || !e.registerInvoiceDetailPanel || (e.registerInvoiceCreateSection({
 		id: "payment-plan.invoice-create",
 		priority: 80,
 		component: kn
@@ -2137,7 +2137,7 @@ function zn(e) {
 		id: "payment-plan.invoice-detail",
 		priority: 80,
 		component: Rn
-	});
+	}));
 }
 function Bn(e) {
 	let t = Number(String(e || 0).replace(/,/g, ""));

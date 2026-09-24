@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace Modules\PaymentPlan\Contracts\Host;
 
 /**
- * Temporary module-owned fallback for the missing SDK invoice capability.
+ * Module-owned compatibility contract for normal InvoiceShelf invoice creation.
  */
-interface InvoiceCreator extends \InvoiceShelf\Modules\Contracts\Host\InvoiceCreator
+interface InvoiceCreator
 {
     /**
      * @param array{
