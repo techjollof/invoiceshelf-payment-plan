@@ -6,7 +6,7 @@
 **Base Branch:** `3.x`
 **Feature Branch:** `feature/installment-payment-plan`
 **Architecture:** Payment Plan scheduling layer + real InvoiceShelf invoices
-**Status:** Implementation complete; PaymentPlan-specific validation passes. The standalone drop-in migration implementation for an untouched SDK 3.4 host is complete. Clean-install/browser verification and full backend regression remain open because the suite timed out serially and hit a Dompdf worker memory failure in parallel mode.
+**Status:** Implementation complete; PaymentPlan-specific validation passes. The standalone drop-in migration implementation for an untouched SDK 3.4 host is complete. Clean-host Composer/runtime checks now pass; initialized-database/browser verification and full backend regression remain open because the suite timed out serially and hit a Dompdf worker memory failure in parallel mode.
 **Tracker note:** Remaining `⬜` rows are targeted follow-up coverage, regression revalidation, or final git/release tasks unless explicitly marked otherwise.
 **Latest verification:** Module/package validation, PHP syntax checks, PaymentPlan unit and feature tests, frontend lint/build, and Pint pass. Full `vue-tsc` remains blocked by pre-existing core/dependency typing errors, with no PaymentPlan-specific errors. Full backend regression is not currently green in this environment.
 **Test report:** `Modules/PaymentPlan/PAYMENT-PLAN-TEST-REPORT.md`
@@ -161,7 +161,13 @@ without copying Payment Plan-specific code into InvoiceShelf core files.
 * ✅ Avoid required Payment Plan edits in host invoice views.
 * ✅ Avoid required Payment Plan edits in `routes/console.php`.
 * ✅ Avoid required Payment Plan edits in host Composer files.
-* ⬜ Verify clean installation in an untouched compatible InvoiceShelf host.
+* ✅ Verify module Composer installation in an untouched compatible InvoiceShelf host.
+* ✅ Verify module discovery and enablement in an untouched compatible host.
+* ✅ Verify PaymentPlan API routes, command, and scheduler registration.
+* ✅ Verify PaymentPlan migrations on an isolated in-memory SQLite host.
+* ⬜ Synchronize abilities against an initialized host database.
+* ⬜ Verify the Payment Plans menu and pages in a browser.
+* ⬜ Verify the complete database-backed user flow on an initialized host.
 
 ### Migration rule
 
@@ -1865,4 +1871,11 @@ The recommended implementation order is:
 - ✅ Rebuilt `Modules/PaymentPlan/dist/init.js` successfully.
 - ✅ Rebuilt the module frontend successfully.
 - ✅ Focused standalone adapter/API/payment coverage passed: 29 tests, 133 assertions.
-- ⬜ Clean-install/browser verification on an untouched InvoiceShelf host remains pending.
+- ✅ Clean untouched-host Composer install passed after removing module `require-dev`
+  dependencies that conflicted with the host Pest 4 requirements.
+- ✅ Clean untouched-host package discovery, module discovery, module enablement,
+  API route loading, command registration, and scheduler registration passed.
+- ✅ PaymentPlan migrations executed successfully against isolated in-memory SQLite.
+- ⬜ Ability synchronization requires an initialized host database with users and
+  companies.
+- ⬜ Browser verification and complete database-backed plan/payment flow remain pending.

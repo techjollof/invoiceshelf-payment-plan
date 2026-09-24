@@ -1,7 +1,7 @@
 # Payment Plan Drop-in Migration
 
 Date started: 2026-09-24
-Latest module commit: `44b207f` (`Make PaymentPlan standalone on untouched hosts`)
+Verified implementation commit: `04acb25` (`Keep module dev dependencies out of host merge`)
 
 ## Purpose
 
@@ -46,10 +46,11 @@ registration, and invoice-generation path. Inline invoice-create and
 invoice-detail contributions are detected and used when available, but are not
 required for the module to work on an untouched host.
 
-Implementation status: standalone module implementation complete. Clean-install
-and browser verification remain pending.
+Implementation status: standalone module implementation complete. Clean-host
+runtime verification is partially complete; initialized-database and browser
+verification remain pending.
 
-Validation completed for commit `44b207f`:
+Validation completed for commits `c3c3d1d` and `04acb25`:
 
 - 29 focused backend tests passed, 133 assertions
 - PHP syntax checks passed
@@ -57,6 +58,12 @@ Validation completed for commit `44b207f`:
 - module manifest validation passed
 - module package validation passed
 - module frontend build passed
+- untouched InvoiceShelf 3.x host Composer install passed
+- untouched host Laravel package discovery passed
+- untouched host module discovery and enablement passed
+- untouched host PaymentPlan API routes loaded
+- untouched host PaymentPlan command and daily scheduler loaded
+- untouched host PaymentPlan migrations executed on in-memory SQLite
 - no parent InvoiceShelf files were committed or pushed
 
 ## Host changes required
@@ -165,17 +172,17 @@ The standalone target does not require the earlier parent-host prototype:
 
 ### Phase 6: Clean-install verification
 
-Status: pending verification; implementation ready
+Status: in progress; runtime checks pass, database/browser checks remain
 
 Verify by copying or installing the module into an untouched compatible
 InvoiceShelf installation:
 
-1. [pending] install or copy the module package
-2. [pending] enable `PaymentPlan`
-3. [pending] run module migrations
-4. [pending] synchronize module abilities
-5. [pending] clear application caches
-6. [pending] confirm the Payment Plans menu and module pages load
+1. [complete] install or copy the module package
+2. [complete] enable `PaymentPlan`
+3. [complete] run module migrations in an isolated in-memory SQLite host
+4. [pending] synchronize module abilities against an initialized host database
+5. [complete] clear application caches and run package discovery
+6. [pending] confirm the Payment Plans menu and module pages load in a browser
 7. [pending] create a plan by selecting an existing invoice
 8. [pending] confirm, generate, and pay a plan
 9. [pending] verify scheduled invoice generation
@@ -214,8 +221,8 @@ From the untouched InvoiceShelf repository after copying the module package:
 
 ```powershell
 composer dump-autoload
-php artisan migrate --force
 php artisan module:enable PaymentPlan
+php artisan module:migrate PaymentPlan --force
 php artisan modules:sync-abilities payment-plan
 php artisan optimize:clear
 ```
@@ -226,14 +233,14 @@ and pending module migrations in the existing installation. They do not reset
 the database or remove existing users, companies, invoices, payments, or
 Payment Plan records.
 
-For the local module checkout, use the standalone commit before applying the
-commands:
+For the local module checkout, use the current standalone commit before
+applying the commands:
 
 ```powershell
-git -C Modules/PaymentPlan checkout 44b207f
+git -C Modules/PaymentPlan checkout 04acb25
 composer dump-autoload
-php artisan migrate --force
 php artisan module:enable PaymentPlan
+php artisan module:migrate PaymentPlan --force
 php artisan modules:sync-abilities payment-plan
 php artisan optimize:clear
 ```
@@ -250,12 +257,14 @@ If a migration phase fails:
 
 ## Acceptance rule
 
-Current status: [pending clean-install and browser verification].
+Current status: [runtime clean-host checks partially complete; initialized
+database and browser verification pending].
 
 The implementation no longer requires manual Payment Plan-specific edits to
 InvoiceShelf core files. The migration is accepted after Phase 6 clean
 installation and browser verification pass. No parent-host Payment Plan commit
 or submodule-pointer update is part of this target.
 
-Until Phase 6 is completed, the module is implementation-ready but not yet
-claimed as verified on a newly installed untouched InvoiceShelf instance.
+Until Phase 6 is completed, the module is implementation-ready and verified
+for clean-host Composer, discovery, routing, migrations, and scheduling, but
+not yet claimed as verified through an initialized database and browser flow.
