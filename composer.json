@@ -7,10 +7,6 @@
         "php": "^8.4",
         "invoiceshelf/modules": "^3.4.0"
     },
-    "require-dev": {
-        "pestphp/pest": "^3.0",
-        "laravel/pint": "^1.13"
-    },
     "autoload": {
         "psr-4": {
             "Modules\\PaymentPlan\\": "src/"
