@@ -193,9 +193,9 @@ onBeforeUnmount(resetInvoiceCreatePaymentPlanState)
 <template>
   <section
     v-if="canCreate && (showToggle || state.enabled)"
-    class="mx-6 mt-5 rounded-xl border border-line-default bg-surface p-5"
+    class="mx-6 mt-5 rounded-xl border border-line-default bg-surface p-4"
   >
-    <div class="flex flex-wrap items-start justify-between gap-4">
+    <div class="flex flex-wrap items-start justify-between gap-3">
       <div>
         <h2 class="text-base font-semibold text-heading">
           {{ showToggle ? 'Create Payment Plan' : 'Payment Plan Options' }}
@@ -221,14 +221,14 @@ onBeforeUnmount(resetInvoiceCreatePaymentPlanState)
 
     <div
       v-if="state.enabled"
-      class="mt-5 space-y-5 border-t border-line-light pt-5"
+      class="mt-4 space-y-4 border-t border-line-light pt-4"
     >
       <div v-if="showToggle" class="flex justify-between gap-4 text-sm">
         <span class="text-subtle">Invoice total</span>
         <span class="font-semibold text-heading">{{ formatMoney(invoiceTotal) }}</span>
       </div>
 
-      <BaseInputGrid>
+      <div class="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
         <BaseInputGroup label="Down payment">
           <BaseInput
             v-model="state.downPaymentAmount"
@@ -264,64 +264,66 @@ onBeforeUnmount(resetInvoiceCreatePaymentPlanState)
             step="0.01"
           />
         </BaseInputGroup>
-      </BaseInputGrid>
+      </div>
 
-      <div>
-        <h3 class="text-sm font-semibold text-heading">Schedule</h3>
-        <p class="mt-1 text-sm text-muted">
-          Choose automatic installments or enter each installment manually.
-        </p>
+      <div class="rounded-lg border border-line-light bg-surface-secondary p-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 class="text-sm font-semibold text-heading">Schedule</h3>
+            <p class="mt-0.5 text-xs text-muted">
+              Generate equal installments or enter dates and amounts manually.
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-5">
+            <BaseRadio
+              id="invoice-create-schedule-automatic"
+              v-model="state.scheduleType"
+              name="invoice-create-schedule-type"
+              value="automatic"
+              label="Automatic"
+            />
+            <BaseRadio
+              id="invoice-create-schedule-manual"
+              v-model="state.scheduleType"
+              name="invoice-create-schedule-type"
+              value="manual"
+              label="Manual"
+            />
+          </div>
+        </div>
 
-        <div class="mt-3 space-y-4">
-          <BaseRadio
-            id="invoice-create-schedule-automatic"
-            v-model="state.scheduleType"
-            name="invoice-create-schedule-type"
-            value="automatic"
-            label="Automatic"
-          />
-
+        <div class="mt-4">
           <div
             v-if="state.scheduleType === 'automatic'"
-            class="ml-7 border-l border-line-light pl-4"
+            class="grid gap-3 md:grid-cols-3"
           >
-            <BaseInputGrid>
-              <BaseInputGroup label="Installments">
-                <BaseInput
-                  v-model="state.installmentCount"
-                  type="number"
-                  min="1"
-                  max="1000"
-                  step="1"
-                />
-              </BaseInputGroup>
-              <BaseInputGroup label="Frequency">
-                <BaseSelectInput
-                  v-model="state.frequency"
-                  :options="frequencyOptions"
-                  value-prop="id"
-                  label-key="label"
-                />
-              </BaseInputGroup>
-              <BaseInputGroup label="First due date">
-                <BaseInput v-model="state.firstDueDate" type="date" />
-              </BaseInputGroup>
-            </BaseInputGrid>
+            <BaseInputGroup label="Installments">
+              <BaseInput
+                v-model="state.installmentCount"
+                type="number"
+                min="1"
+                max="1000"
+                step="1"
+              />
+            </BaseInputGroup>
+            <BaseInputGroup label="Frequency">
+              <BaseSelectInput
+                v-model="state.frequency"
+                :options="frequencyOptions"
+                value-prop="id"
+                label-key="label"
+              />
+            </BaseInputGroup>
+            <BaseInputGroup label="First due date">
+              <BaseInput v-model="state.firstDueDate" type="date" />
+            </BaseInputGroup>
           </div>
-
-          <BaseRadio
-            id="invoice-create-schedule-manual"
-            v-model="state.scheduleType"
-            name="invoice-create-schedule-type"
-            value="manual"
-            label="Manual"
-          />
 
           <div
             v-if="state.scheduleType === 'manual'"
-            class="ml-7 space-y-4 border-l border-line-light pl-4"
+            class="space-y-3"
           >
-            <BaseInputGrid>
+            <div class="grid gap-3 md:grid-cols-3">
               <BaseInputGroup label="Installments">
                 <BaseInput
                   v-model="state.installmentCount"
@@ -342,15 +344,15 @@ onBeforeUnmount(resetInvoiceCreatePaymentPlanState)
               <BaseInputGroup label="First due date">
                 <BaseInput v-model="state.firstDueDate" type="date" />
               </BaseInputGroup>
-            </BaseInputGrid>
+            </div>
 
             <div class="overflow-x-auto rounded-lg border border-line-default">
               <table class="min-w-full divide-y divide-line-light text-sm">
                 <thead class="bg-surface-secondary text-left text-muted">
                   <tr>
-                    <th class="px-4 py-3 font-medium">Installment</th>
-                    <th class="px-4 py-3 font-medium">Date</th>
-                    <th class="px-4 py-3 font-medium">Amount</th>
+                    <th class="px-3 py-2 font-medium">#</th>
+                    <th class="px-3 py-2 font-medium">Date</th>
+                    <th class="px-3 py-2 font-medium">Amount</th>
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-line-light">
@@ -358,11 +360,11 @@ onBeforeUnmount(resetInvoiceCreatePaymentPlanState)
                     v-for="(installment, index) in state.manualInstallments"
                     :key="index"
                   >
-                    <td class="px-4 py-3 text-body">{{ index + 1 }}</td>
-                    <td class="min-w-48 px-4 py-3">
+                    <td class="w-12 px-3 py-2 text-body">{{ index + 1 }}</td>
+                    <td class="min-w-44 px-3 py-2">
                       <BaseInput v-model="installment.dueDate" type="date" />
                     </td>
-                    <td class="min-w-48 px-4 py-3">
+                    <td class="min-w-44 px-3 py-2">
                       <BaseInput
                         v-model="installment.amount"
                         type="number"
@@ -376,21 +378,21 @@ onBeforeUnmount(resetInvoiceCreatePaymentPlanState)
               </table>
             </div>
 
-            <div class="grid gap-3 text-sm md:grid-cols-2">
-              <div class="border border-line-light bg-surface-secondary p-3">
-                <div class="text-subtle">Allocated total</div>
-                <div class="font-semibold text-heading">
+            <div class="flex flex-wrap justify-end gap-x-8 gap-y-2 text-sm">
+              <div>
+                <span class="text-subtle">Allocated:</span>
+                <span class="ms-2 font-semibold text-heading">
                   {{ formatMoney(manualScheduleTotal) }}
-                </div>
+                </span>
               </div>
-              <div class="border border-line-light bg-surface-secondary p-3">
-                <div class="text-subtle">Remaining balance</div>
-                <div
-                  class="font-semibold"
+              <div>
+                <span class="text-subtle">Remaining:</span>
+                <span
+                  class="ms-2 font-semibold"
                   :class="manualRemainingBalance === 0 ? 'text-heading' : 'text-alert-error-text'"
                 >
                   {{ formatMoney(Math.abs(manualRemainingBalance)) }}
-                </div>
+                </span>
               </div>
             </div>
 
@@ -404,45 +406,47 @@ onBeforeUnmount(resetInvoiceCreatePaymentPlanState)
         </div>
       </div>
 
-      <div>
-        <h3 class="text-sm font-semibold text-heading">Generated invoice relationship</h3>
-        <div class="mt-3 space-y-3">
-          <BaseRadio
-            id="invoice-create-generation-child"
-            v-model="state.invoiceGenerationMode"
-            name="invoice-create-generation-mode"
-            value="child"
-            label="Child invoice of parent"
-          />
-          <BaseRadio
-            id="invoice-create-generation-independent"
-            v-model="state.invoiceGenerationMode"
-            name="invoice-create-generation-mode"
-            value="independent"
-            label="Independent invoice"
-          />
-        </div>
-      </div>
-
-      <div class="grid gap-3 text-sm md:grid-cols-3">
-        <div class="border border-line-light bg-surface-secondary p-3">
-          <div class="text-subtle">Financed amount</div>
-          <div class="font-semibold text-heading">{{ formatMoney(financedAmount) }}</div>
-        </div>
-        <div class="border border-line-light bg-surface-secondary p-3">
-          <div class="text-subtle">Interest amount</div>
-          <div class="font-semibold text-heading">{{ formatMoney(interestAmount) }}</div>
-        </div>
-        <div class="border border-line-light bg-surface-secondary p-3">
-          <div class="text-subtle">
-            {{ state.scheduleType === 'automatic' ? 'Approx. installment' : 'Scheduled total' }}
+      <div class="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
+        <div class="rounded-lg border border-line-light p-4">
+          <h3 class="text-sm font-semibold text-heading">Generated invoice relationship</h3>
+          <div class="mt-3 flex flex-wrap gap-x-5 gap-y-3">
+            <BaseRadio
+              id="invoice-create-generation-child"
+              v-model="state.invoiceGenerationMode"
+              name="invoice-create-generation-mode"
+              value="child"
+              label="Child invoice of parent"
+            />
+            <BaseRadio
+              id="invoice-create-generation-independent"
+              v-model="state.invoiceGenerationMode"
+              name="invoice-create-generation-mode"
+              value="independent"
+              label="Independent invoice"
+            />
           </div>
-          <div class="font-semibold text-heading">
-            {{
-              formatMoney(
-                state.scheduleType === 'automatic' ? installmentAmount : manualScheduleTotal,
-              )
-            }}
+        </div>
+
+        <div class="grid gap-2 text-sm sm:grid-cols-3">
+          <div class="rounded-lg border border-line-light bg-surface-secondary p-3">
+            <div class="text-subtle">Financed amount</div>
+            <div class="font-semibold text-heading">{{ formatMoney(financedAmount) }}</div>
+          </div>
+          <div class="rounded-lg border border-line-light bg-surface-secondary p-3">
+            <div class="text-subtle">Interest amount</div>
+            <div class="font-semibold text-heading">{{ formatMoney(interestAmount) }}</div>
+          </div>
+          <div class="rounded-lg border border-line-light bg-surface-secondary p-3">
+            <div class="text-subtle">
+              {{ state.scheduleType === 'automatic' ? 'Approx. installment' : 'Scheduled total' }}
+            </div>
+            <div class="font-semibold text-heading">
+              {{
+                formatMoney(
+                  state.scheduleType === 'automatic' ? installmentAmount : manualScheduleTotal,
+                )
+              }}
+            </div>
           </div>
         </div>
       </div>
