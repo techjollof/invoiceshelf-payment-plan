@@ -96,7 +96,6 @@ async function loadInvoices(): Promise<void> {
     invoices.value = response.data.filter(
       (invoice: Invoice) =>
         invoice.type === 'INVOICE'
-        && invoice.status !== 'DRAFT'
         && invoice.due_amount > 0
         && (invoice.paid_status === 'UNPAID' || invoice.paid_status === 'PARTIALLY_PAID'),
     ).filter((invoice: Invoice) => !usedInvoiceIds.has(invoice.id))

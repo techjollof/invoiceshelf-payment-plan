@@ -304,6 +304,36 @@ class PaymentPlanApiTest extends TestCase
             ->assertJsonValidationErrors('original_invoice_id');
     }
 
+    public function test_unpaid_draft_invoice_can_be_used_as_payment_plan_parent(): void
+    {
+        $this->setUpTestData();
+        $draftInvoice = Invoice::factory()->create([
+            'company_id' => $this->company->id,
+            'customer_id' => $this->customer->id,
+            'currency_id' => $this->currency->id,
+            'total' => 100000,
+            'due_amount' => 100000,
+            'status' => Invoice::STATUS_DRAFT,
+            'paid_status' => Invoice::STATUS_UNPAID,
+            'type' => Invoice::TYPE_INVOICE,
+        ]);
+
+        $this->withHeader('company', (string) $this->company->id)
+            ->postJson('/api/v1/payment-plans', [
+                'original_invoice_id' => $draftInvoice->id,
+                'down_payment_amount' => 0,
+                'interest_type' => 'none',
+                'interest_rate' => 0,
+                'interest_amount' => 0,
+                'schedule_type' => 'automatic',
+                'installment_count' => 1,
+                'frequency' => 'monthly',
+                'first_due_date' => '2026-10-01',
+            ])
+            ->assertStatus(201)
+            ->assertJsonPath('data.original_invoice.id', $draftInvoice->id);
+    }
+
     public function test_generated_installment_invoice_cannot_be_used_as_payment_plan_parent(): void
     {
         $this->setUpTestData();

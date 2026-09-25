@@ -28,6 +28,7 @@ let companyCurrency: InvoiceCurrency | null = null
 export type PaymentPlanFrequency = 'weekly' | 'biweekly' | 'monthly' | 'quarterly'
 export type PaymentPlanInterestType = 'none' | 'percentage' | 'fixed'
 export type PaymentPlanInvoiceGenerationMode = 'child' | 'independent'
+export type PaymentPlanScheduleType = 'automatic' | 'manual'
 
 export const invoiceCreatePaymentPlanState = reactive({
   enabled: false,
@@ -35,10 +36,12 @@ export const invoiceCreatePaymentPlanState = reactive({
   interestType: 'none' as PaymentPlanInterestType,
   interestRate: '0',
   interestAmount: '0',
+  scheduleType: 'automatic' as PaymentPlanScheduleType,
   installmentCount: 12,
   frequency: 'monthly' as PaymentPlanFrequency,
   firstDueDate: getDefaultFirstDueDate(),
   invoiceGenerationMode: 'child' as PaymentPlanInvoiceGenerationMode,
+  manualInstallments: [] as Array<{ dueDate: string; amount: string }>,
 })
 
 export function resetInvoiceCreatePaymentPlanState(): void {
@@ -48,10 +51,12 @@ export function resetInvoiceCreatePaymentPlanState(): void {
     interestType: 'none',
     interestRate: '0',
     interestAmount: '0',
+    scheduleType: 'automatic',
     installmentCount: 12,
     frequency: 'monthly',
     firstDueDate: getDefaultFirstDueDate(),
     invoiceGenerationMode: 'child',
+    manualInstallments: [],
   })
 }
 

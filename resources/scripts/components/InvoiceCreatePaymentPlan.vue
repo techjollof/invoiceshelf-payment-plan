@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted } from 'vue'
+import { computed, onBeforeUnmount, onMounted, watch } from 'vue'
 import type { InvoiceCreateContext } from '../host'
 import {
   invoiceCreatePaymentPlanState,
@@ -55,6 +55,15 @@ const installmentAmount = computed<number>(() => {
 
   return Math.round(financedTotal.value / count)
 })
+const manualScheduleTotal = computed<number>(() =>
+  state.manualInstallments.reduce(
+    (total, installment) => total + toMinor(installment.amount),
+    0,
+  ),
+)
+const manualRemainingBalance = computed<number>(() =>
+  financedTotal.value - manualScheduleTotal.value,
+)
 const currency = computed<InvoiceCurrency | null>(() =>
   props.context.currency() as InvoiceCurrency | null,
 )
@@ -74,6 +83,108 @@ function parsePercentage(rate: string | number): number {
 function formatMoney(amount: number): string {
   return formatPaymentPlanMoney(amount, currency.value)
 }
+
+function installmentCount(): number {
+  const parsed = Number(state.installmentCount || 0)
+
+  return Number.isFinite(parsed) ? Math.max(1, Math.trunc(parsed)) : 1
+}
+
+function formatDateInput(date: Date): string {
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+
+  return `${year}-${month}-${day}`
+}
+
+function manualDueDate(index: number): string {
+  const date = new Date(`${state.firstDueDate}T00:00:00`)
+
+  if (Number.isNaN(date.getTime())) {
+    return state.firstDueDate
+  }
+
+  if (state.frequency === 'weekly') date.setDate(date.getDate() + index * 7)
+  if (state.frequency === 'biweekly') date.setDate(date.getDate() + index * 14)
+  if (state.frequency === 'monthly') date.setMonth(date.getMonth() + index)
+  if (state.frequency === 'quarterly') date.setMonth(date.getMonth() + index * 3)
+
+  return formatDateInput(date)
+}
+
+function distributeManualAmounts(): void {
+  const count = installmentCount()
+  const baseAmount = Math.floor(financedTotal.value / count)
+  let allocated = 0
+
+  state.manualInstallments.forEach((installment, index) => {
+    const amount = index === count - 1
+      ? financedTotal.value - allocated
+      : baseAmount
+
+    installment.amount = String(Math.max(0, amount) / 100)
+    allocated += amount
+  })
+}
+
+function syncManualInstallments(
+  resetDates = false,
+  redistributeAmounts = true,
+): void {
+  const count = installmentCount()
+
+  while (state.manualInstallments.length < count) {
+    const index = state.manualInstallments.length
+    state.manualInstallments.push({
+      dueDate: manualDueDate(index),
+      amount: '0',
+    })
+  }
+
+  state.manualInstallments.splice(count)
+
+  if (resetDates) {
+    state.manualInstallments.forEach((installment, index) => {
+      installment.dueDate = manualDueDate(index)
+    })
+  }
+
+  if (redistributeAmounts) {
+    distributeManualAmounts()
+  }
+}
+
+function manualRowMaximum(index: number): number {
+  const currentAmount = toMinor(state.manualInstallments[index]?.amount ?? 0)
+  const otherRowsTotal = manualScheduleTotal.value - currentAmount
+
+  return Math.max(0, financedTotal.value - otherRowsTotal) / 100
+}
+
+watch(
+  () => [state.scheduleType, state.installmentCount] as const,
+  ([scheduleType]) => {
+    if (scheduleType === 'manual') {
+      syncManualInstallments()
+    }
+  },
+)
+
+watch(
+  () => [state.frequency, state.firstDueDate] as const,
+  () => {
+    if (state.scheduleType === 'manual') {
+      syncManualInstallments(true, false)
+    }
+  },
+)
+
+watch(financedTotal, () => {
+  if (state.scheduleType === 'manual') {
+    syncManualInstallments()
+  }
+})
 
 onMounted(resetInvoiceCreatePaymentPlanState)
 onBeforeUnmount(resetInvoiceCreatePaymentPlanState)
@@ -153,27 +264,145 @@ onBeforeUnmount(resetInvoiceCreatePaymentPlanState)
             step="0.01"
           />
         </BaseInputGroup>
-        <BaseInputGroup label="Installments">
-          <BaseInput
-            v-model="state.installmentCount"
-            type="number"
-            min="1"
-            max="1000"
-            step="1"
-          />
-        </BaseInputGroup>
-        <BaseInputGroup label="Frequency">
-          <BaseSelectInput
-            v-model="state.frequency"
-            :options="frequencyOptions"
-            value-prop="id"
-            label-key="label"
-          />
-        </BaseInputGroup>
-        <BaseInputGroup label="First due date">
-          <BaseInput v-model="state.firstDueDate" type="date" />
-        </BaseInputGroup>
       </BaseInputGrid>
+
+      <div>
+        <h3 class="text-sm font-semibold text-heading">Schedule</h3>
+        <p class="mt-1 text-sm text-muted">
+          Choose automatic installments or enter each installment manually.
+        </p>
+
+        <div class="mt-3 space-y-4">
+          <BaseRadio
+            id="invoice-create-schedule-automatic"
+            v-model="state.scheduleType"
+            name="invoice-create-schedule-type"
+            value="automatic"
+            label="Automatic"
+          />
+
+          <div
+            v-if="state.scheduleType === 'automatic'"
+            class="ml-7 border-l border-line-light pl-4"
+          >
+            <BaseInputGrid>
+              <BaseInputGroup label="Installments">
+                <BaseInput
+                  v-model="state.installmentCount"
+                  type="number"
+                  min="1"
+                  max="1000"
+                  step="1"
+                />
+              </BaseInputGroup>
+              <BaseInputGroup label="Frequency">
+                <BaseSelectInput
+                  v-model="state.frequency"
+                  :options="frequencyOptions"
+                  value-prop="id"
+                  label-key="label"
+                />
+              </BaseInputGroup>
+              <BaseInputGroup label="First due date">
+                <BaseInput v-model="state.firstDueDate" type="date" />
+              </BaseInputGroup>
+            </BaseInputGrid>
+          </div>
+
+          <BaseRadio
+            id="invoice-create-schedule-manual"
+            v-model="state.scheduleType"
+            name="invoice-create-schedule-type"
+            value="manual"
+            label="Manual"
+          />
+
+          <div
+            v-if="state.scheduleType === 'manual'"
+            class="ml-7 space-y-4 border-l border-line-light pl-4"
+          >
+            <BaseInputGrid>
+              <BaseInputGroup label="Installments">
+                <BaseInput
+                  v-model="state.installmentCount"
+                  type="number"
+                  min="1"
+                  max="1000"
+                  step="1"
+                />
+              </BaseInputGroup>
+              <BaseInputGroup label="Frequency">
+                <BaseSelectInput
+                  v-model="state.frequency"
+                  :options="frequencyOptions"
+                  value-prop="id"
+                  label-key="label"
+                />
+              </BaseInputGroup>
+              <BaseInputGroup label="First due date">
+                <BaseInput v-model="state.firstDueDate" type="date" />
+              </BaseInputGroup>
+            </BaseInputGrid>
+
+            <div class="overflow-x-auto rounded-lg border border-line-default">
+              <table class="min-w-full divide-y divide-line-light text-sm">
+                <thead class="bg-surface-secondary text-left text-muted">
+                  <tr>
+                    <th class="px-4 py-3 font-medium">Installment</th>
+                    <th class="px-4 py-3 font-medium">Date</th>
+                    <th class="px-4 py-3 font-medium">Amount</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-line-light">
+                  <tr
+                    v-for="(installment, index) in state.manualInstallments"
+                    :key="index"
+                  >
+                    <td class="px-4 py-3 text-body">{{ index + 1 }}</td>
+                    <td class="min-w-48 px-4 py-3">
+                      <BaseInput v-model="installment.dueDate" type="date" />
+                    </td>
+                    <td class="min-w-48 px-4 py-3">
+                      <BaseInput
+                        v-model="installment.amount"
+                        type="number"
+                        min="0.01"
+                        :max="manualRowMaximum(index)"
+                        step="0.01"
+                      />
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="grid gap-3 text-sm md:grid-cols-2">
+              <div class="border border-line-light bg-surface-secondary p-3">
+                <div class="text-subtle">Allocated total</div>
+                <div class="font-semibold text-heading">
+                  {{ formatMoney(manualScheduleTotal) }}
+                </div>
+              </div>
+              <div class="border border-line-light bg-surface-secondary p-3">
+                <div class="text-subtle">Remaining balance</div>
+                <div
+                  class="font-semibold"
+                  :class="manualRemainingBalance === 0 ? 'text-heading' : 'text-alert-error-text'"
+                >
+                  {{ formatMoney(Math.abs(manualRemainingBalance)) }}
+                </div>
+              </div>
+            </div>
+
+            <p v-if="manualRemainingBalance > 0" class="text-sm text-alert-warning-text">
+              Manual installment amounts must allocate the full financed total.
+            </p>
+            <p v-else-if="manualRemainingBalance < 0" class="text-sm text-alert-error-text">
+              Manual installment amounts cannot exceed the financed total.
+            </p>
+          </div>
+        </div>
+      </div>
 
       <div>
         <h3 class="text-sm font-semibold text-heading">Generated invoice relationship</h3>
@@ -205,8 +434,16 @@ onBeforeUnmount(resetInvoiceCreatePaymentPlanState)
           <div class="font-semibold text-heading">{{ formatMoney(interestAmount) }}</div>
         </div>
         <div class="border border-line-light bg-surface-secondary p-3">
-          <div class="text-subtle">Approx. installment</div>
-          <div class="font-semibold text-heading">{{ formatMoney(installmentAmount) }}</div>
+          <div class="text-subtle">
+            {{ state.scheduleType === 'automatic' ? 'Approx. installment' : 'Scheduled total' }}
+          </div>
+          <div class="font-semibold text-heading">
+            {{
+              formatMoney(
+                state.scheduleType === 'automatic' ? installmentAmount : manualScheduleTotal,
+              )
+            }}
+          </div>
         </div>
       </div>
     </div>

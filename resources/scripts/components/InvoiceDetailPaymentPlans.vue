@@ -6,6 +6,7 @@ import type { Invoice, InvoiceCurrency, PaymentPlan, PaymentPlanInstallment } fr
 
 const props = defineProps<{
   context: InvoiceDetailContext
+  showCreateAction?: boolean
 }>()
 
 const invoice = computed<Invoice | null>(() =>
@@ -18,7 +19,8 @@ const canStartPaymentPlan = computed<boolean>(() => {
   const currentInvoice = invoice.value
 
   if (
-    !relationshipLoaded.value
+    !props.showCreateAction
+    || !relationshipLoaded.value
     || !currentInvoice
     || !props.context.can('payment-plan:create')
   ) {
@@ -32,10 +34,9 @@ const canStartPaymentPlan = computed<boolean>(() => {
     plan.original_invoice.id === currentInvoice.id,
   )
 
-  return currentInvoice.type !== 'CREDIT_NOTE'
-    && currentInvoice.type === 'INVOICE'
-    && currentInvoice.status !== 'DRAFT'
+  return currentInvoice.type === 'INVOICE'
     && currentInvoice.due_amount > 0
+    && currentInvoice.paid_status !== 'PAID'
     && currentInvoice.related_invoice_id == null
     && !isInstallmentInvoice
     && !isOriginalInvoice

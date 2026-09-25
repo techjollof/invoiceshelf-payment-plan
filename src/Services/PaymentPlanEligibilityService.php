@@ -61,10 +61,6 @@ final class PaymentPlanEligibilityService
             return 'Credit notes and other document types cannot be used as a payment plan invoice.';
         }
 
-        if (($invoice['status'] ?? null) === 'DRAFT') {
-            return 'Draft invoices must be sent before a payment plan can be created.';
-        }
-
         if (($invoice['paid_status'] ?? null) === 'PAID' || (int) ($invoice['due_amount'] ?? 0) <= 0) {
             return 'A fully paid invoice cannot be used for a payment plan.';
         }

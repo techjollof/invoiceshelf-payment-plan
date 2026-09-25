@@ -24,8 +24,8 @@ const canCreate = computed<boolean>(() => {
     && currentInvoice !== null
     && props.context.can('payment-plan:create')
     && currentInvoice.type === 'INVOICE'
-    && currentInvoice.status !== 'DRAFT'
     && currentInvoice.due_amount > 0
+    && currentInvoice.paid_status !== 'PAID'
     && currentInvoice.related_invoice_id == null
 })
 

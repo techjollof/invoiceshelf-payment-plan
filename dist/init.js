@@ -17,10 +17,12 @@ var w = e.markRaw, T = null, E = null, D = null, O = r({
 	interestType: "none",
 	interestRate: "0",
 	interestAmount: "0",
+	scheduleType: "automatic",
 	installmentCount: 12,
 	frequency: "monthly",
 	firstDueDate: I(),
-	invoiceGenerationMode: "child"
+	invoiceGenerationMode: "child",
+	manualInstallments: []
 });
 function k() {
 	Object.assign(O, {
@@ -29,10 +31,12 @@ function k() {
 		interestType: "none",
 		interestRate: "0",
 		interestAmount: "0",
+		scheduleType: "automatic",
 		installmentCount: 12,
 		frequency: "monthly",
 		firstDueDate: I(),
-		invoiceGenerationMode: "child"
+		invoiceGenerationMode: "child",
+		manualInstallments: []
 	});
 }
 function A(e, t) {
@@ -251,46 +255,46 @@ function J(e, t) {
 }
 //#endregion
 //#region Modules/PaymentPlan/resources/scripts/pages/PaymentPlanCreate.vue?vue&type=script&setup=true&lang.ts
-var Y = { class: "flex flex-wrap items-center justify-between gap-4" }, X = { class: "text-lg font-medium text-heading" }, ee = {
+var Y = { class: "flex flex-wrap items-center justify-between gap-4" }, ee = { class: "text-lg font-medium text-heading" }, te = {
 	class: "flex items-center gap-2 overflow-x-auto pb-1",
 	"aria-label": "Payment plan steps"
-}, te = { class: "space-y-6" }, ne = {
+}, ne = { class: "space-y-6" }, re = {
 	key: 0,
 	class: "space-y-4"
-}, re = {
+}, ie = {
 	key: 0,
 	class: "rounded-lg bg-surface-secondary p-4 text-sm text-muted"
-}, ie = {
+}, ae = {
 	key: 1,
 	class: "divide-y divide-line-light rounded-lg border border-line-default"
-}, ae = { class: "mt-1 text-sm text-muted" }, oe = {
+}, oe = { class: "mt-1 text-sm text-muted" }, se = {
 	key: 1,
 	class: "space-y-4"
-}, se = { class: "flex items-center justify-between rounded-lg bg-surface-secondary p-4" }, ce = {
+}, ce = { class: "flex items-center justify-between rounded-lg bg-surface-secondary p-4" }, le = {
 	key: 2,
 	class: "space-y-4"
-}, le = { class: "space-y-4" }, ue = { class: "flex flex-wrap items-end gap-3" }, de = { class: "flex flex-wrap items-end gap-3" }, fe = { class: "space-y-2 rounded-lg bg-surface-secondary p-4" }, pe = { class: "flex justify-between text-sm" }, me = { class: "flex justify-between text-sm" }, he = {
+}, ue = { class: "space-y-4" }, de = { class: "flex flex-wrap items-end gap-3" }, fe = { class: "flex flex-wrap items-end gap-3" }, pe = { class: "space-y-2 rounded-lg bg-surface-secondary p-4" }, me = { class: "flex justify-between text-sm" }, he = { class: "flex justify-between text-sm" }, ge = {
 	key: 3,
 	class: "space-y-4"
-}, ge = {
+}, _e = {
 	key: 0,
 	class: "ml-7 space-y-4 border-l border-line-light pl-4"
-}, _e = { class: "rounded-lg bg-surface-secondary p-4 text-sm text-muted" }, ve = {
+}, ve = { class: "rounded-lg bg-surface-secondary p-4 text-sm text-muted" }, ye = {
 	key: 1,
 	class: "ml-7 space-y-4 border-l border-line-light pl-4"
-}, ye = { class: "overflow-x-auto rounded-lg border border-line-default" }, be = { class: "min-w-full divide-y divide-line-default" }, xe = { class: "divide-y divide-line-light" }, Se = { class: "whitespace-nowrap px-4 py-3 text-sm text-body" }, Ce = { class: "px-4 py-3" }, we = { class: "px-4 py-3" }, Te = { class: "space-y-2 rounded-lg bg-surface-secondary p-4 text-sm" }, Ee = { class: "flex justify-between" }, De = { class: "flex justify-between" }, Oe = { class: "flex justify-between" }, ke = {
+}, be = { class: "overflow-x-auto rounded-lg border border-line-default" }, xe = { class: "min-w-full divide-y divide-line-default" }, Se = { class: "divide-y divide-line-light" }, Ce = { class: "whitespace-nowrap px-4 py-3 text-sm text-body" }, we = { class: "px-4 py-3" }, Te = { class: "px-4 py-3" }, Ee = { class: "space-y-2 rounded-lg bg-surface-secondary p-4 text-sm" }, De = { class: "flex justify-between" }, Oe = { class: "flex justify-between" }, ke = { class: "flex justify-between" }, Ae = {
 	key: 0,
 	class: "text-alert-error-text"
-}, Ae = {
+}, je = {
 	key: 1,
 	class: "text-alert-warning-text"
-}, je = {
+}, Me = {
 	key: 4,
 	class: "space-y-3 border-t border-line-default pt-6"
-}, Me = {
+}, Ne = {
 	key: 5,
 	class: "space-y-4"
-}, Ne = { class: "divide-y divide-line-light rounded-lg border border-line-default" }, Pe = { class: "flex justify-between gap-4 px-4 py-3 text-sm" }, Fe = { class: "font-medium text-heading" }, Ie = { class: "flex justify-between gap-4 px-4 py-3 text-sm" }, Le = { class: "font-medium text-heading" }, Re = { class: "flex justify-between gap-4 px-4 py-3 text-sm" }, ze = { class: "font-medium text-heading" }, Be = { class: "flex justify-between gap-4 px-4 py-3 text-sm" }, Ve = { class: "font-medium text-heading" }, He = { class: "flex justify-between gap-4 px-4 py-3 text-sm" }, Ue = { class: "font-medium text-heading" }, We = { class: "flex justify-between gap-4 border-t border-line-default px-4 py-3 text-sm" }, Ge = { class: "font-semibold text-primary-500" }, Ke = { class: "flex justify-between gap-4 px-4 py-3 text-sm" }, qe = { class: "font-medium text-heading" }, Je = { class: "flex justify-between gap-4 px-4 py-3 text-sm" }, Ye = { class: "font-medium capitalize text-heading" }, Xe = { class: "flex flex-wrap items-center justify-between gap-3" }, Ze = { key: 1 }, Qe = { class: "flex gap-3" }, Z = 5, $e = /* @__PURE__ */ s({
+}, Pe = { class: "divide-y divide-line-light rounded-lg border border-line-default" }, Fe = { class: "flex justify-between gap-4 px-4 py-3 text-sm" }, Ie = { class: "font-medium text-heading" }, Le = { class: "flex justify-between gap-4 px-4 py-3 text-sm" }, Re = { class: "font-medium text-heading" }, ze = { class: "flex justify-between gap-4 px-4 py-3 text-sm" }, Be = { class: "font-medium text-heading" }, Ve = { class: "flex justify-between gap-4 px-4 py-3 text-sm" }, He = { class: "font-medium text-heading" }, Ue = { class: "flex justify-between gap-4 px-4 py-3 text-sm" }, We = { class: "font-medium text-heading" }, Ge = { class: "flex justify-between gap-4 border-t border-line-default px-4 py-3 text-sm" }, Ke = { class: "font-semibold text-primary-500" }, qe = { class: "flex justify-between gap-4 px-4 py-3 text-sm" }, Je = { class: "font-medium text-heading" }, Ye = { class: "flex justify-between gap-4 px-4 py-3 text-sm" }, Xe = { class: "font-medium capitalize text-heading" }, Ze = { class: "flex flex-wrap items-center justify-between gap-3" }, Qe = { key: 1 }, $e = { class: "flex gap-3" }, X = 5, et = /* @__PURE__ */ s({
 	__name: "PaymentPlanCreate",
 	setup(e) {
 		let o = M(), s = t(() => N()), h = q(), S = n(!1), C = n(null), w = n(1), T = r({
@@ -308,7 +312,7 @@ var Y = { class: "flex flex-wrap items-center justify-between gap-4" }, X = { cl
 			invoice_generation_mode: "child"
 		}), E = n(null), D = n([]), O = n([]), k = n(!1), A = n([]), j = t(() => D.value.map((e) => ({
 			id: e.id,
-			label: `${e.invoice_number} - ${e.customer?.name || "Customer"} - ${ct(e.due_amount, e.currency ?? e.customer?.currency)} outstanding`
+			label: `${e.invoice_number} - ${e.customer?.name || "Customer"} - ${lt(e.due_amount, e.currency ?? e.customer?.currency)} outstanding`
 		}))), P = [
 			{
 				id: "weekly",
@@ -326,7 +330,7 @@ var Y = { class: "flex flex-wrap items-center justify-between gap-4" }, X = { cl
 				id: "quarterly",
 				label: "Quarterly"
 			}
-		], F = t(() => T.original_amount / 100), I = t(() => st(T.installment_count)), L = t(() => Q(T.down_payment_amount)), R = t(() => T.original_amount - L.value), V = t(() => T.interest_type === "percentage" ? Math.round(R.value * $(T.interest_rate) / 100) : T.interest_type === "fixed" ? Q(T.interest_amount) : 0), H = t(() => R.value + V.value), U = t(() => A.value.reduce((e, t) => e + Q(t.amount), 0)), W = t(() => H.value - U.value);
+		], F = t(() => T.original_amount / 100), I = t(() => ct(T.installment_count)), L = t(() => Z(T.down_payment_amount)), R = t(() => T.original_amount - L.value), V = t(() => T.interest_type === "percentage" ? Math.round(R.value * Q(T.interest_rate) / 100) : T.interest_type === "fixed" ? Z(T.interest_amount) : 0), H = t(() => R.value + V.value), U = t(() => A.value.reduce((e, t) => e + Z(t.amount), 0)), W = t(() => H.value - U.value);
 		async function G() {
 			try {
 				let e = await B.list(), t = await z.list({ limit: "all" }), n = /* @__PURE__ */ new Set();
@@ -334,7 +338,7 @@ var Y = { class: "flex flex-wrap items-center justify-between gap-4" }, X = { cl
 					typeof e.original_invoice?.id == "number" && n.add(e.original_invoice.id), e.installments.forEach((e) => {
 						typeof e.invoice_id == "number" && n.add(e.invoice_id);
 					});
-				}), D.value = e.data.filter((e) => e.type === "INVOICE" && e.status !== "DRAFT" && e.due_amount > 0 && (e.paid_status === "UNPAID" || e.paid_status === "PARTIALLY_PAID")).filter((e) => !n.has(e.id)).filter((e) => e.related_invoice_id == null);
+				}), D.value = e.data.filter((e) => e.type === "INVOICE" && e.due_amount > 0 && (e.paid_status === "UNPAID" || e.paid_status === "PARTIALLY_PAID")).filter((e) => !n.has(e.id)).filter((e) => e.related_invoice_id == null);
 				let r = Number(s.value.query.invoice);
 				r && D.value.some((e) => e.id === r) && (T.original_invoice_id = r, await K());
 			} catch (e) {
@@ -356,34 +360,34 @@ var Y = { class: "flex flex-wrap items-center justify-between gap-4" }, X = { cl
 				k.value = !1;
 			}
 		}
-		function $e() {
+		function et() {
 			return T.original_invoice_id !== null;
 		}
-		function et() {
-			let e = Q(T.down_payment_amount);
+		function tt() {
+			let e = Z(T.down_payment_amount);
 			return e >= 0 && e <= T.original_amount;
 		}
-		function tt() {
+		function nt() {
 			if (T.interest_type === "percentage") {
-				let e = $(T.interest_rate);
+				let e = Q(T.interest_rate);
 				return e >= 0 && e <= 100;
 			}
-			return T.interest_type === "fixed" ? Q(T.interest_amount) >= 0 : !0;
-		}
-		function nt() {
-			return H.value <= 0 ? !0 : T.schedule_type === "automatic" ? I.value > 0 && !!T.first_due_date : I.value > 0 && A.value.length === I.value && A.value.every((e) => e.due_date && Q(e.amount) > 0) && U.value === H.value;
+			return T.interest_type === "fixed" ? Z(T.interest_amount) >= 0 : !0;
 		}
 		function rt() {
-			return $e() && et() && tt() && nt();
+			return H.value <= 0 ? !0 : T.schedule_type === "automatic" ? I.value > 0 && !!T.first_due_date : I.value > 0 && A.value.length === I.value && A.value.every((e) => e.due_date && Z(e.amount) > 0) && U.value === H.value;
 		}
 		function it() {
-			w.value < Z && w.value++;
+			return et() && tt() && nt() && rt();
 		}
 		function at() {
+			w.value < X && w.value++;
+		}
+		function ot() {
 			w.value > 1 && w.value--;
 		}
-		async function ot() {
-			if (!rt()) {
+		async function st() {
+			if (!it()) {
 				C.value = "Please complete all required fields";
 				return;
 			}
@@ -391,17 +395,17 @@ var Y = { class: "flex flex-wrap items-center justify-between gap-4" }, X = { cl
 			try {
 				let e = T.schedule_type === "manual" && A.value[0]?.due_date || T.first_due_date, t = {
 					original_invoice_id: T.original_invoice_id,
-					down_payment_amount: Q(T.down_payment_amount),
+					down_payment_amount: Z(T.down_payment_amount),
 					interest_type: T.interest_type,
-					interest_rate: T.interest_type === "percentage" ? Math.round($(T.interest_rate) * 100) : 0,
-					interest_amount: T.interest_type === "fixed" ? Q(T.interest_amount) : 0,
+					interest_rate: T.interest_type === "percentage" ? Math.round(Q(T.interest_rate) * 100) : 0,
+					interest_amount: T.interest_type === "fixed" ? Z(T.interest_amount) : 0,
 					schedule_type: T.schedule_type,
 					installment_count: I.value,
 					frequency: T.frequency,
 					first_due_date: e,
 					installments: T.schedule_type === "manual" ? A.value.map((e) => ({
 						due_date: e.due_date,
-						amount: Q(e.amount)
+						amount: Z(e.amount)
 					})) : void 0,
 					invoice_generation_mode: T.invoice_generation_mode
 				}, n = await h.createPlan(t);
@@ -412,41 +416,41 @@ var Y = { class: "flex flex-wrap items-center justify-between gap-4" }, X = { cl
 				S.value = !1;
 			}
 		}
-		function Q(e) {
+		function Z(e) {
 			let t = Number(String(e || 0).replace(/,/g, ""));
 			return Number.isFinite(t) ? Math.round(t * 100) : 0;
 		}
-		function $(e) {
+		function Q(e) {
 			let t = Number(String(e || 0).replace(/,/g, ""));
 			return Number.isFinite(t) ? t : 0;
 		}
-		function st(e) {
+		function ct(e) {
 			let t = Number(e || 0);
 			return Number.isFinite(t) ? Math.max(0, Math.trunc(t)) : 0;
 		}
-		function ct(e, t) {
+		function lt(e, t) {
 			return J(e, t ?? E.value?.currency ?? E.value?.customer?.currency);
 		}
-		function lt(e) {
+		function $(e) {
 			return `${e.getFullYear()}-${String(e.getMonth() + 1).padStart(2, "0")}-${String(e.getDate()).padStart(2, "0")}`;
 		}
 		function ut() {
 			let e = /* @__PURE__ */ new Date();
-			return e.setMonth(e.getMonth() + 1, 1), lt(e);
+			return e.setMonth(e.getMonth() + 1, 1), $(e);
 		}
 		function dt(e) {
 			let t = /* @__PURE__ */ new Date(`${T.first_due_date}T00:00:00`);
-			return T.frequency === "weekly" && t.setDate(t.getDate() + e * 7), T.frequency === "biweekly" && t.setDate(t.getDate() + e * 14), T.frequency === "monthly" && t.setMonth(t.getMonth() + e), T.frequency === "quarterly" && t.setMonth(t.getMonth() + e * 3), lt(t);
+			return T.frequency === "weekly" && t.setDate(t.getDate() + e * 7), T.frequency === "biweekly" && t.setDate(t.getDate() + e * 14), T.frequency === "monthly" && t.setMonth(t.getMonth() + e), T.frequency === "quarterly" && t.setMonth(t.getMonth() + e * 3), $(t);
 		}
 		function ft(e) {
-			let t = Q(A.value[e]?.amount || 0), n = U.value - t;
+			let t = Z(A.value[e]?.amount || 0), n = U.value - t;
 			return Math.max(0, H.value - n) / 100;
 		}
 		return a(() => {
 			G();
 		}), i(() => [T.schedule_type, T.installment_count], ([e, t]) => {
 			if (e !== "manual") return;
-			let n = st(t);
+			let n = ct(t);
 			for (; A.value.length < n;) A.value.push({
 				due_date: dt(A.value.length),
 				amount: "0"
@@ -483,23 +487,23 @@ var Y = { class: "flex flex-wrap items-center justify-between gap-4" }, X = { cl
 						errors: [C.value]
 					}, null, 8, ["errors"])) : g("", !0),
 					d(G, { class: "mt-5 w-full" }, {
-						header: v(() => [u("div", Y, [u("h2", X, " Step " + p(w.value) + " of " + p(Z), 1), u("div", ee, [(c(), l(x, null, b(Z, (e) => (c(), l(x, { key: e }, [u("span", { class: m(["flex h-8 w-8 items-center justify-center rounded-full text-sm font-medium", e <= w.value ? "bg-primary-500 text-white" : "bg-surface-muted text-subtle"]) }, p(e), 3), e < Z ? (c(), l("span", {
+						header: v(() => [u("div", Y, [u("h2", ee, " Step " + p(w.value) + " of " + p(X), 1), u("div", te, [(c(), l(x, null, b(X, (e) => (c(), l(x, { key: e }, [u("span", { class: m(["flex h-8 w-8 items-center justify-center rounded-full text-sm font-medium", e <= w.value ? "bg-primary-500 text-white" : "bg-surface-muted text-subtle"]) }, p(e), 3), e < X ? (c(), l("span", {
 							key: 0,
 							class: m(["h-1 w-8", e < w.value ? "bg-primary-500" : "bg-line-default"])
 						}, null, 2)) : g("", !0)], 64))), 64))])])]),
-						footer: v(() => [u("div", Xe, [w.value > 1 ? (c(), y(M, {
+						footer: v(() => [u("div", Ze, [w.value > 1 ? (c(), y(M, {
 							key: 0,
 							variant: "white",
 							disabled: S.value,
-							onClick: at
+							onClick: ot
 						}, {
 							default: v(() => [...t[44] ||= [f(" Back ", -1)]]),
 							_: 1
-						}, 8, ["disabled"])) : (c(), l("span", Ze)), u("div", Qe, [w.value < Z ? (c(), y(M, {
+						}, 8, ["disabled"])) : (c(), l("span", Qe)), u("div", $e, [w.value < X ? (c(), y(M, {
 							key: 0,
 							variant: "primary",
-							disabled: w.value === 1 && !$e() || w.value === 2 && !et() || w.value === 3 && !tt() || w.value === 4 && !nt() || S.value,
-							onClick: it
+							disabled: w.value === 1 && !et() || w.value === 2 && !tt() || w.value === 3 && !nt() || w.value === 4 && !rt() || S.value,
+							onClick: at
 						}, {
 							default: v(() => [...t[45] ||= [f(" Next ", -1)]]),
 							_: 1
@@ -507,14 +511,14 @@ var Y = { class: "flex flex-wrap items-center justify-between gap-4" }, X = { cl
 							key: 1,
 							variant: "primary",
 							loading: S.value,
-							disabled: !rt(),
-							onClick: ot
+							disabled: !it(),
+							onClick: st
 						}, {
 							default: v(() => [...t[46] ||= [f(" Create Payment Plan ", -1)]]),
 							_: 1
 						}, 8, ["loading", "disabled"]))])])]),
-						default: v(() => [u("div", te, [
-							w.value === 1 ? (c(), l("section", ne, [
+						default: v(() => [u("div", ne, [
+							w.value === 1 ? (c(), l("section", re, [
 								t[19] ||= u("div", null, [u("h3", { class: "text-base font-semibold text-heading" }, "Select original invoice"), u("p", { class: "mt-1 text-sm text-muted" }, " Choose an existing unpaid invoice for this payment plan. ")], -1),
 								d(s, {
 									label: "Invoice",
@@ -530,7 +534,7 @@ var Y = { class: "flex flex-wrap items-center justify-between gap-4" }, X = { cl
 									}, null, 8, ["modelValue", "options"])]),
 									_: 1
 								}),
-								k.value ? (c(), l("div", re, " Loading linked payment plans... ")) : O.value.length ? (c(), l("div", ie, [(c(!0), l(x, null, b(O.value, (e) => (c(), l("div", {
+								k.value ? (c(), l("div", ie, " Loading linked payment plans... ")) : O.value.length ? (c(), l("div", ae, [(c(!0), l(x, null, b(O.value, (e) => (c(), l("div", {
 									key: e.id,
 									class: "flex flex-wrap items-center justify-between gap-3 px-4 py-3"
 								}, [u("div", null, [d(h, {
@@ -539,7 +543,7 @@ var Y = { class: "flex flex-wrap items-center justify-between gap-4" }, X = { cl
 								}, {
 									default: v(() => [f(p(e.reference), 1)]),
 									_: 2
-								}, 1032, ["to"]), u("p", ae, [
+								}, 1032, ["to"]), u("p", oe, [
 									f(p(e.status) + " · ", 1),
 									d(D, { amount: e.financed_total }, null, 8, ["amount"]),
 									t[17] ||= f(" financed ", -1)
@@ -553,12 +557,12 @@ var Y = { class: "flex flex-wrap items-center justify-between gap-4" }, X = { cl
 									_: 1
 								}, 8, ["href"])]))), 128))])) : g("", !0)
 							])) : g("", !0),
-							w.value === 2 ? (c(), l("section", oe, [
+							w.value === 2 ? (c(), l("section", se, [
 								t[21] ||= u("div", null, [u("h3", { class: "text-base font-semibold text-heading" }, "Configure down payment"), u("p", { class: "mt-1 text-sm text-muted" }, "Enter the initial amount paid against the original invoice.")], -1),
 								d(z, null, {
 									default: v(() => [d(s, { label: "Original amount" }, {
 										default: v(() => [d(N, {
-											"model-value": ct(T.original_amount),
+											"model-value": lt(T.original_amount),
 											disabled: ""
 										}, null, 8, ["model-value"])]),
 										_: 1
@@ -578,14 +582,14 @@ var Y = { class: "flex flex-wrap items-center justify-between gap-4" }, X = { cl
 									})]),
 									_: 1
 								}),
-								u("div", se, [t[20] ||= u("span", { class: "text-sm text-body" }, "Financed balance", -1), d(D, {
+								u("div", ce, [t[20] ||= u("span", { class: "text-sm text-body" }, "Financed balance", -1), d(D, {
 									amount: R.value,
 									class: "font-semibold text-heading"
 								}, null, 8, ["amount"])])
 							])) : g("", !0),
-							w.value === 3 ? (c(), l("section", ce, [
+							w.value === 3 ? (c(), l("section", le, [
 								t[24] ||= u("div", null, [u("h3", { class: "text-base font-semibold text-heading" }, "Configure interest"), u("p", { class: "mt-1 text-sm text-muted" }, "Choose how interest applies to the financed balance.")], -1),
-								u("div", le, [
+								u("div", ue, [
 									d(B, {
 										id: "interest-none",
 										modelValue: T.interest_type,
@@ -594,7 +598,7 @@ var Y = { class: "flex flex-wrap items-center justify-between gap-4" }, X = { cl
 										value: "none",
 										label: "None"
 									}, null, 8, ["modelValue"]),
-									u("div", ue, [d(B, {
+									u("div", de, [d(B, {
 										id: "interest-percentage",
 										modelValue: T.interest_type,
 										"onUpdate:modelValue": t[3] ||= (e) => T.interest_type = e,
@@ -616,7 +620,7 @@ var Y = { class: "flex flex-wrap items-center justify-between gap-4" }, X = { cl
 										}, null, 8, ["modelValue"])]),
 										_: 1
 									})) : g("", !0)]),
-									u("div", de, [d(B, {
+									u("div", fe, [d(B, {
 										id: "interest-fixed",
 										modelValue: T.interest_type,
 										"onUpdate:modelValue": t[5] ||= (e) => T.interest_type = e,
@@ -637,15 +641,15 @@ var Y = { class: "flex flex-wrap items-center justify-between gap-4" }, X = { cl
 										_: 1
 									})) : g("", !0)])
 								]),
-								u("div", fe, [u("div", pe, [t[22] ||= u("span", { class: "text-body" }, "Interest amount", -1), d(D, {
+								u("div", pe, [u("div", me, [t[22] ||= u("span", { class: "text-body" }, "Interest amount", -1), d(D, {
 									amount: V.value,
 									class: "font-semibold text-heading"
-								}, null, 8, ["amount"])]), u("div", me, [t[23] ||= u("span", { class: "text-body" }, "Financed total", -1), d(D, {
+								}, null, 8, ["amount"])]), u("div", he, [t[23] ||= u("span", { class: "text-body" }, "Financed total", -1), d(D, {
 									amount: H.value,
 									class: "font-semibold text-primary-500"
 								}, null, 8, ["amount"])])])
 							])) : g("", !0),
-							w.value === 4 ? (c(), l("section", he, [
+							w.value === 4 ? (c(), l("section", ge, [
 								t[31] ||= u("div", null, [u("h3", { class: "text-base font-semibold text-heading" }, "Configure schedule"), u("p", { class: "mt-1 text-sm text-muted" }, "Define how installments will be scheduled.")], -1),
 								d(B, {
 									id: "schedule-automatic",
@@ -655,7 +659,7 @@ var Y = { class: "flex flex-wrap items-center justify-between gap-4" }, X = { cl
 									value: "automatic",
 									label: "Automatic"
 								}, null, 8, ["modelValue"]),
-								T.schedule_type === "automatic" ? (c(), l("div", ge, [d(z, null, {
+								T.schedule_type === "automatic" ? (c(), l("div", _e, [d(z, null, {
 									default: v(() => [
 										d(s, {
 											label: "Installment count",
@@ -696,7 +700,7 @@ var Y = { class: "flex flex-wrap items-center justify-between gap-4" }, X = { cl
 										})
 									]),
 									_: 1
-								}), u("div", _e, [
+								}), u("div", ve, [
 									t[25] ||= f(" Approximate installment: ", -1),
 									d(D, {
 										amount: I.value > 0 ? Math.round(H.value / I.value) : 0,
@@ -712,7 +716,7 @@ var Y = { class: "flex flex-wrap items-center justify-between gap-4" }, X = { cl
 									value: "manual",
 									label: "Manual"
 								}, null, 8, ["modelValue"]),
-								T.schedule_type === "manual" ? (c(), l("div", ve, [
+								T.schedule_type === "manual" ? (c(), l("div", ye, [
 									d(z, null, {
 										default: v(() => [
 											d(s, {
@@ -755,18 +759,18 @@ var Y = { class: "flex flex-wrap items-center justify-between gap-4" }, X = { cl
 										]),
 										_: 1
 									}),
-									u("div", ye, [u("table", be, [t[27] ||= u("thead", { class: "bg-surface-secondary" }, [u("tr", null, [
+									u("div", be, [u("table", xe, [t[27] ||= u("thead", { class: "bg-surface-secondary" }, [u("tr", null, [
 										u("th", { class: "px-4 py-3 text-left text-xs font-medium uppercase tracking-wider text-muted" }, "#"),
 										u("th", { class: "px-4 py-3 text-left text-xs font-medium uppercase tracking-wider text-muted" }, "Due date"),
 										u("th", { class: "px-4 py-3 text-right text-xs font-medium uppercase tracking-wider text-muted" }, "Amount")
-									])], -1), u("tbody", xe, [(c(!0), l(x, null, b(A.value, (e, t) => (c(), l("tr", { key: t }, [
-										u("td", Se, p(t + 1), 1),
-										u("td", Ce, [d(N, {
+									])], -1), u("tbody", Se, [(c(!0), l(x, null, b(A.value, (e, t) => (c(), l("tr", { key: t }, [
+										u("td", Ce, p(t + 1), 1),
+										u("td", we, [d(N, {
 											modelValue: e.due_date,
 											"onUpdate:modelValue": (t) => e.due_date = t,
 											type: "date"
 										}, null, 8, ["modelValue", "onUpdate:modelValue"])]),
-										u("td", we, [d(N, {
+										u("td", Te, [d(N, {
 											modelValue: e.amount,
 											"onUpdate:modelValue": (t) => e.amount = t,
 											type: "number",
@@ -779,24 +783,24 @@ var Y = { class: "flex flex-wrap items-center justify-between gap-4" }, X = { cl
 											"max"
 										])])
 									]))), 128))])])]),
-									u("div", Te, [
-										u("div", Ee, [t[28] ||= u("span", { class: "text-body" }, "Manual schedule total", -1), d(D, {
+									u("div", Ee, [
+										u("div", De, [t[28] ||= u("span", { class: "text-body" }, "Manual schedule total", -1), d(D, {
 											amount: U.value,
 											class: "font-semibold text-heading"
 										}, null, 8, ["amount"])]),
-										u("div", De, [t[29] ||= u("span", { class: "text-body" }, "Financed total", -1), d(D, {
+										u("div", Oe, [t[29] ||= u("span", { class: "text-body" }, "Financed total", -1), d(D, {
 											amount: H.value,
 											class: "font-semibold text-heading"
 										}, null, 8, ["amount"])]),
-										u("div", Oe, [t[30] ||= u("span", { class: "text-body" }, "Remaining balance", -1), d(D, {
+										u("div", ke, [t[30] ||= u("span", { class: "text-body" }, "Remaining balance", -1), d(D, {
 											amount: Math.max(0, W.value),
 											class: m(["font-semibold", W.value < 0 ? "text-alert-error-text" : "text-heading"])
 										}, null, 8, ["amount", "class"])]),
-										U.value > H.value ? (c(), l("p", ke, " Manual schedule total cannot exceed the financed total. ")) : U.value < H.value ? (c(), l("p", Ae, " Manual schedule total must equal the financed total before continuing. ")) : g("", !0)
+										U.value > H.value ? (c(), l("p", Ae, " Manual schedule total cannot exceed the financed total. ")) : U.value < H.value ? (c(), l("p", je, " Manual schedule total must equal the financed total before continuing. ")) : g("", !0)
 									])
 								])) : g("", !0)
 							])) : g("", !0),
-							w.value === 4 ? (c(), l("section", je, [
+							w.value === 4 ? (c(), l("section", Me, [
 								t[32] ||= u("h3", { class: "text-base font-semibold text-heading" }, "Generated invoice relationship", -1),
 								d(B, {
 									id: "invoice-generation-child",
@@ -817,15 +821,15 @@ var Y = { class: "flex flex-wrap items-center justify-between gap-4" }, X = { cl
 								}, null, 8, ["modelValue"]),
 								t[34] ||= u("p", { class: "ml-7 text-sm text-muted" }, "Creates a standalone invoice without a parent invoice link.", -1)
 							])) : g("", !0),
-							w.value === 5 ? (c(), l("section", Me, [t[43] ||= u("div", null, [u("h3", { class: "text-base font-semibold text-heading" }, "Preview and confirm"), u("p", { class: "mt-1 text-sm text-muted" }, "Review the payment plan before creating it.")], -1), u("dl", Ne, [
-								u("div", Pe, [t[35] ||= u("dt", { class: "text-muted" }, "Invoice", -1), u("dd", Fe, p(E.value?.invoice_number), 1)]),
-								u("div", Ie, [t[36] ||= u("dt", { class: "text-muted" }, "Customer", -1), u("dd", Le, p(E.value?.customer?.name || "Customer"), 1)]),
-								u("div", Re, [t[37] ||= u("dt", { class: "text-muted" }, "Original amount", -1), u("dd", ze, [d(D, { amount: T.original_amount }, null, 8, ["amount"])])]),
-								u("div", Be, [t[38] ||= u("dt", { class: "text-muted" }, "Down payment", -1), u("dd", Ve, [d(D, { amount: L.value }, null, 8, ["amount"])])]),
-								u("div", He, [t[39] ||= u("dt", { class: "text-muted" }, "Interest", -1), u("dd", Ue, [d(D, { amount: V.value }, null, 8, ["amount"])])]),
-								u("div", We, [t[40] ||= u("dt", { class: "font-medium text-body" }, "Financed total", -1), u("dd", Ge, [d(D, { amount: H.value }, null, 8, ["amount"])])]),
-								u("div", Ke, [t[41] ||= u("dt", { class: "text-muted" }, "Installments", -1), u("dd", qe, p(I.value), 1)]),
-								u("div", Je, [t[42] ||= u("dt", { class: "text-muted" }, "Schedule", -1), u("dd", Ye, p(T.schedule_type) + " (" + p(T.frequency) + ") ", 1)])
+							w.value === 5 ? (c(), l("section", Ne, [t[43] ||= u("div", null, [u("h3", { class: "text-base font-semibold text-heading" }, "Preview and confirm"), u("p", { class: "mt-1 text-sm text-muted" }, "Review the payment plan before creating it.")], -1), u("dl", Pe, [
+								u("div", Fe, [t[35] ||= u("dt", { class: "text-muted" }, "Invoice", -1), u("dd", Ie, p(E.value?.invoice_number), 1)]),
+								u("div", Le, [t[36] ||= u("dt", { class: "text-muted" }, "Customer", -1), u("dd", Re, p(E.value?.customer?.name || "Customer"), 1)]),
+								u("div", ze, [t[37] ||= u("dt", { class: "text-muted" }, "Original amount", -1), u("dd", Be, [d(D, { amount: T.original_amount }, null, 8, ["amount"])])]),
+								u("div", Ve, [t[38] ||= u("dt", { class: "text-muted" }, "Down payment", -1), u("dd", He, [d(D, { amount: L.value }, null, 8, ["amount"])])]),
+								u("div", Ue, [t[39] ||= u("dt", { class: "text-muted" }, "Interest", -1), u("dd", We, [d(D, { amount: V.value }, null, 8, ["amount"])])]),
+								u("div", Ge, [t[40] ||= u("dt", { class: "font-medium text-body" }, "Financed total", -1), u("dd", Ke, [d(D, { amount: H.value }, null, 8, ["amount"])])]),
+								u("div", qe, [t[41] ||= u("dt", { class: "text-muted" }, "Installments", -1), u("dd", Je, p(I.value), 1)]),
+								u("div", Ye, [t[42] ||= u("dt", { class: "text-muted" }, "Schedule", -1), u("dd", Xe, p(T.schedule_type) + " (" + p(T.frequency) + ") ", 1)])
 							])])) : g("", !0)
 						])]),
 						_: 1
@@ -835,7 +839,7 @@ var Y = { class: "flex flex-wrap items-center justify-between gap-4" }, X = { cl
 			});
 		};
 	}
-}), et = { class: "mt-5 grid grid-cols-1 gap-5 lg:grid-cols-3" }, tt = { class: "space-y-5 lg:col-span-2" }, nt = { class: "grid grid-cols-2 gap-5 md:grid-cols-4" }, rt = { class: "space-y-5" }, it = { class: "mb-1 flex justify-between text-sm" }, at = { class: "font-medium text-heading" }, ot = { class: "h-3 overflow-hidden rounded-full bg-line-default" }, Q = { class: "mt-1 text-xs text-muted" }, $ = { class: "mb-1 flex justify-between text-sm" }, st = { class: "font-medium text-heading" }, ct = { class: "h-3 overflow-hidden rounded-full bg-line-default" }, lt = { class: "mt-1 text-xs text-muted" }, ut = { class: "flex flex-wrap items-center justify-between gap-3" }, dt = {
+}), tt = { class: "mt-5 grid grid-cols-1 gap-5 lg:grid-cols-3" }, nt = { class: "space-y-5 lg:col-span-2" }, rt = { class: "grid grid-cols-2 gap-5 md:grid-cols-4" }, it = { class: "space-y-5" }, at = { class: "mb-1 flex justify-between text-sm" }, ot = { class: "font-medium text-heading" }, st = { class: "h-3 overflow-hidden rounded-full bg-line-default" }, Z = { class: "mt-1 text-xs text-muted" }, Q = { class: "mb-1 flex justify-between text-sm" }, ct = { class: "font-medium text-heading" }, lt = { class: "h-3 overflow-hidden rounded-full bg-line-default" }, $ = { class: "mt-1 text-xs text-muted" }, ut = { class: "flex flex-wrap items-center justify-between gap-3" }, dt = {
 	key: 1,
 	class: "text-muted"
 }, ft = {
@@ -1035,10 +1039,10 @@ var Y = { class: "flex flex-wrap items-center justify-between gap-4" }, X = { cl
 						class: "mt-5",
 						errors: [C(n).error]
 					}, null, 8, ["errors"])) : g("", !0),
-					u("div", et, [u("div", tt, [
+					u("div", tt, [u("div", nt, [
 						d(R, null, {
 							header: v(() => [...t[4] ||= [u("h2", { class: "text-base font-semibold text-heading" }, "Financial summary", -1)]]),
-							default: v(() => [u("div", nt, [
+							default: v(() => [u("div", rt, [
 								u("div", null, [t[5] ||= u("p", { class: "text-sm text-muted" }, "Original amount", -1), d(L, {
 									amount: i.value.original_amount,
 									class: "mt-1 block text-xl font-semibold text-heading"
@@ -1060,25 +1064,25 @@ var Y = { class: "flex flex-wrap items-center justify-between gap-4" }, X = { cl
 						}),
 						d(R, null, {
 							header: v(() => [...t[9] ||= [u("h2", { class: "text-base font-semibold text-heading" }, "Progress", -1)]]),
-							default: v(() => [u("div", rt, [u("div", null, [
-								u("div", it, [t[10] ||= u("span", { class: "text-body" }, "Financial progress", -1), u("span", at, p(w.value.percentage.toFixed(1)) + "%", 1)]),
-								u("div", ot, [u("div", {
+							default: v(() => [u("div", it, [u("div", null, [
+								u("div", at, [t[10] ||= u("span", { class: "text-body" }, "Financial progress", -1), u("span", ot, p(w.value.percentage.toFixed(1)) + "%", 1)]),
+								u("div", st, [u("div", {
 									class: "h-full bg-primary-500 transition-all",
 									style: h({ width: `${Math.min(100, w.value.percentage)}%` })
 								}, null, 4)]),
-								u("p", Q, [
+								u("p", Z, [
 									d(L, { amount: w.value.paid }, null, 8, ["amount"]),
 									t[11] ||= f(" / ", -1),
 									d(L, { amount: w.value.total }, null, 8, ["amount"]),
 									t[12] ||= f(" paid ", -1)
 								])
 							]), u("div", null, [
-								u("div", $, [t[13] ||= u("span", { class: "text-body" }, "Schedule progress", -1), u("span", st, p(T.value.percentage.toFixed(1)) + "%", 1)]),
-								u("div", ct, [u("div", {
+								u("div", Q, [t[13] ||= u("span", { class: "text-body" }, "Schedule progress", -1), u("span", ct, p(T.value.percentage.toFixed(1)) + "%", 1)]),
+								u("div", lt, [u("div", {
 									class: "h-full bg-primary-500 transition-all",
 									style: h({ width: `${Math.min(100, T.value.percentage)}%` })
 								}, null, 4)]),
-								u("p", lt, p(T.value.paid) + " / " + p(T.value.total) + " installments settled ", 1)
+								u("p", $, p(T.value.paid) + " / " + p(T.value.total) + " installments settled ", 1)
 							])])]),
 							_: 1
 						}),
@@ -1261,15 +1265,15 @@ var Y = { class: "flex flex-wrap items-center justify-between gap-4" }, X = { cl
 			let e = /* @__PURE__ */ new Date();
 			return e.setMonth(e.getMonth() + 1, 1), K(e);
 		}
-		function X(e) {
+		function ee(e) {
 			let t = /* @__PURE__ */ new Date(`${E.first_due_date}T00:00:00`);
 			return E.frequency === "weekly" && t.setDate(t.getDate() + e * 7), E.frequency === "biweekly" && t.setDate(t.getDate() + e * 14), E.frequency === "monthly" && t.setMonth(t.getMonth() + e), E.frequency === "quarterly" && t.setMonth(t.getMonth() + e * 3), K(t);
 		}
-		function ee(e) {
+		function te(e) {
 			let t = U(D.value[e]?.amount || 0), n = R.value - t;
 			return Math.max(0, L.value - n) / 100;
 		}
-		async function te() {
+		async function ne() {
 			if (C.value) {
 				w.value = !0, T.value = null;
 				try {
@@ -1303,7 +1307,7 @@ var Y = { class: "flex flex-wrap items-center justify-between gap-4" }, X = { cl
 			if (e !== "manual") return;
 			let n = G(t);
 			for (; D.value.length < n;) D.value.push({
-				due_date: X(D.value.length),
+				due_date: ee(D.value.length),
 				amount: "0"
 			});
 			D.value.splice(n);
@@ -1352,7 +1356,7 @@ var Y = { class: "flex flex-wrap items-center justify-between gap-4" }, X = { cl
 							key: 0,
 							variant: "primary",
 							loading: w.value,
-							onClick: te
+							onClick: ne
 						}, {
 							default: v(() => [...t[25] ||= [f(" Save Changes ", -1)]]),
 							_: 1
@@ -1565,7 +1569,7 @@ var Y = { class: "flex flex-wrap items-center justify-between gap-4" }, X = { cl
 											"onUpdate:modelValue": (t) => e.amount = t,
 											type: "number",
 											min: "0.01",
-											max: ee(t),
+											max: te(t),
 											step: "0.01"
 										}, null, 8, [
 											"modelValue",
@@ -1749,8 +1753,8 @@ var Y = { class: "flex flex-wrap items-center justify-between gap-4" }, X = { cl
 		return a(() => {
 			A();
 		}), (e, t) => {
-			let n = _("BaseBreadcrumbItem"), r = _("BaseBreadcrumb"), a = _("BaseIcon"), M = _("BaseButton"), L = _("BasePageHeader"), R = _("BaseInput"), z = _("BaseInputGroup"), B = _("BaseSelectInput"), V = _("BaseFilterWrapper"), H = _("BaseErrorAlert"), U = _("BaseEmptyPlaceholder"), W = _("router-link"), G = _("BaseFormatMoney"), K = _("BaseDropdownItem"), q = _("BaseDropdown"), J = _("BaseTable"), Y = _("BaseTablePagination"), X = _("BasePage");
-			return c(), y(X, null, {
+			let n = _("BaseBreadcrumbItem"), r = _("BaseBreadcrumb"), a = _("BaseIcon"), M = _("BaseButton"), L = _("BasePageHeader"), R = _("BaseInput"), z = _("BaseInputGroup"), B = _("BaseSelectInput"), V = _("BaseFilterWrapper"), H = _("BaseErrorAlert"), U = _("BaseEmptyPlaceholder"), W = _("router-link"), G = _("BaseFormatMoney"), K = _("BaseDropdownItem"), q = _("BaseDropdown"), J = _("BaseTable"), Y = _("BaseTablePagination"), ee = _("BasePage");
+			return c(), y(ee, null, {
 				default: v(() => [
 					d(L, { title: "Payment Plans" }, {
 						actions: v(() => [d(M, {
@@ -1955,7 +1959,7 @@ function yn(e) {
 		id: "payment-plans-create",
 		module: "payment-plan",
 		path: "create",
-		component: w($e),
+		component: w(et),
 		meta: { ability: "payment-plan:create" }
 	}), e.registerPage({
 		id: "payment-plans-detail",
@@ -1985,14 +1989,26 @@ var bn = {
 }, Dn = {
 	key: 0,
 	class: "flex justify-between gap-4 text-sm"
-}, On = { class: "font-semibold text-heading" }, kn = { class: "mt-3 space-y-3" }, An = { class: "grid gap-3 text-sm md:grid-cols-3" }, jn = { class: "border border-line-light bg-surface-secondary p-3" }, Mn = { class: "font-semibold text-heading" }, Nn = { class: "border border-line-light bg-surface-secondary p-3" }, Pn = { class: "font-semibold text-heading" }, Fn = { class: "border border-line-light bg-surface-secondary p-3" }, In = { class: "font-semibold text-heading" }, Ln = /* @__PURE__ */ s({
+}, On = { class: "font-semibold text-heading" }, kn = { class: "mt-3 space-y-4" }, An = {
+	key: 0,
+	class: "ml-7 border-l border-line-light pl-4"
+}, jn = {
+	key: 1,
+	class: "ml-7 space-y-4 border-l border-line-light pl-4"
+}, Mn = { class: "overflow-x-auto rounded-lg border border-line-default" }, Nn = { class: "min-w-full divide-y divide-line-light text-sm" }, Pn = { class: "divide-y divide-line-light" }, Fn = { class: "px-4 py-3 text-body" }, In = { class: "min-w-48 px-4 py-3" }, Ln = { class: "min-w-48 px-4 py-3" }, Rn = { class: "grid gap-3 text-sm md:grid-cols-2" }, zn = { class: "border border-line-light bg-surface-secondary p-3" }, Bn = { class: "font-semibold text-heading" }, Vn = { class: "border border-line-light bg-surface-secondary p-3" }, Hn = {
+	key: 0,
+	class: "text-sm text-alert-warning-text"
+}, Un = {
+	key: 1,
+	class: "text-sm text-alert-error-text"
+}, Wn = { class: "mt-3 space-y-3" }, Gn = { class: "grid gap-3 text-sm md:grid-cols-3" }, Kn = { class: "border border-line-light bg-surface-secondary p-3" }, qn = { class: "font-semibold text-heading" }, Jn = { class: "border border-line-light bg-surface-secondary p-3" }, Yn = { class: "font-semibold text-heading" }, Xn = { class: "border border-line-light bg-surface-secondary p-3" }, Zn = { class: "text-subtle" }, Qn = { class: "font-semibold text-heading" }, $n = /* @__PURE__ */ s({
 	__name: "InvoiceCreatePaymentPlan",
 	props: {
 		context: {},
 		showToggle: { type: Boolean }
 	},
 	setup(e) {
-		let n = e, r = O, i = [
+		let n = e, r = O, s = [
 			{
 				id: "weekly",
 				label: "Weekly"
@@ -2009,7 +2025,7 @@ var bn = {
 				id: "quarterly",
 				label: "Quarterly"
 			}
-		], s = [
+		], f = [
 			{
 				id: "none",
 				label: "None"
@@ -2022,58 +2038,99 @@ var bn = {
 				id: "fixed",
 				label: "Fixed amount"
 			}
-		], f = t(() => !n.context.isEdit() && !n.context.isRecurring() && n.context.can("payment-plan:create")), m = t(() => Math.max(0, Math.round(n.context.total()))), h = t(() => Math.min(m.value, E(r.downPaymentAmount))), b = t(() => Math.max(0, m.value - h.value)), x = t(() => r.interestType === "percentage" ? Math.round(b.value * D(r.interestRate) / 100) : r.interestType === "fixed" ? E(r.interestAmount) : 0), S = t(() => b.value + x.value), w = t(() => {
+		], h = t(() => !n.context.isEdit() && !n.context.isRecurring() && n.context.can("payment-plan:create")), S = t(() => Math.max(0, Math.round(n.context.total()))), w = t(() => Math.min(S.value, P(r.downPaymentAmount))), T = t(() => Math.max(0, S.value - w.value)), E = t(() => r.interestType === "percentage" ? Math.round(T.value * F(r.interestRate) / 100) : r.interestType === "fixed" ? P(r.interestAmount) : 0), D = t(() => T.value + E.value), A = t(() => {
 			let e = Math.max(1, Math.trunc(Number(r.installmentCount) || 1));
-			return Math.round(S.value / e);
-		}), T = t(() => n.context.currency());
-		function E(e) {
+			return Math.round(D.value / e);
+		}), j = t(() => r.manualInstallments.reduce((e, t) => e + P(t.amount), 0)), M = t(() => D.value - j.value), N = t(() => n.context.currency());
+		function P(e) {
 			let t = Number(String(e || 0).replace(/,/g, ""));
 			return Number.isFinite(t) ? Math.max(0, Math.round(t * 100)) : 0;
 		}
-		function D(e) {
+		function F(e) {
 			let t = Number(String(e || 0).replace(/,/g, ""));
 			return Number.isFinite(t) ? Math.max(0, t) : 0;
 		}
-		function A(e) {
-			return J(e, T.value);
+		function I(e) {
+			return J(e, N.value);
 		}
-		return a(k), o(k), (t, n) => {
-			let a = _("BaseSwitch"), o = _("BaseInput"), h = _("BaseInputGroup"), S = _("BaseSelectInput"), T = _("BaseInputGrid"), E = _("BaseRadio");
-			return f.value && (e.showToggle || C(r).enabled) ? (c(), l("section", bn, [u("div", xn, [u("div", null, [u("h2", Sn, p(e.showToggle ? "Create Payment Plan" : "Payment Plan Options"), 1), u("p", Cn, p(e.showToggle ? "Enable and configure a draft plan before saving this invoice." : "A draft payment plan will be linked after this invoice is saved."), 1)]), e.showToggle ? (c(), y(a, {
+		function L() {
+			let e = Number(r.installmentCount || 0);
+			return Number.isFinite(e) ? Math.max(1, Math.trunc(e)) : 1;
+		}
+		function R(e) {
+			return `${e.getFullYear()}-${String(e.getMonth() + 1).padStart(2, "0")}-${String(e.getDate()).padStart(2, "0")}`;
+		}
+		function z(e) {
+			let t = /* @__PURE__ */ new Date(`${r.firstDueDate}T00:00:00`);
+			return Number.isNaN(t.getTime()) ? r.firstDueDate : (r.frequency === "weekly" && t.setDate(t.getDate() + e * 7), r.frequency === "biweekly" && t.setDate(t.getDate() + e * 14), r.frequency === "monthly" && t.setMonth(t.getMonth() + e), r.frequency === "quarterly" && t.setMonth(t.getMonth() + e * 3), R(t));
+		}
+		function B() {
+			let e = L(), t = Math.floor(D.value / e), n = 0;
+			r.manualInstallments.forEach((r, i) => {
+				let a = i === e - 1 ? D.value - n : t;
+				r.amount = String(Math.max(0, a) / 100), n += a;
+			});
+		}
+		function V(e = !1, t = !0) {
+			let n = L();
+			for (; r.manualInstallments.length < n;) {
+				let e = r.manualInstallments.length;
+				r.manualInstallments.push({
+					dueDate: z(e),
+					amount: "0"
+				});
+			}
+			r.manualInstallments.splice(n), e && r.manualInstallments.forEach((e, t) => {
+				e.dueDate = z(t);
+			}), t && B();
+		}
+		function H(e) {
+			let t = P(r.manualInstallments[e]?.amount ?? 0), n = j.value - t;
+			return Math.max(0, D.value - n) / 100;
+		}
+		return i(() => [r.scheduleType, r.installmentCount], ([e]) => {
+			e === "manual" && V();
+		}), i(() => [r.frequency, r.firstDueDate], () => {
+			r.scheduleType === "manual" && V(!0, !1);
+		}), i(D, () => {
+			r.scheduleType === "manual" && V();
+		}), a(k), o(k), (t, n) => {
+			let i = _("BaseSwitch"), a = _("BaseInput"), o = _("BaseInputGroup"), w = _("BaseSelectInput"), D = _("BaseInputGrid"), O = _("BaseRadio");
+			return h.value && (e.showToggle || C(r).enabled) ? (c(), l("section", bn, [u("div", xn, [u("div", null, [u("h2", Sn, p(e.showToggle ? "Create Payment Plan" : "Payment Plan Options"), 1), u("p", Cn, p(e.showToggle ? "Enable and configure a draft plan before saving this invoice." : "A draft payment plan will be linked after this invoice is saved."), 1)]), e.showToggle ? (c(), y(i, {
 				key: 0,
 				modelValue: C(r).enabled,
 				"onUpdate:modelValue": n[0] ||= (e) => C(r).enabled = e,
 				"aria-label": "Create Payment Plan"
-			}, null, 8, ["modelValue"])) : (c(), l("div", wn, [n[10] ||= u("div", { class: "text-subtle" }, "Invoice total", -1), u("div", Tn, p(A(m.value)), 1)]))]), C(r).enabled ? (c(), l("div", En, [
-				e.showToggle ? (c(), l("div", Dn, [n[11] ||= u("span", { class: "text-subtle" }, "Invoice total", -1), u("span", On, p(A(m.value)), 1)])) : g("", !0),
-				d(T, null, {
+			}, null, 8, ["modelValue"])) : (c(), l("div", wn, [n[15] ||= u("div", { class: "text-subtle" }, "Invoice total", -1), u("div", Tn, p(I(S.value)), 1)]))]), C(r).enabled ? (c(), l("div", En, [
+				e.showToggle ? (c(), l("div", Dn, [n[16] ||= u("span", { class: "text-subtle" }, "Invoice total", -1), u("span", On, p(I(S.value)), 1)])) : g("", !0),
+				d(D, null, {
 					default: v(() => [
-						d(h, { label: "Down payment" }, {
-							default: v(() => [d(o, {
+						d(o, { label: "Down payment" }, {
+							default: v(() => [d(a, {
 								modelValue: C(r).downPaymentAmount,
 								"onUpdate:modelValue": n[1] ||= (e) => C(r).downPaymentAmount = e,
 								type: "number",
 								min: "0",
-								max: m.value / 100,
+								max: S.value / 100,
 								step: "0.01"
 							}, null, 8, ["modelValue", "max"])]),
 							_: 1
 						}),
-						d(h, { label: "Interest" }, {
-							default: v(() => [d(S, {
+						d(o, { label: "Interest" }, {
+							default: v(() => [d(w, {
 								modelValue: C(r).interestType,
 								"onUpdate:modelValue": n[2] ||= (e) => C(r).interestType = e,
-								options: s,
+								options: f,
 								"value-prop": "id",
 								"label-key": "label"
 							}, null, 8, ["modelValue"])]),
 							_: 1
 						}),
-						C(r).interestType === "percentage" ? (c(), y(h, {
+						C(r).interestType === "percentage" ? (c(), y(o, {
 							key: 0,
 							label: "Interest rate (%)"
 						}, {
-							default: v(() => [d(o, {
+							default: v(() => [d(a, {
 								modelValue: C(r).interestRate,
 								"onUpdate:modelValue": n[3] ||= (e) => C(r).interestRate = e,
 								type: "number",
@@ -2084,11 +2141,11 @@ var bn = {
 							}, null, 8, ["modelValue"])]),
 							_: 1
 						})) : g("", !0),
-						C(r).interestType === "fixed" ? (c(), y(h, {
+						C(r).interestType === "fixed" ? (c(), y(o, {
 							key: 1,
 							label: "Interest amount"
 						}, {
-							default: v(() => [d(o, {
+							default: v(() => [d(a, {
 								modelValue: C(r).interestAmount,
 								"onUpdate:modelValue": n[4] ||= (e) => C(r).interestAmount = e,
 								type: "number",
@@ -2096,66 +2153,155 @@ var bn = {
 								step: "0.01"
 							}, null, 8, ["modelValue"])]),
 							_: 1
-						})) : g("", !0),
-						d(h, { label: "Installments" }, {
-							default: v(() => [d(o, {
-								modelValue: C(r).installmentCount,
-								"onUpdate:modelValue": n[5] ||= (e) => C(r).installmentCount = e,
-								type: "number",
-								min: "1",
-								max: "1000",
-								step: "1"
-							}, null, 8, ["modelValue"])]),
-							_: 1
-						}),
-						d(h, { label: "Frequency" }, {
-							default: v(() => [d(S, {
-								modelValue: C(r).frequency,
-								"onUpdate:modelValue": n[6] ||= (e) => C(r).frequency = e,
-								options: i,
-								"value-prop": "id",
-								"label-key": "label"
-							}, null, 8, ["modelValue"])]),
-							_: 1
-						}),
-						d(h, { label: "First due date" }, {
-							default: v(() => [d(o, {
-								modelValue: C(r).firstDueDate,
-								"onUpdate:modelValue": n[7] ||= (e) => C(r).firstDueDate = e,
-								type: "date"
-							}, null, 8, ["modelValue"])]),
-							_: 1
-						})
+						})) : g("", !0)
 					]),
 					_: 1
 				}),
-				u("div", null, [n[12] ||= u("h3", { class: "text-sm font-semibold text-heading" }, "Generated invoice relationship", -1), u("div", kn, [d(E, {
+				u("div", null, [
+					n[20] ||= u("h3", { class: "text-sm font-semibold text-heading" }, "Schedule", -1),
+					n[21] ||= u("p", { class: "mt-1 text-sm text-muted" }, " Choose automatic installments or enter each installment manually. ", -1),
+					u("div", kn, [
+						d(O, {
+							id: "invoice-create-schedule-automatic",
+							modelValue: C(r).scheduleType,
+							"onUpdate:modelValue": n[5] ||= (e) => C(r).scheduleType = e,
+							name: "invoice-create-schedule-type",
+							value: "automatic",
+							label: "Automatic"
+						}, null, 8, ["modelValue"]),
+						C(r).scheduleType === "automatic" ? (c(), l("div", An, [d(D, null, {
+							default: v(() => [
+								d(o, { label: "Installments" }, {
+									default: v(() => [d(a, {
+										modelValue: C(r).installmentCount,
+										"onUpdate:modelValue": n[6] ||= (e) => C(r).installmentCount = e,
+										type: "number",
+										min: "1",
+										max: "1000",
+										step: "1"
+									}, null, 8, ["modelValue"])]),
+									_: 1
+								}),
+								d(o, { label: "Frequency" }, {
+									default: v(() => [d(w, {
+										modelValue: C(r).frequency,
+										"onUpdate:modelValue": n[7] ||= (e) => C(r).frequency = e,
+										options: s,
+										"value-prop": "id",
+										"label-key": "label"
+									}, null, 8, ["modelValue"])]),
+									_: 1
+								}),
+								d(o, { label: "First due date" }, {
+									default: v(() => [d(a, {
+										modelValue: C(r).firstDueDate,
+										"onUpdate:modelValue": n[8] ||= (e) => C(r).firstDueDate = e,
+										type: "date"
+									}, null, 8, ["modelValue"])]),
+									_: 1
+								})
+							]),
+							_: 1
+						})])) : g("", !0),
+						d(O, {
+							id: "invoice-create-schedule-manual",
+							modelValue: C(r).scheduleType,
+							"onUpdate:modelValue": n[9] ||= (e) => C(r).scheduleType = e,
+							name: "invoice-create-schedule-type",
+							value: "manual",
+							label: "Manual"
+						}, null, 8, ["modelValue"]),
+						C(r).scheduleType === "manual" ? (c(), l("div", jn, [
+							d(D, null, {
+								default: v(() => [
+									d(o, { label: "Installments" }, {
+										default: v(() => [d(a, {
+											modelValue: C(r).installmentCount,
+											"onUpdate:modelValue": n[10] ||= (e) => C(r).installmentCount = e,
+											type: "number",
+											min: "1",
+											max: "1000",
+											step: "1"
+										}, null, 8, ["modelValue"])]),
+										_: 1
+									}),
+									d(o, { label: "Frequency" }, {
+										default: v(() => [d(w, {
+											modelValue: C(r).frequency,
+											"onUpdate:modelValue": n[11] ||= (e) => C(r).frequency = e,
+											options: s,
+											"value-prop": "id",
+											"label-key": "label"
+										}, null, 8, ["modelValue"])]),
+										_: 1
+									}),
+									d(o, { label: "First due date" }, {
+										default: v(() => [d(a, {
+											modelValue: C(r).firstDueDate,
+											"onUpdate:modelValue": n[12] ||= (e) => C(r).firstDueDate = e,
+											type: "date"
+										}, null, 8, ["modelValue"])]),
+										_: 1
+									})
+								]),
+								_: 1
+							}),
+							u("div", Mn, [u("table", Nn, [n[17] ||= u("thead", { class: "bg-surface-secondary text-left text-muted" }, [u("tr", null, [
+								u("th", { class: "px-4 py-3 font-medium" }, "Installment"),
+								u("th", { class: "px-4 py-3 font-medium" }, "Date"),
+								u("th", { class: "px-4 py-3 font-medium" }, "Amount")
+							])], -1), u("tbody", Pn, [(c(!0), l(x, null, b(C(r).manualInstallments, (e, t) => (c(), l("tr", { key: t }, [
+								u("td", Fn, p(t + 1), 1),
+								u("td", In, [d(a, {
+									modelValue: e.dueDate,
+									"onUpdate:modelValue": (t) => e.dueDate = t,
+									type: "date"
+								}, null, 8, ["modelValue", "onUpdate:modelValue"])]),
+								u("td", Ln, [d(a, {
+									modelValue: e.amount,
+									"onUpdate:modelValue": (t) => e.amount = t,
+									type: "number",
+									min: "0.01",
+									max: H(t),
+									step: "0.01"
+								}, null, 8, [
+									"modelValue",
+									"onUpdate:modelValue",
+									"max"
+								])])
+							]))), 128))])])]),
+							u("div", Rn, [u("div", zn, [n[18] ||= u("div", { class: "text-subtle" }, "Allocated total", -1), u("div", Bn, p(I(j.value)), 1)]), u("div", Vn, [n[19] ||= u("div", { class: "text-subtle" }, "Remaining balance", -1), u("div", { class: m(["font-semibold", M.value === 0 ? "text-heading" : "text-alert-error-text"]) }, p(I(Math.abs(M.value))), 3)])]),
+							M.value > 0 ? (c(), l("p", Hn, " Manual installment amounts must allocate the full financed total. ")) : M.value < 0 ? (c(), l("p", Un, " Manual installment amounts cannot exceed the financed total. ")) : g("", !0)
+						])) : g("", !0)
+					])
+				]),
+				u("div", null, [n[22] ||= u("h3", { class: "text-sm font-semibold text-heading" }, "Generated invoice relationship", -1), u("div", Wn, [d(O, {
 					id: "invoice-create-generation-child",
 					modelValue: C(r).invoiceGenerationMode,
-					"onUpdate:modelValue": n[8] ||= (e) => C(r).invoiceGenerationMode = e,
+					"onUpdate:modelValue": n[13] ||= (e) => C(r).invoiceGenerationMode = e,
 					name: "invoice-create-generation-mode",
 					value: "child",
 					label: "Child invoice of parent"
-				}, null, 8, ["modelValue"]), d(E, {
+				}, null, 8, ["modelValue"]), d(O, {
 					id: "invoice-create-generation-independent",
 					modelValue: C(r).invoiceGenerationMode,
-					"onUpdate:modelValue": n[9] ||= (e) => C(r).invoiceGenerationMode = e,
+					"onUpdate:modelValue": n[14] ||= (e) => C(r).invoiceGenerationMode = e,
 					name: "invoice-create-generation-mode",
 					value: "independent",
 					label: "Independent invoice"
 				}, null, 8, ["modelValue"])])]),
-				u("div", An, [
-					u("div", jn, [n[13] ||= u("div", { class: "text-subtle" }, "Financed amount", -1), u("div", Mn, p(A(b.value)), 1)]),
-					u("div", Nn, [n[14] ||= u("div", { class: "text-subtle" }, "Interest amount", -1), u("div", Pn, p(A(x.value)), 1)]),
-					u("div", Fn, [n[15] ||= u("div", { class: "text-subtle" }, "Approx. installment", -1), u("div", In, p(A(w.value)), 1)])
+				u("div", Gn, [
+					u("div", Kn, [n[23] ||= u("div", { class: "text-subtle" }, "Financed amount", -1), u("div", qn, p(I(T.value)), 1)]),
+					u("div", Jn, [n[24] ||= u("div", { class: "text-subtle" }, "Interest amount", -1), u("div", Yn, p(I(E.value)), 1)]),
+					u("div", Xn, [u("div", Zn, p(C(r).scheduleType === "automatic" ? "Approx. installment" : "Scheduled total"), 1), u("div", Qn, p(I(C(r).scheduleType === "automatic" ? A.value : j.value)), 1)])
 				])
 			])) : g("", !0)])) : g("", !0);
 		};
 	}
-}), Rn = {
+}), er = {
 	key: 0,
 	class: "flex items-center justify-between gap-3 me-4"
-}, zn = /* @__PURE__ */ s({
+}, tr = /* @__PURE__ */ s({
 	__name: "InvoiceCreatePaymentPlanAction",
 	props: { context: {} },
 	setup(e) {
@@ -2164,7 +2310,7 @@ var bn = {
 			e || (O.enabled = !1);
 		}), (e, t) => {
 			let n = _("BaseSwitch");
-			return r.value ? (c(), l("label", Rn, [d(n, {
+			return r.value ? (c(), l("label", er, [d(n, {
 				modelValue: C(O).enabled,
 				"onUpdate:modelValue": t[0] ||= (e) => C(O).enabled = e,
 				"aria-labelledby": "create-payment-plan-label"
@@ -2174,24 +2320,69 @@ var bn = {
 			}, " Create Payment Plan ", -1)])) : g("", !0);
 		};
 	}
-}), Bn = { class: "flex flex-wrap items-center justify-between gap-3" }, Vn = { class: "divide-y divide-line-light" }, Hn = { class: "mt-1 text-xs text-muted" }, Un = { class: "mt-1 text-xs text-body" }, Wn = {
+}), nr = /* @__PURE__ */ s({
+	__name: "InvoiceDetailPaymentPlanAction",
+	props: { context: {} },
+	setup(e) {
+		let r = e, a = t(() => r.context.invoice()), o = n([]), s = n(!1), l = t(() => {
+			let e = a.value;
+			return s.value && o.value.length === 0 && e !== null && r.context.can("payment-plan:create") && e.type === "INVOICE" && e.due_amount > 0 && e.paid_status !== "PAID" && e.related_invoice_id == null;
+		});
+		async function u(e) {
+			s.value = !1;
+			try {
+				o.value = (await z.byInvoice(e)).data;
+			} catch {
+				o.value = [];
+			} finally {
+				s.value = !0;
+			}
+		}
+		return i(() => a.value?.id, (e) => {
+			e ? u(e) : (o.value = [], s.value = !1);
+		}, { immediate: !0 }), (e, t) => {
+			let n = _("BaseIcon"), r = _("BaseButton"), i = _("router-link");
+			return l.value ? (c(), y(i, {
+				key: 0,
+				to: `/admin/modules/payment-plan/create?invoice=${a.value?.id}`,
+				class: "inline-flex rounded-lg"
+			}, {
+				default: v(() => [d(r, {
+					tag: "span",
+					variant: "primary-outline"
+				}, {
+					left: v((e) => [d(n, {
+						name: "CalendarDaysIcon",
+						class: m(e.class)
+					}, null, 8, ["class"])]),
+					default: v(() => [t[0] ||= f(" Create Payment Plan ", -1)]),
+					_: 1
+				})]),
+				_: 1
+			}, 8, ["to"])) : g("", !0);
+		};
+	}
+}), rr = { class: "flex flex-wrap items-center justify-between gap-3" }, ir = { class: "divide-y divide-line-light" }, ar = { class: "mt-1 text-xs text-muted" }, or = { class: "mt-1 text-xs text-body" }, sr = {
 	key: 0,
 	class: "mt-1 text-xs text-muted"
-}, Gn = {
+}, cr = {
 	key: 1,
 	class: "font-medium text-body"
-}, Kn = {
+}, lr = {
 	key: 1,
 	class: "mt-1 text-xs text-muted"
-}, qn = { class: "font-medium text-body" }, Jn = { class: "flex items-center gap-2" }, Yn = /* @__PURE__ */ s({
+}, ur = { class: "font-medium text-body" }, dr = { class: "flex items-center gap-2" }, fr = /* @__PURE__ */ s({
 	__name: "InvoiceDetailPaymentPlans",
-	props: { context: {} },
+	props: {
+		context: {},
+		showCreateAction: { type: Boolean }
+	},
 	setup(e) {
 		let r = e, a = t(() => r.context.invoice()), o = n([]), s = n(!1), m = t(() => {
 			let e = a.value;
-			if (!s.value || !e || !r.context.can("payment-plan:create")) return !1;
+			if (!r.showCreateAction || !s.value || !e || !r.context.can("payment-plan:create")) return !1;
 			let t = o.value.some((t) => t.installments.some((t) => t.invoice_id === e.id)), n = o.value.some((t) => t.original_invoice.id === e.id);
-			return e.type !== "CREDIT_NOTE" && e.type === "INVOICE" && e.status !== "DRAFT" && e.due_amount > 0 && e.related_invoice_id == null && !t && !n;
+			return e.type === "INVOICE" && e.due_amount > 0 && e.paid_status !== "PAID" && e.related_invoice_id == null && !t && !n;
 		});
 		async function h(e) {
 			try {
@@ -2211,7 +2402,7 @@ var bn = {
 		}, { immediate: !0 }), (e, t) => {
 			let n = _("BaseButton"), r = _("router-link"), i = _("BaseFormatMoney"), s = _("BaseCard");
 			return a.value && (m.value || o.value.length) ? (c(), y(s, { key: 0 }, {
-				header: v(() => [u("div", Bn, [t[1] ||= u("div", null, [u("h2", { class: "text-base font-semibold text-heading" }, "Payment Plans"), u("p", { class: "mt-1 text-sm text-muted" }, " View the financing relationship for this invoice. ")], -1), m.value ? (c(), y(r, {
+				header: v(() => [u("div", rr, [t[1] ||= u("div", null, [u("h2", { class: "text-base font-semibold text-heading" }, "Payment Plans"), u("p", { class: "mt-1 text-sm text-muted" }, " View the financing relationship for this invoice. ")], -1), m.value ? (c(), y(r, {
 					key: 0,
 					to: `/admin/modules/payment-plan/create?invoice=${a.value.id}`,
 					class: "inline-flex rounded-lg"
@@ -2225,7 +2416,7 @@ var bn = {
 					})]),
 					_: 1
 				}, 8, ["to"])) : g("", !0)])]),
-				default: v(() => [u("div", Vn, [(c(!0), l(x, null, b(o.value, (e) => (c(), l("div", {
+				default: v(() => [u("div", ir, [(c(!0), l(x, null, b(o.value, (e) => (c(), l("div", {
 					key: e.id,
 					class: "flex flex-wrap items-center justify-between gap-4 py-3 text-sm"
 				}, [u("div", null, [
@@ -2236,9 +2427,9 @@ var bn = {
 						default: v(() => [f(p(e.reference), 1)]),
 						_: 2
 					}, 1032, ["to"]),
-					u("div", Hn, p(e.status) + " · " + p(e.installment_progress.paid) + " / " + p(e.installment_progress.total) + " installments ", 1),
-					u("div", Un, p(e.invoice_generation_mode === "child" ? "Child invoice of parent" : "Independent invoice"), 1),
-					e.invoice_generation_mode === "child" ? (c(), l("div", Wn, [t[2] ||= f(" Parent invoice: ", -1), e.original_invoice.id === a.value.id ? (c(), l("span", Gn, "This invoice")) : (c(), y(r, {
+					u("div", ar, p(e.status) + " · " + p(e.installment_progress.paid) + " / " + p(e.installment_progress.total) + " installments ", 1),
+					u("div", or, p(e.invoice_generation_mode === "child" ? "Child invoice of parent" : "Independent invoice"), 1),
+					e.invoice_generation_mode === "child" ? (c(), l("div", sr, [t[2] ||= f(" Parent invoice: ", -1), e.original_invoice.id === a.value.id ? (c(), l("span", cr, "This invoice")) : (c(), y(r, {
 						key: 0,
 						to: `/admin/invoices/${e.original_invoice.id}/view`,
 						class: "font-medium text-primary-600 hover:text-primary-700"
@@ -2246,8 +2437,8 @@ var bn = {
 						default: v(() => [f(p(e.original_invoice.invoice_number), 1)]),
 						_: 2
 					}, 1032, ["to"]))])) : g("", !0),
-					S(e) ? (c(), l("div", Kn, [t[3] ||= f(" Installment reference: ", -1), u("span", qn, p(S(e)?.invoice_reference || "-"), 1)])) : g("", !0)
-				]), u("div", Jn, [d(i, {
+					S(e) ? (c(), l("div", lr, [t[3] ||= f(" Installment reference: ", -1), u("span", ur, p(S(e)?.invoice_reference || "-"), 1)])) : g("", !0)
+				]), u("div", dr, [d(i, {
 					amount: e.financed_total,
 					currency: C(),
 					class: "font-medium text-heading"
@@ -2263,13 +2454,13 @@ var bn = {
 			})) : g("", !0);
 		};
 	}
-}), Xn = /* @__PURE__ */ s({
+}), pr = /* @__PURE__ */ s({
 	__name: "InvoicePaymentPlanAction",
 	props: { context: {} },
 	setup(e) {
 		let r = e, i = n(!0), o = n(!1), s = n([]), u = t(() => r.context.invoice()), p = t(() => s.value[0] ?? null), m = t(() => {
 			let e = u.value;
-			return !i.value && o.value && p.value === null && e !== null && r.context.can("payment-plan:create") && e.type === "INVOICE" && e.status !== "DRAFT" && e.due_amount > 0 && e.related_invoice_id == null;
+			return !i.value && o.value && p.value === null && e !== null && r.context.can("payment-plan:create") && e.type === "INVOICE" && e.due_amount > 0 && e.paid_status !== "PAID" && e.related_invoice_id == null;
 		});
 		async function h() {
 			let e = u.value;
@@ -2322,25 +2513,29 @@ var bn = {
 });
 //#endregion
 //#region Modules/PaymentPlan/resources/scripts/integrations/invoices.ts
-function Zn(e) {
+function mr(e) {
 	e.registerCreateAction?.({
 		id: "payment-plan.create",
-		label: "Payment Plan",
+		label: "New Payment Plan",
 		icon: "DocumentTextIcon",
 		to: "/admin/modules/payment-plan/create",
 		ability: "payment-plan:create"
 	}), e.registerInvoiceAction?.({
 		id: "payment-plan.invoice-action",
 		priority: 80,
-		component: Xn
+		component: pr
+	}), e.registerInvoiceDetailAction?.({
+		id: "payment-plan.invoice-detail-action",
+		priority: 80,
+		component: nr
 	}), e.registerInvoiceCreateAction?.({
 		id: "payment-plan.invoice-create-action",
 		priority: 80,
-		component: zn
+		component: tr
 	}), e.registerInvoiceCreateSection && e.registerInvoiceCreateSection({
 		id: "payment-plan.invoice-create",
 		priority: 80,
-		component: Ln,
+		component: $n,
 		props: { showToggle: !e.registerInvoiceCreateAction }
 	}), e.registerInvoiceCreateSaveHook && e.registerInvoiceCreateSaveHook({
 		id: "payment-plan.invoice-create-save",
@@ -2350,42 +2545,47 @@ function Zn(e) {
 			try {
 				let e = await z.create({
 					original_invoice_id: t.id,
-					down_payment_amount: Math.min(n.total(), Qn(O.downPaymentAmount)),
+					down_payment_amount: Math.min(n.total(), hr(O.downPaymentAmount)),
 					interest_type: O.interestType,
-					interest_rate: O.interestType === "percentage" ? Math.round($n(O.interestRate) * 100) : 0,
-					interest_amount: O.interestType === "fixed" ? Qn(O.interestAmount) : 0,
-					schedule_type: "automatic",
+					interest_rate: O.interestType === "percentage" ? Math.round(gr(O.interestRate) * 100) : 0,
+					interest_amount: O.interestType === "fixed" ? hr(O.interestAmount) : 0,
+					schedule_type: O.scheduleType,
 					installment_count: Math.max(1, Math.trunc(Number(O.installmentCount) || 1)),
 					frequency: O.frequency,
-					first_due_date: O.firstDueDate,
-					invoice_generation_mode: O.invoiceGenerationMode
+					first_due_date: O.scheduleType === "manual" ? O.manualInstallments[0]?.dueDate ?? O.firstDueDate : O.firstDueDate,
+					invoice_generation_mode: O.invoiceGenerationMode,
+					installments: O.scheduleType === "manual" ? O.manualInstallments.map((e) => ({
+						due_date: e.dueDate,
+						amount: hr(e.amount)
+					})) : void 0
 				});
 				await M().push(`/admin/modules/payment-plan/${e.id}`);
 			} catch (n) {
-				e.notify("error", er(n)), await M().push(`/admin/invoices/${t.id}/view`);
+				e.notify("error", _r(n)), await M().push(`/admin/invoices/${t.id}/view`);
 			}
 			return !0;
 		}
 	}), e.registerInvoiceDetailPanel && e.registerInvoiceDetailPanel({
 		id: "payment-plan.invoice-detail",
 		priority: 80,
-		component: Yn
+		component: fr,
+		props: { showCreateAction: !e.registerInvoiceDetailAction }
 	});
 }
-function Qn(e) {
+function hr(e) {
 	let t = Number(String(e || 0).replace(/,/g, ""));
 	return Number.isFinite(t) ? Math.max(0, Math.round(t * 100)) : 0;
 }
-function $n(e) {
+function gr(e) {
 	let t = Number(String(e || 0).replace(/,/g, ""));
 	return Number.isFinite(t) ? Math.max(0, t) : 0;
 }
-function er(e) {
+function _r(e) {
 	return e.response?.data?.message ?? "The invoice was saved, but the payment plan could not be created.";
 }
 //#endregion
 //#region Modules/PaymentPlan/resources/scripts/init.ts
 window.InvoiceShelf.booting((e, t, n) => {
-	A(n.client, t), z.setClient(n.client), yn(n), Zn(n);
+	A(n.client, t), z.setClient(n.client), yn(n), mr(n);
 });
 //#endregion

@@ -67,6 +67,13 @@ export interface PaymentPlanExtensionApi {
     visible?: () => boolean
     props?: Record<string, unknown>
   }) => () => void
+  registerInvoiceDetailAction?: (contribution: {
+    id: string
+    priority?: number
+    component: unknown
+    visible?: () => boolean
+    props?: Record<string, unknown>
+  }) => () => void
   registerInvoiceCreateAction?: (contribution: {
     id: string
     priority?: number
@@ -87,6 +94,7 @@ export interface PaymentPlanExtensionApi {
     id: string
     priority?: number
     component: unknown
+    props?: Record<string, unknown>
   }) => () => void
   notify(
     type: 'success' | 'error' | 'warning' | 'info',

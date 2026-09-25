@@ -1,5 +1,6 @@
 import InvoiceCreatePaymentPlan from '../components/InvoiceCreatePaymentPlan.vue'
 import InvoiceCreatePaymentPlanAction from '../components/InvoiceCreatePaymentPlanAction.vue'
+import InvoiceDetailPaymentPlanAction from '../components/InvoiceDetailPaymentPlanAction.vue'
 import InvoiceDetailPaymentPlans from '../components/InvoiceDetailPaymentPlans.vue'
 import InvoicePaymentPlanAction from '../components/InvoicePaymentPlanAction.vue'
 import { paymentPlanApi } from '../services/api'
@@ -14,7 +15,7 @@ export function registerPaymentPlanInvoiceExtensions(
 ): void {
   extensions.registerCreateAction?.({
     id: 'payment-plan.create',
-    label: 'Payment Plan',
+    label: 'New Payment Plan',
     icon: 'DocumentTextIcon',
     to: '/admin/modules/payment-plan/create',
     ability: 'payment-plan:create',
@@ -24,6 +25,12 @@ export function registerPaymentPlanInvoiceExtensions(
     id: 'payment-plan.invoice-action',
     priority: 80,
     component: InvoicePaymentPlanAction,
+  })
+
+  extensions.registerInvoiceDetailAction?.({
+    id: 'payment-plan.invoice-detail-action',
+    priority: 80,
+    component: InvoiceDetailPaymentPlanAction,
   })
 
   extensions.registerInvoiceCreateAction?.({
@@ -71,14 +78,23 @@ export function registerPaymentPlanInvoiceExtensions(
             interest_amount: invoiceCreatePaymentPlanState.interestType === 'fixed'
               ? toMinor(invoiceCreatePaymentPlanState.interestAmount)
               : 0,
-            schedule_type: 'automatic',
+            schedule_type: invoiceCreatePaymentPlanState.scheduleType,
             installment_count: Math.max(
               1,
               Math.trunc(Number(invoiceCreatePaymentPlanState.installmentCount) || 1),
             ),
             frequency: invoiceCreatePaymentPlanState.frequency,
-            first_due_date: invoiceCreatePaymentPlanState.firstDueDate,
+            first_due_date: invoiceCreatePaymentPlanState.scheduleType === 'manual'
+              ? invoiceCreatePaymentPlanState.manualInstallments[0]?.dueDate
+                ?? invoiceCreatePaymentPlanState.firstDueDate
+              : invoiceCreatePaymentPlanState.firstDueDate,
             invoice_generation_mode: invoiceCreatePaymentPlanState.invoiceGenerationMode,
+            installments: invoiceCreatePaymentPlanState.scheduleType === 'manual'
+              ? invoiceCreatePaymentPlanState.manualInstallments.map((installment) => ({
+                due_date: installment.dueDate,
+                amount: toMinor(installment.amount),
+              }))
+              : undefined,
           })
 
           await paymentPlanRouter().push(`/admin/modules/payment-plan/${plan.id}`)
@@ -97,6 +113,9 @@ export function registerPaymentPlanInvoiceExtensions(
       id: 'payment-plan.invoice-detail',
       priority: 80,
       component: InvoiceDetailPaymentPlans,
+      props: {
+        showCreateAction: !extensions.registerInvoiceDetailAction,
+      },
     })
   }
 }
