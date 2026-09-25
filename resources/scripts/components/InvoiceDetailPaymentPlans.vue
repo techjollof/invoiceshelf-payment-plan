@@ -12,27 +12,40 @@ const invoice = computed<Invoice | null>(() =>
   props.context.invoice() as unknown as Invoice | null,
 )
 const linkedPlans = ref<PaymentPlan[]>([])
+const relationshipLoaded = ref(false)
 
 const canStartPaymentPlan = computed<boolean>(() => {
   const currentInvoice = invoice.value
 
-  if (!currentInvoice || !props.context.can('payment-plan:create')) {
+  if (
+    !relationshipLoaded.value
+    || !currentInvoice
+    || !props.context.can('payment-plan:create')
+  ) {
     return false
   }
 
   const isInstallmentInvoice = linkedPlans.value.some((plan) =>
     plan.installments.some((installment) => installment.invoice_id === currentInvoice.id),
   )
+  const isOriginalInvoice = linkedPlans.value.some((plan) =>
+    plan.original_invoice.id === currentInvoice.id,
+  )
 
   return currentInvoice.type !== 'CREDIT_NOTE'
+    && currentInvoice.type === 'INVOICE'
+    && currentInvoice.status !== 'DRAFT'
     && currentInvoice.due_amount > 0
+    && currentInvoice.related_invoice_id == null
     && !isInstallmentInvoice
+    && !isOriginalInvoice
 })
 
 async function loadLinkedPlans(invoiceId: number): Promise<void> {
   try {
     const response = await paymentPlanApi.byInvoice(invoiceId)
     linkedPlans.value = response.data
+    relationshipLoaded.value = true
   } catch {
     linkedPlans.value = []
   }
@@ -53,6 +66,7 @@ watch(
       void loadLinkedPlans(invoiceId)
     } else {
       linkedPlans.value = []
+      relationshipLoaded.value = false
     }
   },
   { immediate: true },
@@ -60,19 +74,27 @@ watch(
 </script>
 
 <template>
-  <div v-if="invoice && canStartPaymentPlan" class="mb-4 flex justify-end">
-    <router-link
-          :to="`/admin/payment-plan/create?invoice=${invoice.id}`"
-      class="inline-flex rounded-lg"
-    >
-      <BaseButton tag="span" variant="primary-outline">
-        Create Payment Plan
-      </BaseButton>
-    </router-link>
-  </div>
+  <BaseCard v-if="invoice && (canStartPaymentPlan || linkedPlans.length)">
+    <template #header>
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-base font-semibold text-heading">Payment Plans</h2>
+          <p class="mt-1 text-sm text-muted">
+            View the financing relationship for this invoice.
+          </p>
+        </div>
+        <router-link
+          v-if="canStartPaymentPlan"
+          :to="`/admin/modules/payment-plan/create?invoice=${invoice.id}`"
+          class="inline-flex rounded-lg"
+        >
+          <BaseButton tag="span" variant="primary-outline">
+            Create Payment Plan
+          </BaseButton>
+        </router-link>
+      </div>
+    </template>
 
-  <BaseCard v-if="invoice && linkedPlans.length" class="mb-4">
-    <h2 class="mb-3 text-base font-semibold text-heading">Payment Plans</h2>
     <div class="divide-y divide-line-light">
       <div
         v-for="plan in linkedPlans"
@@ -81,7 +103,7 @@ watch(
       >
         <div>
           <router-link
-              :to="`/admin/payment-plan/${plan.id}`"
+              :to="`/admin/modules/payment-plan/${plan.id}`"
             class="font-medium text-primary-600 hover:text-primary-700"
           >
             {{ plan.reference }}
@@ -114,11 +136,20 @@ watch(
             </span>
           </div>
         </div>
-        <BaseFormatMoney
-          :amount="plan.financed_total"
-          :currency="planCurrency()"
-          class="font-medium text-heading"
-        />
+        <div class="flex items-center gap-2">
+          <BaseFormatMoney
+            :amount="plan.financed_total"
+            :currency="planCurrency()"
+            class="font-medium text-heading"
+          />
+          <router-link
+            v-if="plan.actions.edit"
+            :to="`/admin/modules/payment-plan/${plan.id}/edit`"
+            class="text-sm font-medium text-primary-600 hover:text-primary-700"
+          >
+            Edit
+          </router-link>
+        </div>
       </div>
     </div>
   </BaseCard>

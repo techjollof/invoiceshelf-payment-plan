@@ -73,6 +73,7 @@ const financedTotal = computed(() => financedBalance.value + interestAmount.valu
 const manualScheduleTotal = computed(() =>
   manualInstallments.value.reduce((total, installment) => total + toMinor(installment.amount), 0),
 )
+const manualRemainingBalance = computed(() => financedTotal.value - manualScheduleTotal.value)
 
 async function loadInvoices(): Promise<void> {
   try {
@@ -94,8 +95,12 @@ async function loadInvoices(): Promise<void> {
 
     invoices.value = response.data.filter(
       (invoice: Invoice) =>
-        invoice.paid_status === 'UNPAID' || invoice.paid_status === 'PARTIALLY_PAID',
+        invoice.type === 'INVOICE'
+        && invoice.status !== 'DRAFT'
+        && invoice.due_amount > 0
+        && (invoice.paid_status === 'UNPAID' || invoice.paid_status === 'PARTIALLY_PAID'),
     ).filter((invoice: Invoice) => !usedInvoiceIds.has(invoice.id))
+      .filter((invoice: Invoice) => invoice.related_invoice_id == null)
 
     const invoiceId = Number(route.value.query.invoice)
     if (invoiceId && invoices.value.some((invoice) => invoice.id === invoiceId)) {
@@ -118,14 +123,14 @@ async function onInvoiceChange(): Promise<void> {
 
   originalInvoice.value = invoice
   form.original_amount = invoice.total
-  form.reference = `${invoice.invoice_number}-PP-001`
+  form.reference = `PP-${invoice.invoice_number}-001`
   form.down_payment_amount = '0'
   linkedPlansLoading.value = true
 
   try {
     const response = await paymentPlanApi.byInvoice(invoice.id)
     linkedPlans.value = response.data
-    form.reference = `${invoice.invoice_number}-PP-${String(linkedPlans.value.length + 1).padStart(3, '0')}`
+    form.reference = `PP-${invoice.invoice_number}-${String(linkedPlans.value.length + 1).padStart(3, '0')}`
   } catch (loadError) {
     console.error('Failed to load linked payment plans', loadError)
   } finally {
@@ -218,7 +223,7 @@ async function submit(): Promise<void> {
     }
 
     const plan = await store.createPlan(data)
-    router.push(`/admin/payment-plan/${plan.id}`)
+    router.push(`/admin/modules/payment-plan/${plan.id}`)
   } catch (submitError: any) {
     error.value = submitError.response?.data?.message || 'Failed to create payment plan'
   } finally {
@@ -277,6 +282,13 @@ function getManualDueDate(index: number): string {
   return formatDateInput(date)
 }
 
+function manualRowMaximum(index: number): number {
+  const currentAmount = toMinor(manualInstallments.value[index]?.amount || 0)
+  const otherRowsTotal = manualScheduleTotal.value - currentAmount
+
+  return Math.max(0, financedTotal.value - otherRowsTotal) / 100
+}
+
 onMounted(() => {
   void loadInvoices()
 })
@@ -304,24 +316,24 @@ watch(
 </script>
 
 <template>
-  <BasePage class="mx-auto max-w-5xl">
+  <BasePage class="mx-auto max-w-7xl">
     <BasePageHeader title="Create Payment Plan">
       <BaseBreadcrumb>
         <BaseBreadcrumbItem title="Home" to="/admin/dashboard" />
-        <BaseBreadcrumbItem title="Payment Plans" to="/admin/payment-plan" />
+        <BaseBreadcrumbItem title="Payment Plans" to="/admin/modules/payment-plan" />
         <BaseBreadcrumbItem title="Create" to="#" active />
       </BaseBreadcrumb>
     </BasePageHeader>
 
     <BaseErrorAlert v-if="error" class="mt-5" :errors="[error]" />
 
-    <BaseCard class="mt-5">
+    <BaseCard class="mt-5 w-full">
       <template #header>
         <div class="flex flex-wrap items-center justify-between gap-4">
           <h2 class="text-lg font-medium text-heading">
             Step {{ step }} of {{ maxSteps }}
           </h2>
-          <div class="flex items-center gap-2" aria-label="Payment plan steps">
+          <div class="flex items-center gap-2 overflow-x-auto pb-1" aria-label="Payment plan steps">
             <template v-for="i in maxSteps" :key="i">
               <span
                 :class="[
@@ -371,7 +383,7 @@ watch(
             >
               <div>
                 <router-link
-                    :to="`/admin/payment-plan/${plan.id}`"
+                    :to="`/admin/modules/payment-plan/${plan.id}`"
                   class="font-medium text-primary-500 hover:text-primary-600"
                 >
                   {{ plan.reference }}
@@ -382,7 +394,7 @@ watch(
               </div>
               <BaseButton
                 tag="a"
-                    :href="`/admin/payment-plan/${plan.id}`"
+                    :href="`/admin/modules/payment-plan/${plan.id}`"
                 size="sm"
                 variant="primary-outline"
               >
@@ -426,11 +438,11 @@ watch(
           </div>
 
           <div class="space-y-4">
-            <BaseRadio v-model="form.interest_type" id="interest-none" name="interest" value="none" label="None" />
+            <BaseRadio id="interest-none" v-model="form.interest_type" name="interest" value="none" label="None" />
             <div class="flex flex-wrap items-end gap-3">
               <BaseRadio
-                v-model="form.interest_type"
                 id="interest-percentage"
+                v-model="form.interest_type"
                 name="interest"
                 value="percentage"
                 label="Percentage"
@@ -448,8 +460,8 @@ watch(
             </div>
             <div class="flex flex-wrap items-end gap-3">
               <BaseRadio
-                v-model="form.interest_type"
                 id="interest-fixed"
+                v-model="form.interest_type"
                 name="interest"
                 value="fixed"
                 label="Fixed amount"
@@ -479,8 +491,8 @@ watch(
           </div>
 
           <BaseRadio
-            v-model="form.schedule_type"
             id="schedule-automatic"
+            v-model="form.schedule_type"
             name="schedule"
             value="automatic"
             label="Automatic"
@@ -515,25 +527,30 @@ watch(
           </div>
 
           <BaseRadio
-            v-model="form.schedule_type"
             id="schedule-manual"
+            v-model="form.schedule_type"
             name="schedule"
             value="manual"
             label="Manual"
           />
 
           <div v-if="form.schedule_type === 'manual'" class="ml-7 space-y-4 border-l border-line-light pl-4">
-            <BaseInputGroup label="Installment count" class="max-w-48" required>
-              <BaseInput v-model="form.installment_count" type="number" min="1" max="1000" />
-            </BaseInputGroup>
-            <BaseInputGroup label="Frequency" required class="max-w-64">
-              <BaseSelectInput
-                v-model="form.frequency"
-                :options="frequencyOptions"
-                value-prop="id"
-                label-key="label"
-              />
-            </BaseInputGroup>
+            <BaseInputGrid>
+              <BaseInputGroup label="Installment count" required>
+                <BaseInput v-model="form.installment_count" type="number" min="1" max="1000" />
+              </BaseInputGroup>
+              <BaseInputGroup label="Frequency" required>
+                <BaseSelectInput
+                  v-model="form.frequency"
+                  :options="frequencyOptions"
+                  value-prop="id"
+                  label-key="label"
+                />
+              </BaseInputGroup>
+              <BaseInputGroup label="First due date" required>
+                <BaseInput v-model="form.first_due_date" type="date" />
+              </BaseInputGroup>
+            </BaseInputGrid>
 
             <div class="overflow-x-auto rounded-lg border border-line-default">
               <table class="min-w-full divide-y divide-line-default">
@@ -555,7 +572,7 @@ watch(
                         v-model="installment.amount"
                         type="number"
                         min="0.01"
-                        :max="financedTotal / 100"
+                        :max="manualRowMaximum(index)"
                         step="0.01"
                       />
                     </td>
@@ -573,6 +590,14 @@ watch(
                 <span class="text-body">Financed total</span>
                 <BaseFormatMoney :amount="financedTotal" class="font-semibold text-heading" />
               </div>
+              <div class="flex justify-between">
+                <span class="text-body">Remaining balance</span>
+                <BaseFormatMoney
+                  :amount="Math.max(0, manualRemainingBalance)"
+                  class="font-semibold"
+                  :class="manualRemainingBalance < 0 ? 'text-alert-error-text' : 'text-heading'"
+                />
+              </div>
               <p v-if="manualScheduleTotal > financedTotal" class="text-alert-error-text">
                 Manual schedule total cannot exceed the financed total.
               </p>
@@ -586,16 +611,16 @@ watch(
         <section v-if="step === 4" class="space-y-3 border-t border-line-default pt-6">
           <h3 class="text-base font-semibold text-heading">Generated invoice relationship</h3>
           <BaseRadio
-            v-model="form.invoice_generation_mode"
             id="invoice-generation-child"
+            v-model="form.invoice_generation_mode"
             name="invoice-generation-mode"
             value="child"
             label="Child invoice of parent"
           />
           <p class="ml-7 text-sm text-muted">Recommended. Links each generated invoice to the selected parent through the Payment Plan.</p>
           <BaseRadio
-            v-model="form.invoice_generation_mode"
             id="invoice-generation-independent"
+            v-model="form.invoice_generation_mode"
             name="invoice-generation-mode"
             value="independent"
             label="Independent invoice"

@@ -38,6 +38,10 @@ class PaymentPlanPolicy
             return false;
         }
 
+        if ($this->isExpired($paymentPlan)) {
+            return false;
+        }
+
         // Cannot update financial structure if payments exist
         if (app(PaymentPlanBalanceService::class)->hasPayments($paymentPlan)) {
             return false;
@@ -47,7 +51,11 @@ class PaymentPlanPolicy
             return false;
         }
 
-        return true;
+        if ($paymentPlan->hasGeneratedInvoices()) {
+            return false;
+        }
+
+        return ! $paymentPlan->isCompleted() && ! $paymentPlan->isCancelled();
     }
 
     public function confirm(Authenticatable $user, PaymentPlan $paymentPlan): bool
@@ -71,6 +79,10 @@ class PaymentPlanPolicy
         }
 
         if (! $this->sameCompany($user, $paymentPlan)) {
+            return false;
+        }
+
+        if ($this->isExpired($paymentPlan)) {
             return false;
         }
 
@@ -105,8 +117,26 @@ class PaymentPlanPolicy
             return false;
         }
 
+        if ($this->isExpired($paymentPlan)) {
+            return false;
+        }
+
         // Can only generate invoices for active plans
         return $paymentPlan->isActive();
+    }
+
+    private function isExpired(PaymentPlan $paymentPlan): bool
+    {
+        if (
+            ! $paymentPlan->isActive()
+            || $paymentPlan->last_due_date === null
+            || ! $paymentPlan->last_due_date->isPast()
+        ) {
+            return false;
+        }
+
+        return app(PaymentPlanBalanceService::class)
+            ->calculateFinancialProgress($paymentPlan)['outstanding'] > 0;
     }
 
     private function sameCompany(Authenticatable $user, PaymentPlan $paymentPlan): bool

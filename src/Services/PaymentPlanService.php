@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Modules\PaymentPlan\Services;
 
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\ValidationException;
 use Modules\PaymentPlan\Contracts\Host\CustomerReader;
 use Modules\PaymentPlan\Contracts\Host\InvoiceReader;
 use Modules\PaymentPlan\DTOs\PaymentPlanData;
@@ -20,18 +19,16 @@ class PaymentPlanService
         private readonly PaymentPlanBalanceService $balanceService,
         private readonly InvoiceReader $invoiceReader,
         private readonly CustomerReader $customerReader,
+        private readonly PaymentPlanEligibilityService $eligibilityService,
     ) {}
 
     public function createDraft(PaymentPlanData $data): PaymentPlan
     {
         return DB::transaction(function () use ($data) {
-            $originalInvoice = $this->invoiceReader->getInvoice(
+            $originalInvoice = $this->eligibilityService->getEligibleInvoice(
                 $data->companyId,
-                $data->originalInvoiceId
+                $data->originalInvoiceId,
             );
-            if (! $originalInvoice) {
-                throw new \InvalidArgumentException('Original invoice not found');
-            }
 
             $customer = $this->customerReader->getCustomer(
                 $data->companyId,
@@ -47,15 +44,6 @@ class PaymentPlanService
 
             if ($data->companyId !== $customer['company_id']) {
                 throw new \InvalidArgumentException('Customer does not belong to this company');
-            }
-
-            if (PaymentPlan::query()
-                ->where('company_id', $data->companyId)
-                ->where('original_invoice_id', $data->originalInvoiceId)
-                ->exists()) {
-                throw ValidationException::withMessages([
-                    'original_invoice_id' => 'The selected invoice already has a payment plan.',
-                ]);
             }
 
             $originalAmount = (int) $originalInvoice['total'];
@@ -327,7 +315,7 @@ class PaymentPlanService
 
     private function nextReference(string $invoiceNumber, int $companyId, int $originalInvoiceId): string
     {
-        $prefix = substr("{$invoiceNumber}-PP", 0, 46);
+        $prefix = substr("PP-{$invoiceNumber}", 0, 46);
         $sequence = PaymentPlan::query()
             ->where('company_id', $companyId)
             ->where('original_invoice_id', $originalInvoiceId)

@@ -23,6 +23,12 @@ export interface InvoiceDetailContext {
   can: (ability: string) => boolean
 }
 
+export interface InvoiceActionContext {
+  invoice: () => Record<string, unknown> | null
+  isDetailView: () => boolean
+  can: (ability: string) => boolean
+}
+
 export interface PaymentPlanExtensionApi {
   readonly client: import('./runtime').PaymentPlanHttpClient
   readonly router: PaymentPlanRouter & {
@@ -46,10 +52,33 @@ export interface PaymentPlanExtensionApi {
     component: unknown
     meta?: Record<string, unknown>
   }): () => void
+  registerCreateAction?: (contribution: {
+    id: string
+    label: string
+    icon: string
+    to: string
+    ability?: string
+    visible?: () => boolean
+  }) => () => void
+  registerInvoiceAction?: (contribution: {
+    id: string
+    priority?: number
+    component: unknown
+    visible?: () => boolean
+    props?: Record<string, unknown>
+  }) => () => void
+  registerInvoiceCreateAction?: (contribution: {
+    id: string
+    priority?: number
+    component: unknown
+    visible?: () => boolean
+    props?: Record<string, unknown>
+  }) => () => void
   registerInvoiceCreateSection?: (contribution: {
     id: string
     priority?: number
     component: unknown
+    props?: Record<string, unknown>
   }) => () => void
   registerInvoiceCreateSaveHook?: (
     contribution: InvoiceCreateSaveHookContribution,

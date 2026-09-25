@@ -647,13 +647,9 @@ Invoice
 
 ---
 
-# 20. Do Not Use `related_invoice_id`
+# 20. Invoice Relationship Field
 
-InvoiceShelf already uses `related_invoice_id` for existing invoice relationships such as credit notes.
-
-Therefore Payment Plans must not overload that field.
-
-Use:
+The Payment Plan tables remain the authoritative relationship:
 
 ```text
 payment_plan.original_invoice_id
@@ -899,10 +895,20 @@ payment_plans.original_invoice_id
 payment_plan_installments.invoice_id
 ```
 
-It must not write InvoiceShelf's `invoices.related_invoice_id`, because that
-field is reserved for credit-note relationships. Independent mode creates the
-same normal InvoiceShelf invoice and installment link without treating the
-original invoice as a parent.
+For generated installments, the selected invoice-generation mode controls the
+host invoice relationship:
+
+* `child` (default): set `invoices.related_invoice_id` to the original
+  invoice ID.
+* `independent`: leave `invoices.related_invoice_id` null.
+
+This field is not used to identify the Payment Plan itself. The Payment Plan
+reference and installment reference remain the module's business identifiers.
+Existing credit-note behavior remains protected by InvoiceShelf's document
+type rules.
+
+Independent mode creates the same normal InvoiceShelf invoice and installment
+link without treating the original invoice as a parent.
 
 ---
 
@@ -934,8 +940,8 @@ reference and installment reference:
 
 ```text
 Invoice number:       INV-0002
-Payment Plan:         INV-0001-PP-001
-Installment reference: INV-0001-PP-001-I01
+Payment Plan:         PP-INV-0001-001
+Installment reference: PP-INV-0001-001-I01
 Relationship:         Child invoice of parent
 ```
 

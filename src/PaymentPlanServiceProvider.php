@@ -110,7 +110,7 @@ class PaymentPlanServiceProvider extends ServiceProvider
     {
         Registry::registerMenu('payment-plan', [
             'title' => 'Payment Plans',
-            'link' => '/admin/payment-plan',
+            'link' => '/admin/modules/payment-plan',
             'icon' => 'DocumentTextIcon',
             'group' => 'documents',
             'priority' => 35,

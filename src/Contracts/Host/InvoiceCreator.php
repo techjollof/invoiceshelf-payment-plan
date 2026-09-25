@@ -21,6 +21,7 @@ interface InvoiceCreator
      *     reference:string,
      *     template_name?:string|null,
      *     invoice_generation_mode?:'child'|'independent',
+     *     parent_invoice_id?:int|null,
      * } $data
      * @return array{
      *     id:int,

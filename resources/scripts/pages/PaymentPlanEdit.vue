@@ -52,6 +52,7 @@ const financedTotal = computed(() => financedBalance.value + interestAmount.valu
 const manualScheduleTotal = computed(() =>
   manualInstallments.value.reduce((total, installment) => total + toMinor(installment.amount), 0),
 )
+const manualRemainingBalance = computed(() => financedTotal.value - manualScheduleTotal.value)
 
 const frequencyOptions: Array<{ id: Frequency; label: string }> = [
   { id: 'weekly', label: 'Weekly' },
@@ -140,6 +141,13 @@ function getManualDueDate(index: number): string {
   return formatDateInput(date)
 }
 
+function manualRowMaximum(index: number): number {
+  const currentAmount = toMinor(manualInstallments.value[index]?.amount || 0)
+  const otherRowsTotal = manualScheduleTotal.value - currentAmount
+
+  return Math.max(0, financedTotal.value - otherRowsTotal) / 100
+}
+
 async function submit(): Promise<void> {
   if (!plan.value) return
 
@@ -169,7 +177,7 @@ async function submit(): Promise<void> {
         : undefined,
       invoice_generation_mode: form.invoice_generation_mode,
     })
-    router.push(`/admin/payment-plan/${planId.value}`)
+    router.push(`/admin/modules/payment-plan/${planId.value}`)
   } catch (submitError: any) {
     error.value = submitError.response?.data?.message || 'Failed to update payment plan'
   } finally {
@@ -203,11 +211,11 @@ watch(
 </script>
 
 <template>
-  <BasePage class="mx-auto max-w-5xl">
+  <BasePage class="mx-auto max-w-7xl">
     <BasePageHeader title="Edit Payment Plan">
       <BaseBreadcrumb>
         <BaseBreadcrumbItem title="Home" to="/admin/dashboard" />
-      <BaseBreadcrumbItem title="Payment Plans" to="/admin/payment-plan" />
+      <BaseBreadcrumbItem title="Payment Plans" to="/admin/modules/payment-plan" />
         <BaseBreadcrumbItem title="Edit" to="#" active />
       </BaseBreadcrumb>
     </BasePageHeader>
@@ -224,17 +232,17 @@ watch(
 
       <div class="space-y-6">
         <div
-          v-if="plan.status !== 'draft'"
+          v-if="!plan.actions.edit"
           class="rounded-lg bg-alert-warning-bg p-4 text-sm text-alert-warning-text"
         >
-          This plan is {{ plan.status }}. Financial fields cannot be modified.
+          This plan cannot be modified because its state or financial history is locked.
         </div>
 
         <BaseInputGroup label="Reference" required>
-          <BaseInput v-model="form.reference" :disabled="plan.status !== 'draft'" />
+          <BaseInput v-model="form.reference" :disabled="!plan.actions.edit" />
         </BaseInputGroup>
 
-        <BaseInputGrid v-if="plan.status === 'draft'">
+        <BaseInputGrid v-if="plan.actions.edit">
           <BaseInputGroup label="Original amount">
             <BaseInput :model-value="formatMoney(form.original_amount)" disabled />
           </BaseInputGroup>
@@ -249,13 +257,13 @@ watch(
           </BaseInputGroup>
         </BaseInputGrid>
 
-        <section v-if="plan.status === 'draft'" class="space-y-4 border-t border-line-default pt-6">
+        <section v-if="plan.actions.edit" class="space-y-4 border-t border-line-default pt-6">
           <h3 class="text-base font-semibold text-heading">Interest</h3>
-          <BaseRadio v-model="form.interest_type" id="edit-interest-none" name="interest" value="none" label="None" />
+          <BaseRadio id="edit-interest-none" v-model="form.interest_type" name="interest" value="none" label="None" />
           <div class="flex flex-wrap items-end gap-3">
             <BaseRadio
-              v-model="form.interest_type"
               id="edit-interest-percentage"
+              v-model="form.interest_type"
               name="interest"
               value="percentage"
               label="Percentage"
@@ -273,8 +281,8 @@ watch(
           </div>
           <div class="flex flex-wrap items-end gap-3">
             <BaseRadio
-              v-model="form.interest_type"
               id="edit-interest-fixed"
+              v-model="form.interest_type"
               name="interest"
               value="fixed"
               label="Fixed amount"
@@ -285,11 +293,11 @@ watch(
           </div>
         </section>
 
-        <section v-if="plan.status === 'draft'" class="space-y-4 border-t border-line-default pt-6">
+        <section v-if="plan.actions.edit" class="space-y-4 border-t border-line-default pt-6">
           <h3 class="text-base font-semibold text-heading">Schedule</h3>
           <BaseRadio
-            v-model="form.schedule_type"
             id="edit-schedule-automatic"
+            v-model="form.schedule_type"
             name="schedule"
             value="automatic"
             label="Automatic"
@@ -315,25 +323,30 @@ watch(
           </div>
 
           <BaseRadio
-            v-model="form.schedule_type"
             id="edit-schedule-manual"
+            v-model="form.schedule_type"
             name="schedule"
             value="manual"
             label="Manual"
           />
 
           <div v-if="form.schedule_type === 'manual'" class="ml-7 space-y-4 border-l border-line-light pl-4">
-            <BaseInputGroup label="Installment count" class="max-w-48" required>
-              <BaseInput v-model="form.installment_count" type="number" min="1" max="1000" />
-            </BaseInputGroup>
-            <BaseInputGroup label="Frequency" required class="max-w-64">
-              <BaseSelectInput
-                v-model="form.frequency"
-                :options="frequencyOptions"
-                value-prop="id"
-                label-key="label"
-              />
-            </BaseInputGroup>
+            <BaseInputGrid>
+              <BaseInputGroup label="Installment count" required>
+                <BaseInput v-model="form.installment_count" type="number" min="1" max="1000" />
+              </BaseInputGroup>
+              <BaseInputGroup label="Frequency" required>
+                <BaseSelectInput
+                  v-model="form.frequency"
+                  :options="frequencyOptions"
+                  value-prop="id"
+                  label-key="label"
+                />
+              </BaseInputGroup>
+              <BaseInputGroup label="First due date" required>
+                <BaseInput v-model="form.first_due_date" type="date" />
+              </BaseInputGroup>
+            </BaseInputGrid>
 
             <div class="overflow-x-auto rounded-lg border border-line-default">
               <table class="min-w-full divide-y divide-line-default">
@@ -355,7 +368,7 @@ watch(
                         v-model="installment.amount"
                         type="number"
                         min="0.01"
-                        :max="financedTotal / 100"
+                        :max="manualRowMaximum(index)"
                         step="0.01"
                       />
                     </td>
@@ -373,6 +386,14 @@ watch(
                 <span class="text-body">Financed total</span>
                 <BaseFormatMoney :amount="financedTotal" class="font-semibold text-heading" />
               </div>
+              <div class="flex justify-between">
+                <span class="text-body">Remaining balance</span>
+                <BaseFormatMoney
+                  :amount="Math.max(0, manualRemainingBalance)"
+                  class="font-semibold"
+                  :class="manualRemainingBalance < 0 ? 'text-alert-error-text' : 'text-heading'"
+                />
+              </div>
               <p v-if="manualScheduleTotal > financedTotal" class="text-alert-error-text">
                 Manual schedule total cannot exceed the financed total.
               </p>
@@ -383,18 +404,18 @@ watch(
           </div>
         </section>
 
-        <section v-if="plan.status === 'draft'" class="space-y-3 border-t border-line-default pt-6">
+        <section v-if="plan.actions.edit" class="space-y-3 border-t border-line-default pt-6">
           <h3 class="text-base font-semibold text-heading">Generated invoice relationship</h3>
           <BaseRadio
-            v-model="form.invoice_generation_mode"
             id="edit-invoice-generation-child"
+            v-model="form.invoice_generation_mode"
             name="invoice-generation-mode"
             value="child"
             label="Child invoice of parent"
           />
           <BaseRadio
-            v-model="form.invoice_generation_mode"
             id="edit-invoice-generation-independent"
+            v-model="form.invoice_generation_mode"
             name="invoice-generation-mode"
             value="independent"
             label="Independent invoice"
@@ -404,11 +425,11 @@ watch(
 
       <template #footer>
         <div class="flex justify-end gap-3">
-          <router-link :to="`/admin/payment-plan/${planId}`">
+          <router-link :to="`/admin/modules/payment-plan/${planId}`">
             <BaseButton variant="white">Cancel</BaseButton>
           </router-link>
           <BaseButton
-            v-if="plan.status === 'draft'"
+            v-if="plan.actions.edit"
             variant="primary"
             :loading="loading"
             @click="submit"

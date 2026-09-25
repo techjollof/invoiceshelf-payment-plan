@@ -95,6 +95,9 @@ class PaymentPlanInvoiceService
             ),
             'template_name' => $this->originalInvoice($plan)['template_name'] ?? 'invoice1',
             'invoice_generation_mode' => $plan->invoice_generation_mode,
+            'parent_invoice_id' => $plan->invoice_generation_mode === PaymentPlan::INVOICE_GENERATION_CHILD
+                ? (int) $plan->original_invoice_id
+                : null,
         ];
     }
 

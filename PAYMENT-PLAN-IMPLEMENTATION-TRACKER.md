@@ -8,7 +8,7 @@
 **Architecture:** Payment Plan scheduling layer + real InvoiceShelf invoices
 **Status:** Implementation complete; PaymentPlan-specific validation passes. The standalone drop-in migration implementation for an untouched SDK 3.4 host is complete. Clean-host Composer/runtime checks now pass; initialized-database/browser verification and full backend regression remain open because the suite timed out serially and hit a Dompdf worker memory failure in parallel mode.
 **Tracker note:** Remaining `⬜` rows are targeted follow-up coverage, regression revalidation, or final git/release tasks unless explicitly marked otherwise.
-**Latest verification:** Module/package validation, PHP syntax checks, PaymentPlan unit and feature tests, frontend lint/build, and Pint pass. Full `vue-tsc` remains blocked by pre-existing core/dependency typing errors, with no PaymentPlan-specific errors. Full backend regression is not currently green in this environment.
+**Latest verification:** Module/package validation, PHP syntax checks, 25 PaymentPlan unit tests (52 assertions), 39 PaymentPlan feature tests (198 assertions), 31 PaymentPlan API tests (167 assertions), frontend lint/build, module asset build, and focused Pint checks pass. A broad Pint check still reports pre-existing formatting/line-ending differences in untouched module files. Full `vue-tsc` remains blocked by pre-existing core/dependency typing errors, with no PaymentPlan-specific errors. Full backend regression is not currently green in this environment.
 **Test report:** `Modules/PaymentPlan/PAYMENT-PLAN-TEST-REPORT.md`
 **Drop-in migration:** Started on September 24, 2026. The migration is documented in `DROP-IN-MIGRATION.md`. The module owns its compatibility contracts/adapters, pages, API, migrations, permissions, scheduler, and invoice generation. Invoice-create/detail contributions are optional on hosts that expose those extra hooks; no parent-host Payment Plan changes are required.
 
@@ -604,8 +604,8 @@ Tests:
 Notes:
 - Contract now uses the scalar array payload consumed by `PaymentPlanInvoiceService`.
 - Root Composer autoload now points at `Modules/PaymentPlan`.
-- API generation creates a normal InvoiceShelf invoice with a host-generated invoice number, one installment line, due date, customer, currency, amount, required zero-discount fields, inherited template name, and no `related_invoice_id`.
-- Child versus independent generation is represented by the Payment Plan relationship and description metadata; the host adapter never writes `invoices.related_invoice_id`, which remains reserved for credit notes.
+- API generation creates a normal InvoiceShelf invoice with a host-generated invoice number, one installment line, due date, customer, currency, amount, required zero-discount fields, and inherited template name.
+- Child generation sets `invoices.related_invoice_id` to the original invoice ID; independent generation leaves it null. The module tables remain the authoritative Payment Plan relationship, and existing credit-note behavior remains protected by document type.
 
 ---
 
@@ -654,7 +654,7 @@ Notes:
 - Existing linked invoices are returned without invoking the invoice creator.
 - Generation validates the installment belongs to the supplied plan before creating/linking.
 - Concurrent behavior uses a row lock, but a dedicated concurrent test is still open.
-- Payment plan references can now be generated from the original invoice number without changing InvoiceShelf invoice numbering, e.g. `INV-0001-PP-001`.
+- Payment plan references can now be generated from the original invoice number without changing InvoiceShelf invoice numbering, e.g. `PP-INV-0001-001`.
 - `/api/v1/payment-plans/by-invoice/{invoiceId}` returns plans linked through either `payment_plans.original_invoice_id` or generated installment `invoice_id`.
 
 ---
@@ -971,7 +971,7 @@ Tests:
 - `php artisan test --compact Modules\PaymentPlan\tests\Feature`
 
 Notes:
-- Payment plan creation can omit `reference`; the backend generates `{original_invoice_number}-PP-{NNN}`.
+- Payment plan creation can omit `reference`; the backend generates `PP-{original_invoice_number}-{NNN}`.
 - Added `GET /api/v1/payment-plans/by-invoice/{invoiceId}` for automatic invoice-to-plan lookup.
 - Removed stale root-level module route duplicates; runtime routes live under `Modules/PaymentPlan/src/routes`.
 - Removed module Blade web routes; payment plan admin pages are served by InvoiceShelf's existing `/admin/{vue?}` SPA route.
@@ -1247,15 +1247,7 @@ Create Payment Plan
 
 ### Important
 
-Do **not** use:
-
-```text
-invoices.related_invoice_id
-```
-
-That field is used for credit-note relationships.
-
-Payment Plan uses:
+Payment Plan uses these module-owned links:
 
 ```text
 Original Invoice
@@ -1266,6 +1258,14 @@ Installment
       ↓
 Installment Invoice
 ```
+
+Generated installment mode also controls the host invoice relationship:
+
+* `child` (default) sets `invoices.related_invoice_id` to the original invoice.
+* `independent` leaves `invoices.related_invoice_id` null.
+
+The host field is not the Payment Plan identifier; the module reference remains
+`PP-[Invoice Number]-[Sequence]`.
 
 Status: ✅ Complete
 
@@ -1716,7 +1716,7 @@ The Payment Plan therefore **organizes and schedules financial obligations witho
 - ✅ Completed manual-mode controls: editable default dates, selectable frequency, and exact financed-total reconciliation with server-side validation.
 - ✅ Parent-invoice selection now excludes both invoices already used as payment-plan parents and generated installment/child invoices returned by existing plans.
 - ✅ Duplicate parent selection is also rejected at the API request and service boundaries, so direct API calls cannot create a second plan for the same original invoice.
-- ✅ Added `child` (default) and `independent` invoice-generation modes without changing InvoiceShelf's invoice-number sequence or credit-note relationship field.
+- ✅ Added `child` (default) and `independent` invoice-generation modes without changing InvoiceShelf's invoice-number sequence.
 - ✅ Generated installment descriptions now identify the selected relationship mode while the module link remains `payment_plans.original_invoice_id` plus `payment_plan_installments.invoice_id`.
 - ✅ Payment Plan amount displays now use InvoiceShelf's configured document/company currency instead of hardcoded USD formatting.
 - ✅ Focused tests and frontend lint/build were rerun after the latest correction set.
@@ -1732,14 +1732,14 @@ The Payment Plan therefore **organizes and schedules financial obligations witho
 - ✅ Aligned module identity with the recommended module manifest model: loader name is `PaymentPlan`, public slug stays `payment-plan`, internal SDK alias is `payment_plan`, and the manifest now declares schema version, compatibility, migration policy, dependency policy, and uninstall cleanup.
 - ✅ Invoice creation now shows Payment Plan options when the `Create Payment Plan` switch is enabled.
 - ✅ Saving a new invoice with Payment Plan enabled now creates a linked draft Payment Plan immediately and opens the plan detail screen.
-- ✅ Invoice numbering is unchanged; Payment Plan references continue to be generated from the saved invoice number, for example `INV-0001-PP-001`.
+- ✅ Invoice numbering is unchanged; Payment Plan references continue to be generated from the saved invoice number, for example `PP-INV-0001-001`.
 - ✅ `pnpm build` passed after the frontend update.
 - ✅ `php vendor/bin/invoiceshelf-module validate-module Modules/PaymentPlan/module.json` passed.
 - ✅ `php vendor/bin/invoiceshelf-module validate-package Modules/PaymentPlan` passed.
 - ✅ `php vendor/bin/pint --dirty --format agent` passed.
 - ✅ `php artisan test --compact Modules\PaymentPlan\tests\Unit` passed: 25 tests, 52 assertions.
-- ✅ `php artisan test --compact Modules\PaymentPlan\tests\Feature` passed: 30 tests, 136 assertions.
-- ✅ `php artisan test --compact Modules\PaymentPlan\tests\Feature\PaymentPlanApiTest.php` passed: 22 tests, 105 assertions.
+- ✅ `php artisan test --compact Modules\PaymentPlan\tests\Feature` passed: 39 tests, 198 assertions.
+- ✅ `php artisan test --compact Modules\PaymentPlan\tests\Feature\PaymentPlanApiTest.php` passed: 31 tests, 167 assertions.
 - ✅ `php artisan test --compact Modules\PaymentPlan\tests\Feature\PaymentPlanPaymentIntegrationTest.php` passed: 7 tests, 28 assertions.
 - ✅ `php -l` passed for changed PaymentPlan and host adapter PHP files.
 - ✅ Module host access is isolated behind module-owned scalar contracts and compatibility adapters; no parent-host bindings are required.
@@ -1747,6 +1747,10 @@ The Payment Plan therefore **organizes and schedules financial obligations witho
 - ✅ Generated installment invoices now store a Payment Plan installment reference in InvoiceShelf's existing `reference_number` field using the format `PP-INV-000004-001-I01`.
 - ✅ Invoice detail and Payment Plan detail views now distinguish `Child invoice of parent` from `Independent invoice`, show the Payment Plan/installment references, and only link the parent invoice in child mode.
 - ✅ Independent invoice descriptions now use `Source Invoice` so the original invoice is not presented as a parent.
+- ✅ Centralized state actions now distinguish draft, active, partially paid, expired, completed, and cancelled behavior.
+- ✅ Partially paid plans retain Record Payment and can generate only missing installment invoices.
+- ✅ Expired plans no longer expose edit, cancel, generate-invoice, or record-payment actions, and the same restrictions are enforced by backend policies.
+- ✅ Generate Invoice is hidden when every installment invoice already exists.
 - ✅ PaymentPlan resources, policies, and payment integration tests now respect the module boundary after removing module-side host Eloquent relationships.
 - ✅ PaymentPlan now consumes module-owned `CustomerReader`, `InvoiceReader`, and `InvoiceCreator` contracts; the module binds them to its own InvoiceShelf compatibility adapters.
 - ✅ The compiled frontend uses standard SDK 3.4 page registration on untouched hosts and skips unavailable invoice-create/detail hooks without failing.

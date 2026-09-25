@@ -7,6 +7,7 @@ namespace Modules\PaymentPlan\Http\Requests;
 use Illuminate\Foundation\Http\FormRequest;
 use Modules\PaymentPlan\Contracts\Host\InvoiceReader;
 use Modules\PaymentPlan\Models\PaymentPlan;
+use Modules\PaymentPlan\Services\PaymentPlanEligibilityService;
 
 class StorePaymentPlanRequest extends FormRequest
 {
@@ -39,23 +40,23 @@ class StorePaymentPlanRequest extends FormRequest
     public function withValidator($validator): void
     {
         $validator->after(function ($validator) {
-            $invoice = app(InvoiceReader::class)->getInvoice(
-                (int) $this->header('company'),
-                (int) $this->input('original_invoice_id')
-            );
+            $companyId = (int) $this->header('company');
+            $invoiceId = (int) $this->input('original_invoice_id');
+            $invoice = app(InvoiceReader::class)->getInvoice($companyId, $invoiceId);
+
             if (! $invoice) {
                 $validator->errors()->add('original_invoice_id', 'The selected invoice does not belong to this company.');
 
                 return;
             }
 
-            if (PaymentPlan::query()
-                ->where('company_id', (int) $this->header('company'))
-                ->where('original_invoice_id', (int) $this->input('original_invoice_id'))
-                ->exists()) {
+            $eligibilityError = app(PaymentPlanEligibilityService::class)
+                ->ineligibilityReason($companyId, $invoiceId, $invoice);
+
+            if ($eligibilityError !== null) {
                 $validator->errors()->add(
                     'original_invoice_id',
-                    'The selected invoice already has a payment plan.'
+                    $eligibilityError
                 );
             }
 
@@ -107,8 +108,10 @@ class StorePaymentPlanRequest extends FormRequest
 
                 $manualTotal = array_sum(array_map(fn ($installment) => (int) ($installment['amount'] ?? 0), $installments));
 
-                if ($manualTotal !== $financedTotal) {
-                    $validator->errors()->add('installments', 'Manual schedule total must match financed total.');
+                if ($manualTotal > $financedTotal) {
+                    $validator->errors()->add('installments', 'Manual schedule total cannot exceed financed total.');
+                } elseif ($manualTotal < $financedTotal) {
+                    $validator->errors()->add('installments', 'Manual schedule total must equal financed total.');
                 }
             }
         });

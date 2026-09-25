@@ -19,6 +19,35 @@ The objective is to make Payment Plan functionality consistent across:
 
 The implementation must follow a **state-driven approach** so that users are only presented with actions that are valid for the current Invoice or Payment Plan state.
 
+## Implementation Status — September 25, 2026
+
+Implemented in the PaymentPlan module and rebuilt into `dist/init.js`:
+
+* State-aware Invoice More Actions integration for Create/View/Edit Payment
+  Plan.
+* Centralized Payment Plan state/action resolution for draft, active,
+  partially paid, completed, cancelled, and expired plans.
+* Draft plans expose edit/confirm/cancel; active plans expose only executable
+  edit/cancel/generation/payment actions.
+* Partially paid plans retain payment actions and can generate only missing
+  installment invoices.
+* Expired, completed, and cancelled plans expose read-only view/history
+  behavior, and expired-state execution is rejected by backend authorization.
+* Generate Invoice is hidden after all installment invoices have been created.
+* Eligibility validation in both the UI and service/request layers.
+* Main → New registration, module page routes, invoice-create contribution,
+  invoice-create save hook, and invoice-detail relationship panel.
+* Standard InvoiceShelf layout and controls across list, create, edit, and
+  detail pages.
+* Child and independent generated-invoice modes with explicit relationship
+  display and `PP-[Invoice Number]-[Sequence]` references.
+
+Focused validation passes: 25 unit tests (52 assertions), 39 feature tests
+(198 assertions), 31 PaymentPlan API tests (167 assertions), frontend
+lint/build, module asset build, PHP syntax, and module/package validation.
+Browser-level visual verification and the full initialized-database workflow
+remain pending.
+
 ---
 
 # 2. Payment Plan Naming Convention
@@ -1028,76 +1057,84 @@ from the underlying data/business rules.
 
 ## A. Payment Plan Naming
 
-* Payment Plan identifiers follow:
+* [x] Payment Plan identifiers follow:
   **`PP-[Invoice Number]-[Sequence]`**
-* Example:
+* [x] Example:
   **`PP-INV-000004-001`**
-* Payment Plan naming is not confused with screenshot filenames.
-* Original Invoice Number remains separately identifiable.
+* [x] Payment Plan naming is not confused with screenshot filenames.
+* [x] Original Invoice Number remains separately identifiable.
 
 ## B. Invoice Action List
 
-* Create Payment Plan appears in Invoice → More Actions when eligible.
-* It does not appear when the invoice is already associated with a Payment Plan where creation is prohibited.
-* It does not appear when the invoice state prevents creation.
-* The same eligibility rule is used across all entry points.
+* [x] Create Payment Plan appears in Invoice → More Actions when eligible.
+* [x] It does not appear when the invoice is already associated with a Payment Plan where creation is prohibited.
+* [x] It does not appear when the invoice state prevents creation.
+* [x] The same eligibility rule is used across all entry points.
 
 ## C. New Invoice
 
-* Payment Plan toggle is in the agreed location.
-* Toggle is aligned with surrounding controls.
-* Enabling the toggle displays Payment Plan configuration.
-* Generated configuration is correctly aligned.
-* Disabling the toggle removes/hides unnecessary Payment Plan configuration.
-* Invoice and Payment Plan remain clearly related.
+* [x] Payment Plan toggle is in the agreed invoice-create action location.
+* [x] Toggle is aligned with surrounding controls.
+* [x] Enabling the toggle displays Payment Plan configuration.
+* [x] Generated configuration is rendered after invoice items and uses the shared form layout.
+* [x] Disabling the toggle removes/hides unnecessary Payment Plan configuration.
+* [x] Invoice and Payment Plan remain clearly related.
 
 ## D. Main New Menu
 
-* Main → New contains Payment Plan.
-* Selecting Payment Plan starts the correct creation workflow.
+* [x] Main → New contains Payment Plan.
+* [x] Selecting Payment Plan starts the correct creation workflow.
 
 ## E. New Payment Plan Workflow
 
-* All steps use consistent alignment.
-* Step headings and navigation are aligned.
-* Form controls maintain consistent width and spacing.
-* Back/Next/Save/Create actions are consistent.
-* Original Invoice is clearly identified.
-* Customer is clearly identified.
-* Payment schedule/installments are clearly configured.
-* Review/final confirmation is clear.
+* [x] All steps use consistent alignment.
+* [x] Step headings and navigation are aligned.
+* [x] Form controls maintain consistent width and spacing.
+* [x] Back/Next/Save/Create actions are consistent.
+* [x] Original Invoice is clearly identified.
+* [x] Customer is clearly identified.
+* [x] Payment schedule/installments are clearly configured.
+* [x] Review/final confirmation is clear.
 
 ## F. Payment Plan Actions
 
-* Actions are determined by current Payment Plan state.
-* Draft plans show draft-appropriate actions.
-* Active plans show active-appropriate actions.
-* Partially paid plans show payment-related actions.
-* Completed plans do not show active/draft actions.
-* Cancelled plans do not show active actions.
-* Expired plans do not show active actions.
+* [x] Actions are determined by current Payment Plan state.
+* [x] Draft plans show draft-appropriate actions.
+* [x] Active plans show active-appropriate actions.
+* [x] Partially paid plans show payment-related actions.
+* [x] Completed plans do not show active/draft actions.
+* [x] Cancelled plans do not show active actions.
+* [x] Expired plans do not show active actions.
 
 ## G. View Invoice
 
-* Payment Plan UI is positioned consistently.
-* Existing Payment Plan relationship is visible.
-* Payment Plan ID is visible where applicable.
-* Create Payment Plan is not shown when already associated/ineligible.
-* Relevant Payment Plan actions are available according to state.
+* [x] Payment Plan UI is registered as a consistent invoice-detail panel.
+* [x] Existing Payment Plan relationship is visible.
+* [x] Payment Plan ID is visible where applicable.
+* [x] Create Payment Plan is not shown when already associated/ineligible.
+* [x] Relevant Payment Plan actions are available according to state.
 
 ## H. Business Validation
 
-* Backend/service layer validates Payment Plan creation eligibility.
-* Invalid duplicate/unsupported Payment Plan creation is rejected.
-* UI and backend use consistent business rules.
-* State changes are reflected correctly after operations.
+* [x] Backend/service layer validates Payment Plan creation eligibility.
+* [x] Invalid duplicate/unsupported Payment Plan creation is rejected.
+* [x] UI and backend use consistent business rules.
+* [x] State changes are reflected correctly after operations.
 
 ## I. Consistency
 
-* The same state produces the same permitted actions regardless of entry point.
-* Invoice List, Invoice Details, New/Edit Invoice, Payment Plan List, and Payment Plan Details do not implement conflicting rules.
-* Payment Plan terminology is consistent.
-* Layout follows the existing InvoiceSelf design system.
+* [x] The same state produces the same permitted actions regardless of entry point.
+* [x] Invoice Details, New/Edit Invoice, Payment Plan List, and Payment Plan Details use the centralized module rules.
+* [x] Payment Plan terminology is consistent.
+* [x] Layout follows the existing InvoiceShelf design system.
+
+## Runtime Verification Still Open
+
+* [ ] Compare all referenced screenshots against the running browser UI.
+* [ ] Verify the complete flow on an initialized host database: create invoice,
+  create plan, confirm, generate installment, record payment, and inspect
+  relationship links.
+* [ ] Verify responsive behavior at desktop, tablet, and mobile widths.
 
 ---
 

@@ -9,7 +9,25 @@ namespace Modules\PaymentPlan\Contracts\Host;
  */
 interface InvoiceReader
 {
-    /** @return array<string, mixed>|null */
+    /**
+     * @return array{
+     *     id:int,
+     *     company_id:int,
+     *     customer_id:int,
+     *     invoice_number:string|null,
+     *     reference_number:string|null,
+     *     invoice_date:string|null,
+     *     due_date:string|null,
+     *     currency_id:int,
+     *     template_name:string|null,
+     *     type:string|null,
+     *     status:string|null,
+     *     paid_status:string|null,
+     *     related_invoice_id:int|null,
+     *     total:int,
+     *     due_amount:int
+     * }|null
+     */
     public function getInvoice(int $companyId, int $invoiceId): ?array;
 
     /**

@@ -51,6 +51,9 @@ final class InvoiceCreatorAdapter implements InvoiceCreator
                 'status' => Invoice::STATUS_SENT,
                 'paid_status' => Invoice::STATUS_UNPAID,
                 'type' => Invoice::TYPE_INVOICE,
+                'related_invoice_id' => $data['invoice_generation_mode'] === 'child'
+                    ? ($data['parent_invoice_id'] ?? null)
+                    : null,
                 'credit_reason' => null,
                 'sent' => true,
                 'viewed' => false,

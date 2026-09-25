@@ -199,7 +199,7 @@ class PaymentPlanController extends Controller
 
     public function confirm(ConfirmPaymentPlanRequest $request, PaymentPlan $paymentPlan): PaymentPlanResource
     {
-        $this->authorize('update', $paymentPlan);
+        $this->authorize('confirm', $paymentPlan);
 
         $plan = $this->confirmAction->handle($paymentPlan);
 

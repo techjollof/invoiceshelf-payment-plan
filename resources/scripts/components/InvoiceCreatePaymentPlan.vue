@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted } from 'vue'
 import type { InvoiceCreateContext } from '../host'
 import {
   invoiceCreatePaymentPlanState,
@@ -11,6 +11,7 @@ import { formatPaymentPlanMoney } from '../utils/money'
 
 const props = defineProps<{
   context: InvoiceCreateContext
+  showToggle?: boolean
 }>()
 
 const state = invoiceCreatePaymentPlanState
@@ -28,11 +29,11 @@ const interestOptions = [
   { id: 'fixed', label: 'Fixed amount' },
 ]
 
-const canCreate = computed<boolean>(() => {
-  return !props.context.isEdit()
-    && !props.context.isRecurring()
-    && props.context.can('payment-plan:create')
-})
+const canCreate = computed<boolean>(() =>
+  !props.context.isEdit()
+  && !props.context.isRecurring()
+  && props.context.can('payment-plan:create'),
+)
 
 const invoiceTotal = computed<number>(() => Math.max(0, Math.round(props.context.total())))
 const downPaymentAmount = computed<number>(() =>
@@ -74,36 +75,44 @@ function formatMoney(amount: number): string {
   return formatPaymentPlanMoney(amount, currency.value)
 }
 
-watch(canCreate, (available) => {
-  if (!available) {
-    state.enabled = false
-  }
-})
-
 onMounted(resetInvoiceCreatePaymentPlanState)
 onBeforeUnmount(resetInvoiceCreatePaymentPlanState)
 </script>
 
 <template>
   <section
-    v-if="canCreate"
-    class="mx-6 mb-6 border border-line-default bg-surface p-5"
+    v-if="canCreate && (showToggle || state.enabled)"
+    class="mx-6 mt-5 rounded-xl border border-line-default bg-surface p-5"
   >
-    <div class="flex flex-wrap items-center justify-between gap-4">
+    <div class="flex flex-wrap items-start justify-between gap-4">
       <div>
-        <h2 class="text-base font-semibold text-heading">Create Payment Plan</h2>
+        <h2 class="text-base font-semibold text-heading">
+          {{ showToggle ? 'Create Payment Plan' : 'Payment Plan Options' }}
+        </h2>
         <p class="mt-1 text-sm text-subtle">
-          Configure a draft plan after this invoice is saved.
+          {{
+            showToggle
+              ? 'Enable and configure a draft plan before saving this invoice.'
+              : 'A draft payment plan will be linked after this invoice is saved.'
+          }}
         </p>
       </div>
       <BaseSwitch
+        v-if="showToggle"
         v-model="state.enabled"
         aria-label="Create Payment Plan"
       />
+      <div v-else class="text-right text-sm">
+        <div class="text-subtle">Invoice total</div>
+        <div class="font-semibold text-heading">{{ formatMoney(invoiceTotal) }}</div>
+      </div>
     </div>
 
-    <div v-if="state.enabled" class="mt-5 space-y-5 border-t border-line-light pt-5">
-      <div class="flex justify-between gap-4 text-sm">
+    <div
+      v-if="state.enabled"
+      class="mt-5 space-y-5 border-t border-line-light pt-5"
+    >
+      <div v-if="showToggle" class="flex justify-between gap-4 text-sm">
         <span class="text-subtle">Invoice total</span>
         <span class="font-semibold text-heading">{{ formatMoney(invoiceTotal) }}</span>
       </div>
@@ -170,15 +179,15 @@ onBeforeUnmount(resetInvoiceCreatePaymentPlanState)
         <h3 class="text-sm font-semibold text-heading">Generated invoice relationship</h3>
         <div class="mt-3 space-y-3">
           <BaseRadio
-            v-model="state.invoiceGenerationMode"
             id="invoice-create-generation-child"
+            v-model="state.invoiceGenerationMode"
             name="invoice-create-generation-mode"
             value="child"
             label="Child invoice of parent"
           />
           <BaseRadio
-            v-model="state.invoiceGenerationMode"
             id="invoice-create-generation-independent"
+            v-model="state.invoiceGenerationMode"
             name="invoice-create-generation-mode"
             value="independent"
             label="Independent invoice"

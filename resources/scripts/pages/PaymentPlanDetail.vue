@@ -11,6 +11,7 @@ const plan = computed(() => store.currentPlan)
 const progress = computed(() => store.progress)
 const loading = computed(() => store.loading)
 const installments = computed(() => plan.value?.installments || [])
+const actions = computed(() => plan.value?.actions)
 
 const financialProgress = computed(
   () =>
@@ -56,6 +57,7 @@ function statusClass(status: string): string {
   const classes: Record<string, string> = {
     draft: 'bg-surface-muted text-muted',
     active: 'bg-primary-100 text-primary-700',
+    expired: 'bg-alert-error-bg text-alert-error-text',
     completed: 'bg-alert-success-bg text-alert-success-text',
     cancelled: 'bg-alert-error-bg text-alert-error-text',
     scheduled: 'bg-surface-muted text-muted',
@@ -87,6 +89,7 @@ async function handleCancel(): Promise<void> {
 async function handleGenerateInvoice(installment: PaymentPlanInstallment): Promise<void> {
   await store.generateInstallmentInvoice(planId.value, installment.id)
   await store.fetchProgress(planId.value)
+  await store.fetchPlan(planId.value)
 }
 
 async function handleGenerateAll(): Promise<void> {
@@ -105,13 +108,13 @@ onMounted(() => {
       <BasePageHeader :title="plan.reference">
         <BaseBreadcrumb>
           <BaseBreadcrumbItem title="Home" to="/admin/dashboard" />
-      <BaseBreadcrumbItem title="Payment Plans" to="/admin/payment-plan" />
+      <BaseBreadcrumbItem title="Payment Plans" to="/admin/modules/payment-plan" />
           <BaseBreadcrumbItem :title="plan.reference" to="#" active />
         </BaseBreadcrumb>
 
         <template #actions>
           <BaseButton
-            v-if="plan.status === 'draft'"
+            v-if="actions?.confirm"
             variant="primary"
             :loading="loading"
             @click="handleConfirm"
@@ -119,7 +122,7 @@ onMounted(() => {
             Confirm Plan
           </BaseButton>
           <BaseButton
-            v-if="plan.status === 'active'"
+            v-if="actions?.generate_invoice"
             variant="primary-outline"
             class="ml-3"
             :loading="loading"
@@ -128,7 +131,7 @@ onMounted(() => {
             Generate All Invoices
           </BaseButton>
           <BaseButton
-            v-if="plan.status === 'active' || plan.status === 'draft'"
+            v-if="actions?.cancel"
             variant="danger"
             class="ml-3"
             :disabled="loading"
@@ -136,7 +139,11 @@ onMounted(() => {
           >
             Cancel Plan
           </BaseButton>
-        <router-link :to="`/admin/payment-plan/${plan.id}/edit`" class="ml-3">
+        <router-link
+          v-if="actions?.edit"
+          :to="`/admin/modules/payment-plan/${plan.id}/edit`"
+          class="ml-3"
+        >
             <BaseButton variant="white" :disabled="loading">Edit</BaseButton>
           </router-link>
         </template>
@@ -219,7 +226,7 @@ onMounted(() => {
               <div class="flex flex-wrap items-center justify-between gap-3">
                 <h2 class="text-base font-semibold text-heading">Installment schedule</h2>
                 <BaseButton
-                  v-if="plan.status === 'active'"
+                  v-if="actions?.generate_invoice"
                   size="sm"
                   variant="primary-outline"
                   :loading="loading"
@@ -285,7 +292,7 @@ onMounted(() => {
 
               <template #cell-actions="{ row }">
                 <BaseButton
-                  v-if="plan.status === 'active' && !row.data.is_generated"
+                  v-if="actions?.generate_invoice && !row.data.is_generated"
                   size="sm"
                   variant="primary-outline"
                   :loading="loading"
@@ -293,6 +300,13 @@ onMounted(() => {
                 >
                   Generate
                 </BaseButton>
+                <router-link
+                  v-else-if="actions?.record_payment && row.data.is_generated && row.data.outstanding_amount > 0"
+                  :to="`/admin/payments/${row.data.invoice_id}/create`"
+                  class="text-sm font-medium text-primary-600 hover:text-primary-700"
+                >
+                  Record payment
+                </router-link>
                 <span v-else-if="row.data.is_generated" class="text-sm text-muted">Generated</span>
               </template>
             </BaseTable>
@@ -310,10 +324,10 @@ onMounted(() => {
                 <span
                   :class="[
                     'inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium',
-                    statusClass(plan.status),
+                    statusClass(plan.state),
                   ]"
                 >
-                  {{ statusLabel(plan.status) }}
+                  {{ statusLabel(plan.state) }}
                 </span>
               </dd>
             </div>

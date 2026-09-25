@@ -9,7 +9,9 @@ use Illuminate\Http\Resources\Json\JsonResource;
 use Modules\PaymentPlan\Contracts\Host\CustomerReader;
 use Modules\PaymentPlan\Contracts\Host\InvoiceReader;
 use Modules\PaymentPlan\Models\PaymentPlan;
+use Modules\PaymentPlan\Services\PaymentPlanActionService;
 use Modules\PaymentPlan\Services\PaymentPlanBalanceService;
+use Modules\PaymentPlan\Services\PaymentPlanService;
 
 class PaymentPlanResource extends JsonResource
 {
@@ -21,6 +23,9 @@ class PaymentPlanResource extends JsonResource
         $invoiceReader = app(InvoiceReader::class);
         $customerReader = app(CustomerReader::class);
         $balanceService = app(PaymentPlanBalanceService::class);
+        $paymentPlanService = app(PaymentPlanService::class);
+        $actionService = app(PaymentPlanActionService::class);
+        $user = $request->user();
         $customer = $customerReader->getCustomer($companyId, (int) $plan->customer_id);
         $originalInvoice = $invoiceReader->getInvoice($companyId, (int) $plan->original_invoice_id);
         $progress = $balanceService->calculateFinancialProgress($plan);
@@ -32,6 +37,7 @@ class PaymentPlanResource extends JsonResource
             'id' => $plan->id,
             'reference' => $plan->reference,
             'status' => $plan->status,
+            'state' => $actionService->state($plan),
             'customer' => $customer,
             'original_invoice' => $originalInvoice,
             'original_amount' => $plan->original_amount,
@@ -51,6 +57,12 @@ class PaymentPlanResource extends JsonResource
             'cancelled_at' => $plan->cancelled_at?->toISOString(),
             'created_at' => $plan->created_at?->toISOString(),
             'updated_at' => $plan->updated_at?->toISOString(),
+            'can_confirm' => $user?->can('confirm', $plan) ?? false,
+            'can_edit_financials' => ($user?->can('update', $plan) ?? false)
+                && $paymentPlanService->canEditFinancials($plan),
+            'can_cancel' => $user?->can('cancel', $plan) ?? false,
+            'can_generate_invoice' => $user?->can('generateInvoice', $plan) ?? false,
+            'actions' => $actionService->actionsFor($plan, $user),
             'financial_progress' => [
                 'paid' => $progress['paid'],
                 'outstanding' => $progress['outstanding'],

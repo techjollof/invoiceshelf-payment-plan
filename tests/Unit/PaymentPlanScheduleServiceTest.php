@@ -115,7 +115,7 @@ class PaymentPlanScheduleServiceTest extends TestCase
         ];
 
         $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessage('does not match financed total');
+        $this->expectExceptionMessage('must equal financed total');
         $this->service->validateManualSchedule($installments, 100000);
     }
 
@@ -127,7 +127,7 @@ class PaymentPlanScheduleServiceTest extends TestCase
         ];
 
         $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessage('does not match financed total');
+        $this->expectExceptionMessage('cannot exceed financed total');
         $this->service->validateManualSchedule($installments, 100000);
     }
 

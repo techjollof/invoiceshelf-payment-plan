@@ -60,9 +60,16 @@ class PaymentPlanScheduleService
     {
         $total = array_reduce($installments, fn ($carry, $inst) => $carry + $inst['amount'], 0);
 
-        if ($total !== $financedTotal) {
+        if ($total > $financedTotal) {
             throw new \InvalidArgumentException(
-                'Manual schedule total does not match financed total. '.
+                'Manual schedule total cannot exceed financed total. '.
+                "Financed total: {$financedTotal}, Got: {$total}"
+            );
+        }
+
+        if ($total < $financedTotal) {
+            throw new \InvalidArgumentException(
+                'Manual schedule total must equal financed total. '.
                 "Expected: {$financedTotal}, Got: {$total}"
             );
         }

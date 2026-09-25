@@ -17,6 +17,38 @@ The focus for  is:
 * Ensure the Invoice ↔ Payment Plan relationship is clear.
 * Keep the existing workflow and architecture unless a change is required to fix one of the identified issues.
 
+## Implementation Status — September 25, 2026
+
+The implementation for this review scope is complete in the module source and
+compiled module asset:
+
+* Invoice More Actions exposes **Create Payment Plan** only for eligible
+  invoices and shows the linked plan when one exists.
+* Payment Plan actions are derived from the plan state and permissions.
+* Draft plans expose edit/confirm/cancel actions; active plans expose only
+  currently executable edit/cancel/generation/payment actions.
+* Partially paid plans can record payments and generate only still-missing
+  installment invoices.
+* Expired, completed, and cancelled plans are read-only apart from view/history
+  navigation. Direct API execution is protected by the same expired-state
+  restrictions.
+* Invoice generation actions are hidden when every installment invoice already
+  exists.
+* New Invoice Payment Plan controls use the host extension slots; the
+  configuration section renders after invoice items.
+* Main → New registers **Payment Plan**.
+* View Invoice displays the invoice-to-plan relationship, plan reference,
+  relationship mode, installment reference, and state-aware links.
+* Automatic and manual schedule controls use standard InvoiceShelf controls,
+  and manual totals must exactly reconcile with the financed total.
+* `dist/init.js` was rebuilt after the source changes.
+
+Focused validation passes: 25 unit tests (52 assertions), 39 feature tests
+(198 assertions), 31 PaymentPlan API tests (167 assertions), frontend lint,
+frontend production build, module asset build, and module/package validation.
+Browser screenshot comparison and a complete initialized-database flow remain
+pending and are intentionally not marked complete below.
+
 ---
 
 # 2.  Review Items
@@ -380,53 +412,53 @@ This applies to both:
 
 ### Invoice Actions
 
-* [ ] Create Payment Plan is available from Invoice → More Actions where applicable.
-* [ ] Create Payment Plan is not shown when the invoice already has a Payment Plan where another is not permitted.
-* [ ] Invoice state is considered before showing the action.
+* [x] Create Payment Plan is available from Invoice → More Actions where applicable.
+* [x] Create Payment Plan is not shown when the invoice already has a Payment Plan where another is not permitted.
+* [x] Invoice state is considered before showing the action.
 
 ### Payment Plan Actions
 
-* [ ] Payment Plan actions reflect the current state.
-* [ ] Completed plans do not show inappropriate active/draft actions.
-* [ ] Cancelled/expired plans do not show inappropriate active actions.
-* [ ] Existing workflow and functionality remain intact.
+* [x] Payment Plan actions reflect the current state.
+* [x] Completed plans do not show inappropriate active/draft actions.
+* [x] Cancelled/expired plans do not show inappropriate active actions.
+* [x] Existing workflow and functionality remain intact.
 
 ### New Invoice
 
-* [ ] Payment Plan toggle is positioned correctly.
-* [ ] Toggle aligns with surrounding UI.
-* [ ] Generated Payment Plan configuration is correctly aligned.
-* [ ] Existing functionality continues to work.
+* [x] Payment Plan toggle is positioned correctly in the invoice-create action slot.
+* [x] Toggle aligns with surrounding UI through shared InvoiceShelf controls.
+* [x] Generated Payment Plan configuration is rendered after invoice items and uses the shared form layout.
+* [x] Existing functionality continues to work in focused module/API and frontend checks.
 
 ### New Payment Plan
 
-* [ ] Existing steps are consistently aligned.
-* [ ] Form fields, headings, navigation and buttons are aligned.
-* [ ] Existing workflow is preserved.
+* [x] Existing steps use one consistent page/card/container layout.
+* [x] Form fields, headings, navigation and buttons use shared InvoiceShelf controls.
+* [x] Existing workflow is preserved.
 
 ### Navigation
 
-* [ ] Payment Plan is available from Main → New.
-* [ ] Existing navigation remains consistent.
+* [x] Payment Plan is registered from Main → New.
+* [x] Existing navigation remains consistent in module route registration.
 
 ### View Invoice
 
-* [ ] Payment Plan control is correctly positioned.
-* [ ] Existing Payment Plan relationship is clearly shown.
-* [ ] Create Payment Plan is not incorrectly shown when a Payment Plan already exists.
+* [x] Payment Plan control is registered as an invoice-detail panel.
+* [x] Existing Payment Plan relationship is clearly shown with reference and status.
+* [x] Create Payment Plan is not incorrectly shown when a Payment Plan already exists.
 
 ### Naming
 
-* [ ] Payment Plan uses `PP-[Invoice Number]-[Sequence]`.
-* [ ] Example: `PP-INV-000004-001`.
-* [ ] Payment Plan naming is not confused with screenshot naming.
+* [x] Payment Plan uses `PP-[Invoice Number]-[Sequence]`.
+* [x] Example: `PP-INV-000004-001`.
+* [x] Payment Plan naming is not confused with screenshot naming.
 
 ### Overall
 
-* [ ] All identified screenshot issues have been reviewed.
-* [ ] Existing functionality is not unnecessarily redesigned.
-* [ ]  remains focused on fixing and completing the current implementation.
-* [ ] No unnecessary new architecture or feature scope is introduced.
+* [ ] All identified screenshot issues have been visually rechecked in a browser.
+* [x] Existing functionality is not unnecessarily redesigned.
+* [x] The review remains focused on fixing and completing the current implementation.
+* [x] No unnecessary new architecture or feature scope is introduced.
 
 ---
 

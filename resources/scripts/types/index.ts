@@ -2,6 +2,7 @@ export interface PaymentPlan {
   id: number;
   reference: string;
   status: 'draft' | 'active' | 'completed' | 'cancelled';
+  state: 'draft' | 'active' | 'partially_paid' | 'completed' | 'cancelled' | 'expired';
   customer: {
     id: number;
     name: string;
@@ -32,6 +33,19 @@ export interface PaymentPlan {
   cancelled_at: string | null;
   created_at: string;
   updated_at: string;
+  can_confirm: boolean;
+  can_edit_financials: boolean;
+  can_cancel: boolean;
+  can_generate_invoice: boolean;
+  actions: {
+    view: boolean;
+    edit: boolean;
+    confirm: boolean;
+    cancel: boolean;
+    generate_invoice: boolean;
+    record_payment: boolean;
+    view_history: boolean;
+  };
   financial_progress: {
     paid: number;
     outstanding: number;
@@ -57,8 +71,10 @@ export interface Invoice {
   invoice_number: string
   total: number
   due_amount: number
+  status?: string
   paid_status: string
   type?: string
+  related_invoice_id?: number | null
   customer?: {
     name?: string
     currency?: InvoiceCurrency
@@ -128,8 +144,8 @@ export interface PaymentPlanProgress {
 }
 
 export interface InstallmentGenerationResult {
-  installment_id: number;
-  installment_number: number;
+  installment_id?: number;
+  installment_number?: number;
   invoice?: {
     id: number;
     invoice_number: string;

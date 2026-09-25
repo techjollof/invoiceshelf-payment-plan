@@ -32,7 +32,11 @@ const plans = computed<PaymentPlanRow[]>(() => {
 
   return store.plans
     .filter((plan) => {
-      if (statusFilter.value !== 'ALL' && plan.status !== statusFilter.value) {
+      if (
+        statusFilter.value !== 'ALL'
+        && plan.status !== statusFilter.value
+        && plan.state !== statusFilter.value
+      ) {
         return false
       }
 
@@ -75,6 +79,12 @@ const columns = [
   { key: 'progress', label: 'Progress', sortable: false },
   { key: 'status_badge', label: 'Status', sortable: false },
   { key: 'created_at', label: 'Created', tdClass: 'text-right', sortable: false },
+  {
+    key: 'actions',
+    label: '',
+    sortable: false,
+    tdClass: 'text-right ps-0',
+  },
 ]
 
 function formatDate(dateString: string | null): string {
@@ -90,6 +100,8 @@ function statusClass(status: string): string {
   const classes: Record<string, string> = {
     draft: 'bg-surface-muted text-muted',
     active: 'bg-primary-100 text-primary-700',
+    partially_paid: 'bg-alert-warning-bg text-alert-warning-text',
+    expired: 'bg-alert-error-bg text-alert-error-text',
     completed: 'bg-alert-success-bg text-alert-success-text',
     cancelled: 'bg-alert-error-bg text-alert-error-text',
   }
@@ -105,6 +117,25 @@ async function loadPlans(page = 1): Promise<void> {
   })
 }
 
+async function confirmPlan(plan: PaymentPlan): Promise<void> {
+  await store.confirmPlan(plan.id)
+  await loadPlans(store.pagination.current_page)
+}
+
+async function generateInvoices(plan: PaymentPlan): Promise<void> {
+  await store.generateBatchInvoices(plan.id)
+  await loadPlans(store.pagination.current_page)
+}
+
+async function cancelPlan(plan: PaymentPlan): Promise<void> {
+  if (!window.confirm(`Cancel ${plan.reference}?`)) {
+    return
+  }
+
+  await store.cancelPlan(plan.id)
+  await loadPlans(store.pagination.current_page)
+}
+
 function clearFilter(): void {
   search.value = ''
   statusFilter.value = 'ALL'
@@ -112,7 +143,7 @@ function clearFilter(): void {
 }
 
 function navigateToCreate(): void {
-  router.push('/admin/payment-plan/create')
+  router.push('/admin/modules/payment-plan/create')
 }
 
 onMounted(() => {
@@ -174,6 +205,12 @@ onMounted(() => {
       </BaseInputGroup>
     </BaseFilterWrapper>
 
+    <BaseErrorAlert
+      v-if="store.error"
+      class="mt-5"
+      :errors="[store.error]"
+    />
+
     <BaseEmptyPlaceholder
       v-if="!loading && !plans.length"
       title="No payment plans found"
@@ -199,7 +236,7 @@ onMounted(() => {
     >
       <template #cell-reference="{ row }">
         <router-link
-              :to="`/admin/payment-plan/${row.data.id}`"
+              :to="`/admin/modules/payment-plan/${row.data.id}`"
           class="font-medium text-primary-500 hover:text-primary-600"
         >
           {{ row.data.reference }}
@@ -259,15 +296,77 @@ onMounted(() => {
         <span
           :class="[
             'inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium',
-            statusClass(row.data.status),
+            statusClass(row.data.state),
           ]"
         >
-          {{ statusLabel(row.data.status) }}
+          {{ statusLabel(row.data.state) }}
         </span>
       </template>
 
       <template #cell-created_at="{ row }">
         {{ formatDate(row.data.created_at) }}
+      </template>
+
+      <template #cell-actions="{ row }">
+        <BaseDropdown :label="`Actions for ${row.data.reference}`">
+          <template #activator>
+            <span class="inline-flex h-9 w-9 items-center justify-center rounded-lg text-muted hover:bg-hover-strong hover:text-heading">
+              <BaseIcon name="EllipsisHorizontalIcon" class="h-5 w-5" />
+            </span>
+          </template>
+
+          <BaseDropdownItem :to="`/admin/modules/payment-plan/${row.data.id}`">
+            <BaseIcon
+              name="EyeIcon"
+              class="h-5 w-5 me-3 text-subtle group-hover:text-muted"
+            />
+            View
+          </BaseDropdownItem>
+
+          <BaseDropdownItem
+            v-if="row.data.actions.edit"
+            :to="`/admin/modules/payment-plan/${row.data.id}/edit`"
+          >
+            <BaseIcon
+              name="PencilIcon"
+              class="h-5 w-5 me-3 text-subtle group-hover:text-muted"
+            />
+            Edit
+          </BaseDropdownItem>
+
+          <BaseDropdownItem
+            v-if="row.data.actions.confirm"
+            @click="confirmPlan(row.data)"
+          >
+            <BaseIcon
+              name="CheckCircleIcon"
+              class="h-5 w-5 me-3 text-subtle group-hover:text-muted"
+            />
+            Confirm Plan
+          </BaseDropdownItem>
+
+          <BaseDropdownItem
+            v-if="row.data.actions.generate_invoice"
+            @click="generateInvoices(row.data)"
+          >
+            <BaseIcon
+              name="DocumentPlusIcon"
+              class="h-5 w-5 me-3 text-subtle group-hover:text-muted"
+            />
+            Generate Invoices
+          </BaseDropdownItem>
+
+          <BaseDropdownItem
+            v-if="row.data.actions.cancel"
+            @click="cancelPlan(row.data)"
+          >
+            <BaseIcon
+              name="XCircleIcon"
+              class="h-5 w-5 me-3 text-subtle group-hover:text-muted"
+            />
+            Cancel Plan
+          </BaseDropdownItem>
+        </BaseDropdown>
       </template>
     </BaseTable>
 

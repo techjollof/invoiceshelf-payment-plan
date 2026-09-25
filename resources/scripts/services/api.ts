@@ -26,69 +26,82 @@ export const paymentPlanApi = {
         searchParams.append(key, String(value));
       }
     });
-    const response = await client.get(`${BASE_PATH}?${searchParams.toString()}`);
+    const response = await client.get<{ data: PaymentPlan[]; meta?: any }>(
+      `${BASE_PATH}?${searchParams.toString()}`,
+    );
     return response.data;
   },
 
   async get(id: number): Promise<PaymentPlan> {
     const client = this.client ?? paymentPlanClient()
-    const response = await client.get(`${BASE_PATH}/${id}`);
+    const response = await client.get<{ data: PaymentPlan }>(`${BASE_PATH}/${id}`);
     return response.data.data;
   },
 
   async byInvoice(invoiceId: number): Promise<{ data: PaymentPlan[]; meta?: any }> {
     const client = this.client ?? paymentPlanClient()
-    const response = await client.get(`${BASE_PATH}/by-invoice/${invoiceId}`);
+    const response = await client.get<{ data: PaymentPlan[]; meta?: any }>(
+      `${BASE_PATH}/by-invoice/${invoiceId}`,
+    );
     return response.data;
   },
 
   async create(data: CreatePaymentPlanData): Promise<PaymentPlan> {
     const client = this.client ?? paymentPlanClient()
-    const response = await client.post(BASE_PATH, data);
+    const response = await client.post<{ data: PaymentPlan }>(BASE_PATH, data);
     return response.data.data;
   },
 
   async update(id: number, data: Partial<CreatePaymentPlanData>): Promise<PaymentPlan> {
     const client = this.client ?? paymentPlanClient()
-    const response = await client.put(`${BASE_PATH}/${id}`, data);
+    const response = await client.put<{ data: PaymentPlan }>(`${BASE_PATH}/${id}`, data);
     return response.data.data;
   },
 
   async confirm(id: number): Promise<PaymentPlan> {
     const client = this.client ?? paymentPlanClient()
-    const response = await client.post(`${BASE_PATH}/${id}/confirm`);
+    const response = await client.post<{ data: PaymentPlan }>(`${BASE_PATH}/${id}/confirm`);
     return response.data.data;
   },
 
   async cancel(id: number): Promise<{ message: string }> {
     const client = this.client ?? paymentPlanClient()
-    const response = await client.post(`${BASE_PATH}/${id}/cancel`);
+    const response = await client.post<{ message: string }>(`${BASE_PATH}/${id}/cancel`);
     return response.data;
   },
 
   async getProgress(id: number): Promise<PaymentPlanProgress> {
     const client = this.client ?? paymentPlanClient()
-    const response = await client.get(`${BASE_PATH}/${id}/progress`);
+    const response = await client.get<PaymentPlanProgress>(`${BASE_PATH}/${id}/progress`);
     return response.data;
   },
 
   async listInstallments(paymentPlanId: number): Promise<PaymentPlanInstallment[]> {
     const client = this.client ?? paymentPlanClient()
-    const response = await client.get(`${BASE_PATH}/${paymentPlanId}/installments`);
-    return response.data.data || response.data;
+    const response = await client.get<{
+      data?: PaymentPlanInstallment[]
+    } | PaymentPlanInstallment[]>(`${BASE_PATH}/${paymentPlanId}/installments`);
+    return Array.isArray(response.data) ? response.data : (response.data.data ?? []);
   },
 
   async generateInvoice(paymentPlanId: number, installmentId: number): Promise<InstallmentGenerationResult> {
     const client = this.client ?? paymentPlanClient()
-    const response = await client.post(
+    const response = await client.post<{
+      message: string
+      invoice: InstallmentGenerationResult['invoice']
+    }>(
       `${BASE_PATH}/${paymentPlanId}/installments/${installmentId}/generate-invoice`
     );
-    return response.data;
+    return {
+      invoice: response.data.invoice,
+    };
   },
 
   async generateBatchInvoices(paymentPlanId: number): Promise<{ results: InstallmentGenerationResult[] }> {
     const client = this.client ?? paymentPlanClient()
-    const response = await client.post(`${BASE_PATH}/${paymentPlanId}/installments/generate-batch`);
+    const response = await client.post<{ results: InstallmentGenerationResult[] }>(
+      `${BASE_PATH}/${paymentPlanId}/installments/generate-batch`,
+    );
     return response.data;
   },
 };

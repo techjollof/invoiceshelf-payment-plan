@@ -120,8 +120,10 @@ class UpdatePaymentPlanRequest extends FormRequest
 
             $manualTotal = array_sum(array_map(fn ($installment) => (int) ($installment['amount'] ?? 0), $installments));
 
-            if ($manualTotal !== $financedTotal) {
-                $validator->errors()->add('installments', 'Manual schedule total must match financed total.');
+            if ($manualTotal > $financedTotal) {
+                $validator->errors()->add('installments', 'Manual schedule total cannot exceed financed total.');
+            } elseif ($manualTotal < $financedTotal) {
+                $validator->errors()->add('installments', 'Manual schedule total must equal financed total.');
             }
         });
     }

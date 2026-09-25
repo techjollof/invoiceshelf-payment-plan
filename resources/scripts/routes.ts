@@ -9,56 +9,35 @@ import PaymentPlanEdit from './pages/PaymentPlanEdit.vue'
 import PaymentPlansList from './pages/PaymentPlansList.vue'
 
 export function registerPaymentPlanPages(extensions: PaymentPlanExtensionApi): void {
-  const meta = (ability: string) => ({
-    ability,
-    requiresAuth: true,
-    extensionModule: 'payment-plan',
-  })
-
-  extensions.router.addRoute('admin', {
-    path: 'payment-plan',
-    name: 'extension.page.payment-plan.payment-plans-list',
-    props: true,
+  extensions.registerPage({
+    id: 'payment-plans-list',
+    module: 'payment-plan',
+    path: '',
     component: markRaw(PaymentPlansList),
-    meta: meta('payment-plan:view'),
+    meta: { ability: 'payment-plan:view' },
   })
 
-  extensions.router.addRoute('admin', {
-    path: 'payment-plan/create',
-    name: 'extension.page.payment-plan.payment-plans-create',
-    props: true,
+  extensions.registerPage({
+    id: 'payment-plans-create',
+    module: 'payment-plan',
+    path: 'create',
     component: markRaw(PaymentPlanCreate),
-    meta: meta('payment-plan:create'),
+    meta: { ability: 'payment-plan:create' },
   })
 
-  extensions.router.addRoute('admin', {
-    path: 'payment-plan/:id',
-    name: 'extension.page.payment-plan.payment-plans-detail',
-    props: true,
+  extensions.registerPage({
+    id: 'payment-plans-detail',
+    module: 'payment-plan',
+    path: ':id',
     component: markRaw(PaymentPlanDetail),
-    meta: meta('payment-plan:view'),
+    meta: { ability: 'payment-plan:view' },
   })
 
-  extensions.router.addRoute('admin', {
-    path: 'payment-plan/:id/edit',
-    name: 'extension.page.payment-plan.payment-plans-edit',
-    props: true,
+  extensions.registerPage({
+    id: 'payment-plans-edit',
+    module: 'payment-plan',
+    path: ':id/edit',
     component: markRaw(PaymentPlanEdit),
-    meta: meta('payment-plan:update'),
-  })
-
-  extensions.router.addRoute('admin', {
-    path: 'modules/payment-plan/:pathMatch(.*)*',
-    redirect: (to) => {
-      const suffix = Array.isArray(to.params.pathMatch)
-        ? to.params.pathMatch.join('/')
-        : String(to.params.pathMatch ?? '')
-
-      return {
-        path: `/admin/payment-plan${suffix ? `/${suffix}` : ''}`,
-        query: to.query,
-        hash: to.hash,
-      }
-    },
+    meta: { ability: 'payment-plan:update' },
   })
 }

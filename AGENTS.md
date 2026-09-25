@@ -238,7 +238,7 @@ Example:
 ```text
 Payment Plan Installment 1 of 6
 Original Invoice: INV-00025
-Payment Plan: PP-00001
+Payment Plan: PP-INV-00025-001
 ```
 
 Conceptually:
@@ -284,15 +284,21 @@ and:
 payment_plan_installments.invoice_id
 ```
 
-Do **not** use:
+These module tables remain the authoritative Payment Plan relationship.
+
+Generated installment invoices support two relationship modes:
 
 ```text
-invoices.related_invoice_id
+child        -> invoices.related_invoice_id = original invoice ID
+independent  -> invoices.related_invoice_id = null
 ```
 
-for Payment Plans.
-
-That existing field is associated with InvoiceShelf credit-note relationships.
+The host `related_invoice_id` field is supplementary and must never replace
+`payment_plans.original_invoice_id` or
+`payment_plan_installments.invoice_id`. Use it only for the explicit child
+invoice mode. Preserve InvoiceShelf credit-note behavior by keeping generated
+installments as normal `INVOICE` documents and never interpreting a credit
+note relationship as a Payment Plan link.
 
 ---
 
