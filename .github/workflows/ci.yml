@@ -1,0 +1,123 @@
+name: Payment Plan CI
+
+on:
+  push:
+    branches:
+      - dev
+      - staging
+      - main
+  pull_request:
+    branches:
+      - dev
+      - staging
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: payment-plan-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  module-validation:
+    name: Module validation
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out module
+        uses: actions/checkout@v6
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          coverage: none
+          tools: composer
+
+      - name: Validate Composer metadata
+        run: composer validate --no-check-publish --strict
+
+      - name: Validate JSON metadata
+        run: |
+          php -r 'json_decode(file_get_contents("module.json"), true, 512, JSON_THROW_ON_ERROR);'
+          php -r 'json_decode(file_get_contents("composer.json"), true, 512, JSON_THROW_ON_ERROR);'
+
+      - name: Check PHP syntax
+        shell: bash
+        run: |
+          find src database tests -type f -name '*.php' -print0 \
+            | xargs -0 -n1 php -l
+
+      - name: Check required module asset
+        run: test -s dist/init.js
+
+  host-integration:
+    name: InvoiceShelf host integration
+    runs-on: ubuntu-latest
+    needs: module-validation
+
+    steps:
+      - name: Check out Payment Plan module
+        uses: actions/checkout@v6
+        with:
+          path: payment-plan
+
+      - name: Check out InvoiceShelf host
+        uses: actions/checkout@v6
+        with:
+          repository: InvoiceShelf/InvoiceShelf
+          ref: 3.x
+          path: invoiceshelf
+
+      - name: Install PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: bcmath, curl, dom, gd, imagick, json, libxml, mbstring, pcntl, pdo, pdo_sqlite, zip
+          coverage: none
+          tools: composer
+
+      - name: Install InvoiceShelf dependencies
+        working-directory: invoiceshelf
+        run: composer install --no-interaction --prefer-dist --no-progress
+
+      - name: Install Payment Plan module into host
+        shell: bash
+        run: |
+          rm -rf invoiceshelf/Modules/PaymentPlan
+          mkdir -p invoiceshelf/Modules/PaymentPlan
+          rsync -a --delete \
+            --exclude='.git' \
+            --exclude='.kilo' \
+            payment-plan/ invoiceshelf/Modules/PaymentPlan/
+
+      - name: Prepare host test environment
+        working-directory: invoiceshelf
+        run: |
+          cp .env.example .env
+          php artisan key:generate --no-interaction
+          composer dump-autoload --no-interaction
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: invoiceshelf/pnpm-lock.yaml
+
+      - name: Install InvoiceShelf frontend dependencies
+        working-directory: invoiceshelf
+        run: pnpm install --frozen-lockfile
+
+      - name: Build Payment Plan frontend asset
+        working-directory: invoiceshelf
+        run: pnpm exec vite --config Modules/PaymentPlan/vite.config.mjs build
+
+      - name: Run Payment Plan tests
+        working-directory: invoiceshelf
+        run: php artisan test --compact Modules/PaymentPlan/tests
