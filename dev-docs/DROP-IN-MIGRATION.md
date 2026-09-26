@@ -54,6 +54,11 @@ required for the module to work on an untouched host. Company settings,
 notification delivery, generated invoice delivery, and customer portal API
 serialization are also module-owned.
 
+The drop-in boundary is strict: the module must not modify InvoiceShelf core
+frontend files, host route files, host scheduler files, host Composer files, or
+the host extension runtime. Optional invoice-page contributions are consumed
+only through an official host extension contract when that contract exists.
+
 Implementation status: standalone module implementation and clean-host
 verification complete.
 

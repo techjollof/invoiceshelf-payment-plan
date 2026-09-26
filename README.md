@@ -31,6 +31,13 @@ The module owns its migrations, routes, services, actions, models, policies, fro
 
 SDK 3.4 does not expose every extension hook needed to add controls directly to InvoiceShelf's core invoice-create, invoice-detail, and customer-portal navigation views. On an untouched SDK 3.4 host, use the standalone Payment Plans page. The module remains functional without those optional inline integrations.
 
+The module never patches, replaces, or requires edits to InvoiceShelf core
+source files. Invoice-page integrations are capability-detected at runtime and
+are used only when the host exposes the matching official extension contract.
+This keeps the module drop-in safe across host updates; when a host does not
+provide a hook, the related inline control is unavailable and the standalone
+Payment Plans workflow remains supported.
+
 ## Installation
 
 Install the module through the host's normal InvoiceShelf Modules process, or place this directory at `Modules/PaymentPlan`. The module directory must include `module.json`, `composer.json`, `src/`, `database/`, `resources/`, and the compiled `dist/init.js` asset.
