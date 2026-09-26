@@ -63,7 +63,7 @@ export function resetInvoiceCreatePaymentPlanState(
     interestRate: '0',
     interestAmount: '0',
     scheduleType: settings.value?.default_schedule_mode ?? 'automatic',
-    installmentCount: 12,
+    installmentCount: settings.value?.default_installment_count ?? 12,
     frequency: settings.value?.default_frequency ?? 'monthly',
     firstDueDate,
     firstDueDateTouched: false,

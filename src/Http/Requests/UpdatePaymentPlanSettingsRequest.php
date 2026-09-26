@@ -18,11 +18,22 @@ final class UpdatePaymentPlanSettingsRequest extends FormRequest
     public function rules(): array
     {
         return [
+            'enable_payment_plans' => ['required', 'boolean'],
             'default_invoice_relationship' => ['required', Rule::in(['child', 'independent'])],
             'default_schedule_mode' => ['required', Rule::in(['automatic', 'manual'])],
+            'allowed_schedule_modes' => ['required', 'array', 'min:1'],
+            'allowed_schedule_modes.*' => ['required', Rule::in(PaymentPlanSettingsService::SCHEDULE_MODES)],
+            'allowed_invoice_relationship_modes' => ['required', 'array', 'min:1'],
+            'allowed_invoice_relationship_modes.*' => [
+                'required',
+                Rule::in(PaymentPlanSettingsService::INVOICE_RELATIONSHIP_MODES),
+            ],
+            'allowed_interest_types' => ['required', 'array', 'min:1'],
+            'allowed_interest_types.*' => ['required', Rule::in(PaymentPlanSettingsService::INTEREST_TYPES)],
             'allowed_frequencies' => ['required', 'array', 'min:1'],
             'allowed_frequencies.*' => ['required', Rule::in(PaymentPlanSettingsService::FREQUENCIES)],
             'default_frequency' => ['required', Rule::in(PaymentPlanSettingsService::FREQUENCIES)],
+            'default_installment_count' => ['required', 'integer', 'min:1', 'max:1000'],
             'default_first_due_date_rule' => [
                 'required',
                 Rule::in(['today', 'invoice_due_date', 'days_after_confirmation', 'days_after_invoice_date']),
@@ -47,6 +58,40 @@ final class UpdatePaymentPlanSettingsRequest extends FormRequest
                 'required',
                 Rule::in(PaymentPlanSettingsService::PARENT_STATUSES),
             ],
+            'show_payment_plan_panel_on_invoice_detail' => ['required', 'boolean'],
+            'show_create_payment_plan_on_invoice_create' => ['required', 'boolean'],
+            'overdue_grace_period_days' => ['required', 'integer', 'min:0', 'max:3650'],
+            'notify_before_installment_due' => ['required', 'boolean'],
+            'notify_before_installment_due_days' => ['required', 'integer', 'min:1', 'max:365'],
+            'notify_before_installment_due_recipients' => ['required', 'array', 'min:1'],
+            'notify_before_installment_due_recipients.*' => [
+                'required',
+                Rule::in(PaymentPlanSettingsService::NOTIFICATION_RECIPIENTS),
+            ],
+            'notify_before_installment_due_channels' => ['required', 'array', 'min:1'],
+            'notify_before_installment_due_channels.*' => [
+                'required',
+                Rule::in(PaymentPlanSettingsService::NOTIFICATION_CHANNELS),
+            ],
+            'notify_when_installment_invoice_generated' => ['required', 'boolean'],
+            'notify_when_installment_invoice_generated_recipients' => ['required', 'array', 'min:1'],
+            'notify_when_installment_invoice_generated_recipients.*' => [
+                'required',
+                Rule::in(PaymentPlanSettingsService::NOTIFICATION_RECIPIENTS),
+            ],
+            'notify_when_installment_invoice_generated_channels' => ['required', 'array', 'min:1'],
+            'notify_when_installment_invoice_generated_channels.*' => [
+                'required',
+                Rule::in(PaymentPlanSettingsService::NOTIFICATION_CHANNELS),
+            ],
+            'generated_invoice_template_source' => ['required', Rule::in(['parent', 'company_default'])],
+            'automatically_email_generated_invoices' => ['required', 'boolean'],
+            'generated_invoice_attachment' => ['required', Rule::in(['none', 'pdf'])],
+            'generated_invoice_notes_template' => ['nullable', 'string', 'max:1000'],
+            'show_payment_plans_in_customer_portal' => ['required', 'boolean'],
+            'show_future_installments_in_customer_portal' => ['required', 'boolean'],
+            'allow_customer_download_generated_invoices' => ['required', 'boolean'],
+            'show_interest_down_payment_breakdown' => ['required', 'boolean'],
         ];
     }
 
@@ -57,6 +102,28 @@ final class UpdatePaymentPlanSettingsRequest extends FormRequest
                 $validator->errors()->add(
                     'default_frequency',
                     'The default frequency must be one of the allowed frequencies.',
+                );
+            }
+
+            foreach ([
+                'default_schedule_mode' => 'allowed_schedule_modes',
+                'default_invoice_relationship' => 'allowed_invoice_relationship_modes',
+                'default_interest_type' => 'allowed_interest_types',
+            ] as $defaultKey => $allowedKey) {
+                if (! in_array($this->input($defaultKey), $this->input($allowedKey, []), true)) {
+                    $validator->errors()->add(
+                        $defaultKey,
+                        "The {$defaultKey} must be one of the allowed values.",
+                    );
+                }
+            }
+
+            if (
+                (int) $this->input('default_installment_count') > (int) $this->input('maximum_installment_count')
+            ) {
+                $validator->errors()->add(
+                    'default_installment_count',
+                    'The default installment count cannot exceed the maximum installment count.',
                 );
             }
 
@@ -92,6 +159,18 @@ final class UpdatePaymentPlanSettingsRequest extends FormRequest
                     '{PARENT_INVOICE_NUMBER}',
                 ],
                 ['{INSTALLMENT_NUMBER}'],
+            );
+            $this->validateTemplate(
+                $validator,
+                'generated_invoice_notes_template',
+                [
+                    '{INSTALLMENT_NUMBER}',
+                    '{INSTALLMENT_COUNT}',
+                    '{PLAN_REFERENCE}',
+                    '{PARENT_INVOICE_NUMBER}',
+                    '{GENERATED_INVOICE_NUMBER}',
+                ],
+                [],
             );
         });
     }

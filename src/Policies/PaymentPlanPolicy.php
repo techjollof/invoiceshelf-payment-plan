@@ -26,7 +26,14 @@ class PaymentPlanPolicy
 
     public function create(Authenticatable $user): bool
     {
-        return BouncerFacade::can(self::ABILITY_PREFIX.'create');
+        if (! BouncerFacade::can(self::ABILITY_PREFIX.'create')) {
+            return false;
+        }
+
+        $companyId = (int) request()->header('company');
+
+        return (bool) app(PaymentPlanSettingsService::class)
+            ->get($companyId, 'enable_payment_plans');
     }
 
     public function update(Authenticatable $user, PaymentPlan $paymentPlan): bool

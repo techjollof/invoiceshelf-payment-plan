@@ -8,6 +8,7 @@ import {
   resetInvoiceCreatePaymentPlanState,
   setPaymentPlanSettings,
   type PaymentPlanFrequency,
+  type PaymentPlanInterestType,
 } from '../runtime'
 import { paymentPlanApi } from '../services/api'
 import type { InvoiceCurrency } from '../types'
@@ -50,16 +51,31 @@ const minimumDownPayment = computed(() => {
   return Math.round(settings.minimum_down_payment_value * 100)
 })
 
-const interestOptions = [
+const allInterestOptions: Array<{ id: PaymentPlanInterestType; label: string }> = [
   { id: 'none', label: 'None' },
   { id: 'percentage', label: 'Percentage' },
   { id: 'fixed', label: 'Fixed amount' },
 ]
+const interestOptions = computed(() => {
+  const allowed = paymentPlanSettings()?.allowed_interest_types
+
+  return allowed?.length
+    ? allInterestOptions.filter((option) => allowed.includes(option.id))
+    : allInterestOptions
+})
+const scheduleModeOptions = computed(
+  () => paymentPlanSettings()?.allowed_schedule_modes ?? ['automatic', 'manual'],
+)
+const relationshipModeOptions = computed(
+  () => paymentPlanSettings()?.allowed_invoice_relationship_modes ?? ['child', 'independent'],
+)
 
 const canCreate = computed<boolean>(() =>
   !props.context.isEdit()
   && !props.context.isRecurring()
-  && props.context.can('payment-plan:create'),
+  && props.context.can('payment-plan:create')
+  && paymentPlanSettings()?.enable_payment_plans === true
+  && paymentPlanSettings()?.show_create_payment_plan_on_invoice_create === true,
 )
 
 const invoiceTotal = computed<number>(() => Math.max(0, Math.round(props.context.total())))
@@ -331,6 +347,7 @@ onBeforeUnmount(resetInvoiceCreatePaymentPlanState)
           </div>
           <div class="flex flex-wrap items-center gap-5">
             <BaseRadio
+              v-if="scheduleModeOptions.includes('automatic')"
               id="invoice-create-schedule-automatic"
               v-model="state.scheduleType"
               name="invoice-create-schedule-type"
@@ -338,6 +355,7 @@ onBeforeUnmount(resetInvoiceCreatePaymentPlanState)
               label="Automatic"
             />
             <BaseRadio
+              v-if="scheduleModeOptions.includes('manual')"
               id="invoice-create-schedule-manual"
               v-model="state.scheduleType"
               name="invoice-create-schedule-type"
@@ -474,6 +492,7 @@ onBeforeUnmount(resetInvoiceCreatePaymentPlanState)
           <h3 class="text-sm font-semibold text-heading">Generated invoice relationship</h3>
           <div class="mt-3 flex flex-wrap gap-x-5 gap-y-3">
             <BaseRadio
+              v-if="relationshipModeOptions.includes('child')"
               id="invoice-create-generation-child"
               v-model="state.invoiceGenerationMode"
               name="invoice-create-generation-mode"
@@ -481,6 +500,7 @@ onBeforeUnmount(resetInvoiceCreatePaymentPlanState)
               label="Child invoice of parent"
             />
             <BaseRadio
+              v-if="relationshipModeOptions.includes('independent')"
               id="invoice-create-generation-independent"
               v-model="state.invoiceGenerationMode"
               name="invoice-create-generation-mode"

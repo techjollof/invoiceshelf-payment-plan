@@ -25,6 +25,7 @@ interface InvoiceReader
      *     status:string|null,
      *     paid_status:string|null,
      *     related_invoice_id:int|null,
+     *     invoice_pdf_url:string|null,
      *     total:int,
      *     due_amount:int
      * }|null

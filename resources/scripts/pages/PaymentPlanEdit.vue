@@ -70,6 +70,15 @@ const frequencyOptions = computed(() => {
     (option) => allowed.includes(option.id) || option.id === form.frequency,
   )
 })
+const scheduleModeOptions = computed(
+  () => settings.value?.allowed_schedule_modes ?? ['automatic', 'manual'],
+)
+const relationshipModeOptions = computed(
+  () => settings.value?.allowed_invoice_relationship_modes ?? ['child', 'independent'],
+)
+const interestTypeOptions = computed(
+  () => settings.value?.allowed_interest_types ?? ['none', 'percentage', 'fixed'],
+)
 const maximumInterestPercentage = computed(() =>
   Math.max(
     settings.value?.maximum_interest_percentage ?? 100,
@@ -288,9 +297,10 @@ watch(
 
         <section v-if="plan.actions.edit" class="space-y-4 border-t border-line-default pt-6">
           <h3 class="text-base font-semibold text-heading">Interest</h3>
-          <BaseRadio id="edit-interest-none" v-model="form.interest_type" name="interest" value="none" label="None" />
+          <BaseRadio v-if="interestTypeOptions.includes('none')" id="edit-interest-none" v-model="form.interest_type" name="interest" value="none" label="None" />
           <div class="flex flex-wrap items-end gap-3">
             <BaseRadio
+              v-if="interestTypeOptions.includes('percentage')"
               id="edit-interest-percentage"
               v-model="form.interest_type"
               name="interest"
@@ -310,6 +320,7 @@ watch(
           </div>
           <div class="flex flex-wrap items-end gap-3">
             <BaseRadio
+              v-if="interestTypeOptions.includes('fixed')"
               id="edit-interest-fixed"
               v-model="form.interest_type"
               name="interest"
@@ -325,6 +336,7 @@ watch(
         <section v-if="plan.actions.edit" class="space-y-4 border-t border-line-default pt-6">
           <h3 class="text-base font-semibold text-heading">Schedule</h3>
           <BaseRadio
+            v-if="scheduleModeOptions.includes('automatic')"
             id="edit-schedule-automatic"
             v-model="form.schedule_type"
             name="schedule"
@@ -352,6 +364,7 @@ watch(
           </div>
 
           <BaseRadio
+            v-if="scheduleModeOptions.includes('manual')"
             id="edit-schedule-manual"
             v-model="form.schedule_type"
             name="schedule"
@@ -436,6 +449,7 @@ watch(
         <section v-if="plan.actions.edit" class="space-y-3 border-t border-line-default pt-6">
           <h3 class="text-base font-semibold text-heading">Generated invoice relationship</h3>
           <BaseRadio
+            v-if="relationshipModeOptions.includes('child')"
             id="edit-invoice-generation-child"
             v-model="form.invoice_generation_mode"
             name="invoice-generation-mode"
@@ -443,6 +457,7 @@ watch(
             label="Child invoice of parent"
           />
           <BaseRadio
+            v-if="relationshipModeOptions.includes('independent')"
             id="edit-invoice-generation-independent"
             v-model="form.invoice_generation_mode"
             name="invoice-generation-mode"

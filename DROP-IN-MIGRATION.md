@@ -1,7 +1,7 @@
 # Payment Plan Drop-in Migration
 
 Date started: 2026-09-24
-Last verified: 2026-09-25
+Last verified: 2026-09-26
 Verified source: the current standalone `Modules/PaymentPlan` working tree and
 its committed `dist/init.js`
 
@@ -23,6 +23,10 @@ The migration must preserve the current Payment Plan behavior:
 - duplicate prevention and idempotent invoice generation
 - multi-company isolation and permissions
 - scheduled installment invoice generation
+- company-scoped end-user settings and guardrails
+- generated invoice email/PDF delivery controls
+- due-date and generated-invoice notifications
+- customer portal payment-plan API visibility controls
 - standalone invoice selection and detail links
 - optional invoice-create and invoice-detail integrations when the host exposes
   those extension hooks
@@ -46,7 +50,9 @@ normal InvoiceShelf invoices without requiring parent-repository bindings.
 The module owns its pages, API, migrations, permissions, scheduler
 registration, and invoice-generation path. Inline invoice-create and
 invoice-detail contributions are detected and used when available, but are not
-required for the module to work on an untouched host.
+required for the module to work on an untouched host. Company settings,
+notification delivery, generated invoice delivery, and customer portal API
+serialization are also module-owned.
 
 Implementation status: standalone module implementation and clean-host
 verification complete.
@@ -91,6 +97,9 @@ The module contains its own host compatibility adapters:
 - [complete] `src/Infrastructure/Host/CustomerReaderAdapter.php`
 - [complete] `src/Infrastructure/Host/InvoiceReaderAdapter.php`
 - [complete] `src/Infrastructure/Host/InvoiceCreatorAdapter.php`
+- [complete] `src/Infrastructure/Host/CompanyContextAdapter.php`
+- [complete] `src/Infrastructure/Host/InvoiceDeliveryAdapter.php`
+- [complete] `src/Infrastructure/Host/NotificationRecipientReaderAdapter.php`
 
 These adapters use stable InvoiceShelf 3.x application services internally.
 They are module-owned and are loaded only when the module is enabled.
@@ -127,6 +136,9 @@ Current contracts:
 - [complete] `Modules\PaymentPlan\Contracts\Host\CustomerReader`
 - [complete] `Modules\PaymentPlan\Contracts\Host\InvoiceReader`
 - [complete] `Modules\PaymentPlan\Contracts\Host\InvoiceCreator`
+- [complete] `Modules\PaymentPlan\Contracts\Host\CompanyContext`
+- [complete] `Modules\PaymentPlan\Contracts\Host\InvoiceDelivery`
+- [complete] `Modules\PaymentPlan\Contracts\Host\NotificationRecipientReader`
 
 - [complete] Bind the module contracts to module-owned InvoiceShelf adapters.
 - [complete] Keep host bindings out of the parent repository.
@@ -166,6 +178,7 @@ Status: complete
 
 - [complete] Register scheduled installment generation from
   `PaymentPlanServiceProvider` when the module is enabled.
+- [complete] Run due-date reminder delivery from the same daily command.
 - [complete] Remove the Payment Plan schedule entry from `routes/console.php`.
 
 ### Phase 5: Remove host-specific Payment Plan code
@@ -199,6 +212,10 @@ InvoiceShelf installation:
 8. [complete] confirm, generate, and pay a plan
 9. [complete] verify scheduled invoice generation
 10. [complete] uninstall with and without module data cleanup
+11. [complete] verify company settings and server-side guardrails
+12. [complete] verify generated invoice delivery and notification
+    de-duplication
+13. [complete] verify customer portal API isolation and visibility controls
 
 Verification environment and evidence, September 25, 2026:
 
@@ -211,7 +228,7 @@ Verification environment and evidence, September 25, 2026:
   nested Git metadata was not copied
 - Module discovery: `PaymentPlan` was discovered, enabled, and registered as
   installed
-- Module database: all three module migrations were present and current
+- Module database: all four module migrations were present and current
 - Permissions: all five `payment-plan:*` abilities were created and granted to
   the company owner
 - Backend surface: all 11 Payment Plan API routes loaded
@@ -260,6 +277,7 @@ Existing module tables remain owned by the Payment Plan package:
 
 - [complete] `payment_plans`
 - [complete] `payment_plan_installments`
+- [complete] `payment_plan_notification_deliveries`
 
 - [complete] Existing rows must remain available after the host integration is
   moved.

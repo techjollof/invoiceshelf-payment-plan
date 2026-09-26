@@ -97,6 +97,7 @@ export interface PaymentPlanExtensionApi {
     priority?: number
     component: unknown
     props?: Record<string, unknown>
+    visible?: () => boolean
   }) => () => void
   registerInvoiceCreateSaveHook?: (
     contribution: InvoiceCreateSaveHookContribution,
@@ -106,6 +107,7 @@ export interface PaymentPlanExtensionApi {
     priority?: number
     component: unknown
     props?: Record<string, unknown>
+    visible?: () => boolean
   }) => () => void
   notify(
     type: 'success' | 'error' | 'warning' | 'info',

@@ -15,14 +15,29 @@ final class PaymentPlanSettingsService
 
     public const PARENT_STATUSES = ['SENT', 'VIEWED', 'PARTIALLY_PAID'];
 
+    public const SCHEDULE_MODES = ['automatic', 'manual'];
+
+    public const INVOICE_RELATIONSHIP_MODES = ['child', 'independent'];
+
+    public const INTEREST_TYPES = ['none', 'percentage', 'fixed'];
+
+    public const NOTIFICATION_RECIPIENTS = ['customer', 'company_users'];
+
+    public const NOTIFICATION_CHANNELS = ['email', 'in_app'];
+
     /**
      * @var array<string, mixed>
      */
     private const DEFAULTS = [
+        'enable_payment_plans' => true,
         'default_invoice_relationship' => 'child',
         'default_schedule_mode' => 'automatic',
+        'allowed_schedule_modes' => self::SCHEDULE_MODES,
+        'allowed_invoice_relationship_modes' => self::INVOICE_RELATIONSHIP_MODES,
+        'allowed_interest_types' => self::INTEREST_TYPES,
         'allowed_frequencies' => self::FREQUENCIES,
         'default_frequency' => 'monthly',
+        'default_installment_count' => 12,
         'default_first_due_date_rule' => 'invoice_due_date',
         'default_first_due_date_days' => 0,
         'default_interest_type' => 'none',
@@ -40,6 +55,24 @@ final class PaymentPlanSettingsService
         'allow_editing_active_plans' => true,
         'allow_cancelling_active_plans' => true,
         'allowed_parent_invoice_statuses' => self::PARENT_STATUSES,
+        'show_payment_plan_panel_on_invoice_detail' => true,
+        'show_create_payment_plan_on_invoice_create' => true,
+        'overdue_grace_period_days' => 0,
+        'notify_before_installment_due' => false,
+        'notify_before_installment_due_days' => 3,
+        'notify_before_installment_due_recipients' => ['customer'],
+        'notify_before_installment_due_channels' => ['email'],
+        'notify_when_installment_invoice_generated' => false,
+        'notify_when_installment_invoice_generated_recipients' => ['customer'],
+        'notify_when_installment_invoice_generated_channels' => ['email'],
+        'generated_invoice_template_source' => 'parent',
+        'automatically_email_generated_invoices' => false,
+        'generated_invoice_attachment' => 'none',
+        'generated_invoice_notes_template' => '',
+        'show_payment_plans_in_customer_portal' => false,
+        'show_future_installments_in_customer_portal' => true,
+        'allow_customer_download_generated_invoices' => true,
+        'show_interest_down_payment_breakdown' => true,
     ];
 
     public function __construct(
@@ -69,6 +102,58 @@ final class PaymentPlanSettingsService
         if (! in_array($values['default_frequency'], $values['allowed_frequencies'], true)) {
             $values['default_frequency'] = $values['allowed_frequencies'][0];
         }
+
+        $values['allowed_schedule_modes'] = $this->allowed(
+            $values['allowed_schedule_modes'],
+            self::SCHEDULE_MODES,
+        );
+        $values['allowed_invoice_relationship_modes'] = $this->allowed(
+            $values['allowed_invoice_relationship_modes'],
+            self::INVOICE_RELATIONSHIP_MODES,
+        );
+        $values['allowed_interest_types'] = $this->allowed(
+            $values['allowed_interest_types'],
+            self::INTEREST_TYPES,
+        );
+        $values['notify_before_installment_due_recipients'] = $this->allowed(
+            $values['notify_before_installment_due_recipients'],
+            self::NOTIFICATION_RECIPIENTS,
+        );
+        $values['notify_before_installment_due_channels'] = $this->allowed(
+            $values['notify_before_installment_due_channels'],
+            self::NOTIFICATION_CHANNELS,
+        );
+        $values['notify_when_installment_invoice_generated_recipients'] = $this->allowed(
+            $values['notify_when_installment_invoice_generated_recipients'],
+            self::NOTIFICATION_RECIPIENTS,
+        );
+        $values['notify_when_installment_invoice_generated_channels'] = $this->allowed(
+            $values['notify_when_installment_invoice_generated_channels'],
+            self::NOTIFICATION_CHANNELS,
+        );
+
+        if (! in_array($values['default_schedule_mode'], $values['allowed_schedule_modes'], true)) {
+            $values['default_schedule_mode'] = $values['allowed_schedule_modes'][0];
+        }
+
+        if (
+            ! in_array(
+                $values['default_invoice_relationship'],
+                $values['allowed_invoice_relationship_modes'],
+                true,
+            )
+        ) {
+            $values['default_invoice_relationship'] = $values['allowed_invoice_relationship_modes'][0];
+        }
+
+        if (! in_array($values['default_interest_type'], $values['allowed_interest_types'], true)) {
+            $values['default_interest_type'] = $values['allowed_interest_types'][0];
+        }
+
+        $values['default_installment_count'] = min(
+            max(1, $values['default_installment_count']),
+            max(1, $values['maximum_installment_count']),
+        );
 
         return $values;
     }
@@ -198,6 +283,27 @@ final class PaymentPlanSettingsService
         );
     }
 
+    public function formatGeneratedInvoiceNotes(
+        int $companyId,
+        string $planReference,
+        string $parentInvoiceNumber,
+        string $generatedInvoiceNumber,
+        int $installmentNumber,
+        int $installmentCount,
+    ): string {
+        return $this->formatTemplate(
+            (string) $this->get($companyId, 'generated_invoice_notes_template'),
+            [
+                '{INSTALLMENT_NUMBER}' => (string) $installmentNumber,
+                '{INSTALLMENT_COUNT}' => (string) $installmentCount,
+                '{PLAN_REFERENCE}' => $planReference,
+                '{PARENT_INVOICE_NUMBER}' => $parentInvoiceNumber,
+                '{GENERATED_INVOICE_NUMBER}' => $generatedInvoiceNumber,
+            ],
+            1000,
+        );
+    }
+
     /**
      * @param  array<string, string>  $replacements
      */
@@ -247,5 +353,17 @@ final class PaymentPlanSettingsService
         }
 
         return (string) $value;
+    }
+
+    /**
+     * @param  mixed  $value
+     * @param  list<string>  $allowed
+     * @return list<string>
+     */
+    private function allowed(mixed $value, array $allowed): array
+    {
+        $filtered = array_values(array_intersect($allowed, is_array($value) ? $value : []));
+
+        return $filtered === [] ? $allowed : $filtered;
     }
 }

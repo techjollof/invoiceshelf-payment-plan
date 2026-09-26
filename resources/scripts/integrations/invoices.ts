@@ -20,7 +20,7 @@ export function registerPaymentPlanInvoiceExtensions(
     icon: 'DocumentTextIcon',
     to: '/admin/modules/payment-plan/create',
     ability: 'payment-plan:create',
-    visible: () => paymentPlanSettings() !== null,
+    visible: () => paymentPlanSettings()?.enable_payment_plans === true,
   })
 
   extensions.registerInvoiceAction?.({
@@ -62,6 +62,8 @@ export function registerPaymentPlanInvoiceExtensions(
           || context.isEdit()
           || context.isRecurring()
           || !context.can('payment-plan:create')
+          || paymentPlanSettings()?.enable_payment_plans !== true
+          || paymentPlanSettings()?.show_create_payment_plan_on_invoice_create !== true
         ) {
           return false
         }
@@ -120,6 +122,7 @@ export function registerPaymentPlanInvoiceExtensions(
       props: {
         showCreateAction: !extensions.registerInvoiceDetailAction,
       },
+      visible: () => paymentPlanSettings()?.show_payment_plan_panel_on_invoice_detail === true,
     })
   }
 }

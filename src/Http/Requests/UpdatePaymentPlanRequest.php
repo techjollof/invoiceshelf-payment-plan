@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\PaymentPlan\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 use Modules\PaymentPlan\Contracts\Host\InvoiceReader;
 use Modules\PaymentPlan\Models\PaymentPlan;
 use Modules\PaymentPlan\Services\PaymentPlanSettingsService;
@@ -20,16 +21,37 @@ class UpdatePaymentPlanRequest extends FormRequest
 
     public function rules(): array
     {
+        $settings = app(PaymentPlanSettingsService::class)
+            ->all((int) $this->header('company'));
+
         return [
             'reference' => ['sometimes', 'string', 'max:50', 'unique:payment_plans,reference,'.$this->route('paymentPlan')?->id],
             'down_payment_amount' => ['sometimes', 'integer', 'min:0'],
-            'interest_type' => ['sometimes', 'string', 'in:none,percentage,fixed'],
-            'interest_rate' => ['sometimes', 'integer', 'min:0', 'max:10000'],
+            'interest_type' => ['sometimes', 'string', Rule::in(
+                $settings['allowed_interest_types'],
+            )],
+            'interest_rate' => [
+                'sometimes',
+                'integer',
+                'min:0',
+                'max:'.(int) round((float) $settings['maximum_interest_percentage'] * 100),
+            ],
             'interest_amount' => ['sometimes', 'integer', 'min:0'],
-            'schedule_type' => ['sometimes', 'string', 'in:automatic,manual'],
-            'invoice_generation_mode' => ['sometimes', 'string', 'in:child,independent'],
-            'installment_count' => ['sometimes', 'integer', 'min:0', 'max:1000'],
-            'frequency' => ['nullable', 'string', 'in:weekly,biweekly,monthly,quarterly'],
+            'schedule_type' => ['sometimes', 'string', Rule::in(
+                $settings['allowed_schedule_modes'],
+            )],
+            'invoice_generation_mode' => ['sometimes', 'string', Rule::in(
+                $settings['allowed_invoice_relationship_modes'],
+            )],
+            'installment_count' => [
+                'sometimes',
+                'integer',
+                'min:1',
+                'max:'.(int) $settings['maximum_installment_count'],
+            ],
+            'frequency' => ['nullable', 'string', Rule::in(
+                $settings['allowed_frequencies'],
+            )],
             'first_due_date' => ['nullable', 'date'],
             'installments' => ['nullable', 'array'],
             'installments.*.due_date' => ['required_with:installments', 'date'],
@@ -108,6 +130,33 @@ class UpdatePaymentPlanRequest extends FormRequest
             }
 
             $frequency = $this->input('frequency', $paymentPlan?->frequency);
+            if (
+                $this->has('schedule_type')
+                && ! in_array($scheduleType, $settings['allowed_schedule_modes'], true)
+            ) {
+                $validator->errors()->add('schedule_type', 'The selected schedule mode is not allowed for this company.');
+            }
+
+            if (
+                $this->has('invoice_generation_mode')
+                && ! in_array(
+                    $this->input('invoice_generation_mode'),
+                    $settings['allowed_invoice_relationship_modes'],
+                    true,
+                )
+            ) {
+                $validator->errors()->add(
+                    'invoice_generation_mode',
+                    'The selected invoice relationship is not allowed for this company.',
+                );
+            }
+
+            if (
+                $this->has('interest_type')
+                && ! in_array($interestType, $settings['allowed_interest_types'], true)
+            ) {
+                $validator->errors()->add('interest_type', 'The selected interest type is not allowed for this company.');
+            }
             if (
                 $this->has('frequency')
                 && $frequency !== $paymentPlan?->frequency

@@ -87,10 +87,15 @@ export interface Invoice {
 export type PaymentPlanFrequency = 'weekly' | 'biweekly' | 'monthly' | 'quarterly'
 
 export interface PaymentPlanSettings {
+  enable_payment_plans: boolean
   default_invoice_relationship: 'child' | 'independent'
   default_schedule_mode: 'automatic' | 'manual'
+  allowed_schedule_modes: Array<'automatic' | 'manual'>
+  allowed_invoice_relationship_modes: Array<'child' | 'independent'>
+  allowed_interest_types: Array<'none' | 'percentage' | 'fixed'>
   allowed_frequencies: PaymentPlanFrequency[]
   default_frequency: PaymentPlanFrequency
+  default_installment_count: number
   default_first_due_date_rule: 'today' | 'invoice_due_date' | 'days_after_confirmation' | 'days_after_invoice_date'
   default_first_due_date_days: number
   default_interest_type: 'none' | 'percentage' | 'fixed'
@@ -108,6 +113,24 @@ export interface PaymentPlanSettings {
   allow_editing_active_plans: boolean
   allow_cancelling_active_plans: boolean
   allowed_parent_invoice_statuses: Array<'SENT' | 'VIEWED' | 'PARTIALLY_PAID'>
+  show_payment_plan_panel_on_invoice_detail: boolean
+  show_create_payment_plan_on_invoice_create: boolean
+  overdue_grace_period_days: number
+  notify_before_installment_due: boolean
+  notify_before_installment_due_days: number
+  notify_before_installment_due_recipients: Array<'customer' | 'company_users'>
+  notify_before_installment_due_channels: Array<'email' | 'in_app'>
+  notify_when_installment_invoice_generated: boolean
+  notify_when_installment_invoice_generated_recipients: Array<'customer' | 'company_users'>
+  notify_when_installment_invoice_generated_channels: Array<'email' | 'in_app'>
+  generated_invoice_template_source: 'parent' | 'company_default'
+  automatically_email_generated_invoices: boolean
+  generated_invoice_attachment: 'none' | 'pdf'
+  generated_invoice_notes_template: string
+  show_payment_plans_in_customer_portal: boolean
+  show_future_installments_in_customer_portal: boolean
+  allow_customer_download_generated_invoices: boolean
+  show_interest_down_payment_breakdown: boolean
 }
 
 export interface PaymentPlanInstallment {

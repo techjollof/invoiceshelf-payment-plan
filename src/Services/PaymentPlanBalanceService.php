@@ -15,6 +15,10 @@ class PaymentPlanBalanceService
 
     private const UNPAID = 'UNPAID';
 
+    public function __construct(
+        private readonly ?PaymentPlanSettingsService $settings = null,
+    ) {}
+
     public function calculateFinancialProgress(PaymentPlan $plan): array
     {
         $paid = array_sum(array_column($this->getInstallmentStatuses($plan), 'paid_amount'));
@@ -52,7 +56,9 @@ class PaymentPlanBalanceService
             $installments->pluck('invoice_id')->filter()->all()
         );
 
-        return $installments->map(function (PaymentPlanInstallment $installment) use ($invoices): array {
+        $settings = $this->settings ?? app(PaymentPlanSettingsService::class);
+
+        return $installments->map(function (PaymentPlanInstallment $installment) use ($invoices, $plan, $settings): array {
             $invoice = $installment->invoice_id === null
                 ? null
                 : ($invoices[(int) $installment->invoice_id] ?? null);
@@ -86,7 +92,12 @@ class PaymentPlanBalanceService
                 'financial_status' => $financialStatus,
                 'is_overdue' => $invoice !== null
                     && $invoice['paid_status'] !== self::PAID
-                    && Carbon::parse($installment->due_date)->isPast(),
+                    && Carbon::parse($installment->due_date)
+                        ->addDays((int) $settings->get(
+                            (int) $plan->company_id,
+                            'overdue_grace_period_days',
+                        ))
+                        ->isPast(),
                 'is_generated' => $installment->isInvoiceGenerated(),
             ];
         })->toArray();

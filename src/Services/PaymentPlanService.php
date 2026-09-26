@@ -381,6 +381,13 @@ class PaymentPlanService
 
         if (
             $interestChanged
+            && ! in_array($data->interestType, $settings['allowed_interest_types'], true)
+        ) {
+            throw new \InvalidArgumentException('The selected interest type is not allowed for this company.');
+        }
+
+        if (
+            $interestChanged
             &&
             $data->interestType === PaymentPlan::INTEREST_PERCENTAGE
             && $data->interestRate > (int) round((float) $settings['maximum_interest_percentage'] * 100)
@@ -401,6 +408,24 @@ class PaymentPlanService
             && ! in_array($data->frequency, $settings['allowed_frequencies'], true)
         ) {
             throw new \InvalidArgumentException('The selected frequency is not allowed for this company.');
+        }
+
+        if (
+            $data->scheduleType !== $existingPlan?->schedule_type
+            && ! in_array($data->scheduleType, $settings['allowed_schedule_modes'], true)
+        ) {
+            throw new \InvalidArgumentException('The selected schedule mode is not allowed for this company.');
+        }
+
+        if (
+            $data->invoiceGenerationMode !== $existingPlan?->invoice_generation_mode
+            && ! in_array(
+                $data->invoiceGenerationMode,
+                $settings['allowed_invoice_relationship_modes'],
+                true,
+            )
+        ) {
+            throw new \InvalidArgumentException('The selected invoice relationship is not allowed for this company.');
         }
     }
 

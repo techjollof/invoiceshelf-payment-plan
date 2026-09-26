@@ -9,6 +9,7 @@ use Illuminate\Console\Command;
 use Modules\PaymentPlan\Actions\CheckCompletion;
 use Modules\PaymentPlan\Actions\GenerateInstallmentInvoices;
 use Modules\PaymentPlan\Models\PaymentPlan;
+use Modules\PaymentPlan\Services\PaymentPlanNotificationService;
 use Modules\PaymentPlan\Services\PaymentPlanSettingsService;
 
 class GenerateInstallmentInvoicesCommand extends Command
@@ -21,6 +22,7 @@ class GenerateInstallmentInvoicesCommand extends Command
         private readonly GenerateInstallmentInvoices $generateAction,
         private readonly CheckCompletion $checkCompletionAction,
         private readonly PaymentPlanSettingsService $settings,
+        private readonly PaymentPlanNotificationService $notifications,
     ) {
         parent::__construct();
     }
@@ -79,6 +81,8 @@ class GenerateInstallmentInvoicesCommand extends Command
             }
         }
 
+        $reminders = $this->notifications->notifyDueInstallments();
+        $this->info("Notifications delivered: {$reminders}");
         $this->info("Generated: {$generated}, Errors: {$errors}");
 
         return $errors > 0 ? 1 : 0;

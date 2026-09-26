@@ -60,6 +60,7 @@ final class InvoiceCreatorAdapter implements InvoiceCreator
                 'viewed' => false,
                 'creator_id' => auth()->id(),
                 'template_name' => $data['template_name'] ?? 'invoice1',
+                'notes' => $data['notes'] ?? null,
             ],
             items: [
                 [

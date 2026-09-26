@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\PaymentPlan\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 use Modules\PaymentPlan\Contracts\Host\InvoiceReader;
 use Modules\PaymentPlan\Models\PaymentPlan;
 use Modules\PaymentPlan\Services\PaymentPlanEligibilityService;
@@ -26,7 +27,7 @@ class StorePaymentPlanRequest extends FormRequest
             'reference' => ['nullable', 'string', 'max:50', 'unique:payment_plans,reference'],
             'original_amount' => ['sometimes', 'integer', 'min:1'],
             'down_payment_amount' => ['required', 'integer', 'min:0'],
-            'interest_type' => ['sometimes', 'string', 'in:none,percentage,fixed'],
+            'interest_type' => ['sometimes', 'string', Rule::in($settings['allowed_interest_types'])],
             'interest_rate' => [
                 'sometimes',
                 'integer',
@@ -34,12 +35,16 @@ class StorePaymentPlanRequest extends FormRequest
                 'max:'.(int) round((float) $settings['maximum_interest_percentage'] * 100),
             ],
             'interest_amount' => ['nullable', 'integer', 'min:0'],
-            'schedule_type' => ['sometimes', 'string', 'in:automatic,manual'],
-            'invoice_generation_mode' => ['sometimes', 'string', 'in:child,independent'],
+            'schedule_type' => ['sometimes', 'string', Rule::in($settings['allowed_schedule_modes'])],
+            'invoice_generation_mode' => [
+                'sometimes',
+                'string',
+                Rule::in($settings['allowed_invoice_relationship_modes']),
+            ],
             'installment_count' => [
-                'required',
+                'sometimes',
                 'integer',
-                'min:0',
+                'min:1',
                 'max:'.(int) $settings['maximum_installment_count'],
             ],
             'frequency' => ['nullable', 'string', 'in:'.implode(',', $settings['allowed_frequencies'])],
@@ -80,7 +85,10 @@ class StorePaymentPlanRequest extends FormRequest
             $interestRate = $this->input('interest_rate');
             $interestAmount = $this->input('interest_amount') ?? 0;
             $scheduleType = $this->input('schedule_type', $settings['default_schedule_mode']);
-            $installmentCount = $this->input('installment_count');
+            $installmentCount = (int) $this->input(
+                'installment_count',
+                $settings['default_installment_count'],
+            );
             $minimumDownPayment = app(PaymentPlanSettingsService::class)
                 ->minimumDownPayment(
                     $companyId,
@@ -141,6 +149,27 @@ class StorePaymentPlanRequest extends FormRequest
                 } elseif ($manualTotal < $financedTotal) {
                     $validator->errors()->add('installments', 'Manual schedule total must equal financed total.');
                 }
+            }
+
+            if (! in_array($scheduleType, $settings['allowed_schedule_modes'], true)) {
+                $validator->errors()->add('schedule_type', 'The selected schedule mode is not allowed for this company.');
+            }
+
+            if (
+                ! in_array(
+                    $this->input('invoice_generation_mode', $settings['default_invoice_relationship']),
+                    $settings['allowed_invoice_relationship_modes'],
+                    true,
+                )
+            ) {
+                $validator->errors()->add(
+                    'invoice_generation_mode',
+                    'The selected invoice relationship is not allowed for this company.',
+                );
+            }
+
+            if (! in_array($interestType, $settings['allowed_interest_types'], true)) {
+                $validator->errors()->add('interest_type', 'The selected interest type is not allowed for this company.');
             }
         });
     }

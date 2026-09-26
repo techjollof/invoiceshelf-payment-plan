@@ -59,6 +59,7 @@ final class InvoiceReaderAdapter implements InvoiceReader
             'related_invoice_id' => $invoice->related_invoice_id === null
                 ? null
                 : (int) $invoice->related_invoice_id,
+            'invoice_pdf_url' => $invoice->invoice_pdf_url,
             'total' => (int) $invoice->total,
             'due_amount' => (int) $invoice->due_amount,
         ];

@@ -1,6 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
+use Modules\PaymentPlan\Http\Controllers\CustomerPortalPaymentPlanController;
 use Modules\PaymentPlan\Http\Controllers\PaymentPlanController;
 use Modules\PaymentPlan\Http\Controllers\PaymentPlanInstallmentController;
 use Modules\PaymentPlan\Http\Controllers\PaymentPlanSettingsController;
@@ -44,4 +45,16 @@ Route::middleware(['api', 'auth:sanctum', 'company', 'bouncer'])
 
         Route::post('payment-plans/{paymentPlan}/installments/generate-batch', [PaymentPlanInstallmentController::class, 'generateBatch'])
             ->name('payment-plans.installments.generate-batch');
+    });
+
+Route::middleware(['api', 'auth:customer', 'customer-portal'])
+    ->prefix('api/v1/{company}/customer')
+    ->group(function () {
+        Route::get('payment-plans', [CustomerPortalPaymentPlanController::class, 'index'])
+            ->name('customer.payment-plans.index');
+        Route::get(
+            'payment-plans/{portalPaymentPlan}',
+            [CustomerPortalPaymentPlanController::class, 'show'],
+        )->whereNumber('portalPaymentPlan')
+            ->name('customer.payment-plans.show');
     });

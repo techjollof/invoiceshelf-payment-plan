@@ -115,7 +115,7 @@ class PaymentPlanController extends Controller
             financedTotal: 0, // Calculated in service
             scheduleType: $data['schedule_type'] ?? $settings['default_schedule_mode'],
             invoiceGenerationMode: $data['invoice_generation_mode'] ?? $settings['default_invoice_relationship'],
-            installmentCount: $data['installment_count'],
+            installmentCount: $data['installment_count'] ?? $settings['default_installment_count'],
             frequency: $data['frequency'] ?? $settings['default_frequency'],
             firstDueDate: $data['first_due_date'] ?? null,
             lastDueDate: null,

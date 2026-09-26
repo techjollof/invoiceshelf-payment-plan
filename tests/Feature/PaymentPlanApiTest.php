@@ -11,7 +11,9 @@ use App\Domains\Money\Models\Currency;
 use App\Domains\Sales\Models\Invoice;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Notification;
 use Laravel\Sanctum\Sanctum;
+use Modules\PaymentPlan\Models\PaymentPlanNotificationDelivery;
 use Modules\PaymentPlan\Contracts\Host\CustomerReader;
 use Modules\PaymentPlan\Contracts\Host\InvoiceCreator;
 use Modules\PaymentPlan\Contracts\Host\InvoiceReader;
@@ -21,7 +23,9 @@ use Modules\PaymentPlan\Infrastructure\Host\InvoiceReaderAdapter;
 use Modules\PaymentPlan\Models\PaymentPlan;
 use Modules\PaymentPlan\Models\PaymentPlanInstallment;
 use Modules\PaymentPlan\PaymentPlanServiceProvider;
+use Modules\PaymentPlan\Notifications\PaymentPlanEventNotification;
 use Modules\PaymentPlan\Services\PaymentPlanService;
+use Modules\PaymentPlan\Services\PaymentPlanNotificationService;
 use Silber\Bouncer\BouncerFacade;
 use Tests\TestCase;
 
@@ -1179,6 +1183,7 @@ class PaymentPlanApiTest extends TestCase
         $settings['minimum_down_payment_value'] = 10;
         $settings['maximum_interest_percentage'] = 5;
         $settings['maximum_installment_count'] = 2;
+        $settings['default_installment_count'] = 2;
         $settings['allowed_frequencies'] = ['monthly'];
 
         $this->withHeader('company', (string) $this->company->id)
@@ -1203,6 +1208,28 @@ class PaymentPlanApiTest extends TestCase
                 'installment_count',
                 'frequency',
             ]);
+    }
+
+    public function test_disabled_payment_plans_block_new_plan_creation(): void
+    {
+        $this->setUpTestData();
+        $settings = $this->settingsPayload();
+        $settings['enable_payment_plans'] = false;
+
+        $this->withHeader('company', (string) $this->company->id)
+            ->putJson('/api/v1/payment-plans/settings', $settings)
+            ->assertOk();
+
+        $this->withHeader('company', (string) $this->company->id)
+            ->postJson('/api/v1/payment-plans', [
+                'original_invoice_id' => $this->invoice->id,
+                'down_payment_amount' => 0,
+                'schedule_type' => 'automatic',
+                'installment_count' => 2,
+                'frequency' => 'monthly',
+                'first_due_date' => '2026-10-01',
+            ])
+            ->assertForbidden();
     }
 
     public function test_new_plan_uses_company_defaults_and_reference_template(): void
@@ -1355,6 +1382,54 @@ class PaymentPlanApiTest extends TestCase
         $this->assertNotNull($installment->fresh()->invoice_id);
     }
 
+    public function test_due_reminders_are_delivered_once_even_when_the_invoice_was_generated_early(): void
+    {
+        Notification::fake();
+        $this->setUpTestData();
+        $this->customer->update(['email' => 'customer@example.com']);
+
+        $settings = $this->settingsPayload();
+        $settings['notify_before_installment_due'] = true;
+        $settings['notify_before_installment_due_days'] = 3;
+
+        $this->withHeader('company', (string) $this->company->id)
+            ->putJson('/api/v1/payment-plans/settings', $settings)
+            ->assertOk();
+
+        $plan = PaymentPlan::factory()->create([
+            'company_id' => $this->company->id,
+            'original_invoice_id' => $this->invoice->id,
+            'customer_id' => $this->customer->id,
+            'status' => PaymentPlan::STATUS_ACTIVE,
+            'installment_count' => 1,
+            'last_due_date' => now()->addDays(2),
+        ]);
+        $installment = PaymentPlanInstallment::factory()->create([
+            'company_id' => $this->company->id,
+            'payment_plan_id' => $plan->id,
+            'installment_number' => 1,
+            'due_date' => now()->addDays(2),
+            'amount' => 25000,
+            'invoice_id' => $this->invoice->id,
+        ]);
+
+        $service = app(PaymentPlanNotificationService::class);
+
+        $this->assertSame(1, $service->notifyDueInstallments());
+        $this->assertSame(0, $service->notifyDueInstallments());
+        $this->assertDatabaseHas('payment_plan_notification_deliveries', [
+            'company_id' => $this->company->id,
+            'payment_plan_id' => $plan->id,
+            'installment_id' => $installment->id,
+            'event' => 'installment_due_soon',
+            'channel' => 'email',
+            'recipient' => 'customer@example.com',
+            'status' => 'delivered',
+            'attempt_count' => 1,
+        ]);
+        Notification::assertSentTo($this->customer, PaymentPlanEventNotification::class);
+    }
+
     public function test_unauthorized_access(): void
     {
         // Create test data without authentication
@@ -1404,10 +1479,15 @@ class PaymentPlanApiTest extends TestCase
     private function settingsPayload(): array
     {
         return [
+            'enable_payment_plans' => true,
             'default_invoice_relationship' => 'child',
             'default_schedule_mode' => 'automatic',
+            'allowed_schedule_modes' => ['automatic', 'manual'],
+            'allowed_invoice_relationship_modes' => ['child', 'independent'],
+            'allowed_interest_types' => ['none', 'percentage', 'fixed'],
             'allowed_frequencies' => ['weekly', 'biweekly', 'monthly', 'quarterly'],
             'default_frequency' => 'monthly',
+            'default_installment_count' => 12,
             'default_first_due_date_rule' => 'invoice_due_date',
             'default_first_due_date_days' => 0,
             'default_interest_type' => 'none',
@@ -1425,6 +1505,24 @@ class PaymentPlanApiTest extends TestCase
             'allow_editing_active_plans' => true,
             'allow_cancelling_active_plans' => true,
             'allowed_parent_invoice_statuses' => ['SENT', 'VIEWED', 'PARTIALLY_PAID'],
+            'show_payment_plan_panel_on_invoice_detail' => true,
+            'show_create_payment_plan_on_invoice_create' => true,
+            'overdue_grace_period_days' => 0,
+            'notify_before_installment_due' => false,
+            'notify_before_installment_due_days' => 3,
+            'notify_before_installment_due_recipients' => ['customer'],
+            'notify_before_installment_due_channels' => ['email'],
+            'notify_when_installment_invoice_generated' => false,
+            'notify_when_installment_invoice_generated_recipients' => ['customer'],
+            'notify_when_installment_invoice_generated_channels' => ['email'],
+            'generated_invoice_template_source' => 'parent',
+            'automatically_email_generated_invoices' => false,
+            'generated_invoice_attachment' => 'none',
+            'generated_invoice_notes_template' => '',
+            'show_payment_plans_in_customer_portal' => false,
+            'show_future_installments_in_customer_portal' => true,
+            'allow_customer_download_generated_invoices' => true,
+            'show_interest_down_payment_breakdown' => true,
         ];
     }
 }

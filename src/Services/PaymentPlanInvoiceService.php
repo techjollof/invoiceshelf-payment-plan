@@ -6,6 +6,7 @@ namespace Modules\PaymentPlan\Services;
 
 use Illuminate\Support\Facades\DB;
 use Modules\PaymentPlan\Contracts\Host\InvoiceCreator;
+use Modules\PaymentPlan\Contracts\Host\InvoiceDelivery;
 use Modules\PaymentPlan\Contracts\Host\InvoiceReader;
 use Modules\PaymentPlan\Models\PaymentPlan;
 use Modules\PaymentPlan\Models\PaymentPlanInstallment;
@@ -14,8 +15,10 @@ class PaymentPlanInvoiceService
 {
     public function __construct(
         private readonly InvoiceCreator $invoiceCreator,
+        private readonly InvoiceDelivery $invoiceDelivery,
         private readonly InvoiceReader $invoiceReader,
         private readonly PaymentPlanSettingsService $settings,
+        private readonly PaymentPlanNotificationService $notifications,
     ) {}
 
     public function generateInstallmentInvoice(
@@ -26,7 +29,7 @@ class PaymentPlanInvoiceService
             throw new \InvalidArgumentException('Installment does not belong to this payment plan');
         }
 
-        return DB::transaction(function () use ($plan, $installment) {
+        $invoice = DB::transaction(function () use ($plan, $installment) {
             $installment = PaymentPlanInstallment::query()
                 ->whereKey($installment->id)
                 ->lockForUpdate()
@@ -43,6 +46,11 @@ class PaymentPlanInvoiceService
 
             return $invoice;
         });
+
+        $this->applyGeneratedInvoiceNotes($plan, $installment, $invoice);
+        $this->notifications->installmentInvoiceGenerated($plan, $installment, $invoice);
+
+        return $invoice;
     }
 
     public function generateInstallmentInvoices(
@@ -98,6 +106,10 @@ class PaymentPlanInvoiceService
             .$invoiceLabel.': '.$originalInvoice['invoice_number']."\n"
             .'Relationship: '.$relationship."\n"
             .'Payment Plan: '.$plan->reference;
+        $templateSource = $this->settings->get(
+            (int) $plan->company_id,
+            'generated_invoice_template_source',
+        );
 
         return [
             'company_id' => $plan->company_id,
@@ -114,12 +126,52 @@ class PaymentPlanInvoiceService
                 (int) $installment->installment_number,
             ),
             'status' => $this->settings->get((int) $plan->company_id, 'default_generated_invoice_status'),
-            'template_name' => $originalInvoice['template_name'] ?? 'invoice1',
+            'template_name' => $templateSource === 'company_default'
+                ? $this->invoiceDelivery->companyDefaultTemplate(
+                    (int) $plan->company_id,
+                    auth()->id(),
+                )
+                : ($originalInvoice['template_name'] ?? 'invoice1'),
+            'notes' => null,
             'invoice_generation_mode' => $plan->invoice_generation_mode,
             'parent_invoice_id' => $plan->invoice_generation_mode === PaymentPlan::INVOICE_GENERATION_CHILD
                 ? (int) $plan->original_invoice_id
                 : null,
         ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $invoice
+     */
+    private function applyGeneratedInvoiceNotes(
+        PaymentPlan $plan,
+        PaymentPlanInstallment $installment,
+        array $invoice,
+    ): void {
+        $template = trim((string) $this->settings->get(
+            (int) $plan->company_id,
+            'generated_invoice_notes_template',
+        ));
+
+        if ($template === '') {
+            return;
+        }
+
+        $originalInvoice = $this->originalInvoice($plan);
+        $notes = $this->settings->formatGeneratedInvoiceNotes(
+            (int) $plan->company_id,
+            $plan->reference,
+            (string) $originalInvoice['invoice_number'],
+            (string) ($invoice['invoice_number'] ?? ''),
+            (int) $installment->installment_number,
+            (int) $plan->installment_count,
+        );
+
+        $this->invoiceDelivery->applyNotes(
+            (int) $plan->company_id,
+            (int) $invoice['id'],
+            $notes,
+        );
     }
 
     private function getCurrencyId(PaymentPlan $plan): int

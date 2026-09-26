@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import type { InvoiceDetailContext } from '../host'
 import { paymentPlanApi } from '../services/api'
+import { paymentPlanSettings } from '../runtime'
 import type { Invoice, InvoiceCurrency, PaymentPlan, PaymentPlanInstallment } from '../types'
 
 const props = defineProps<{
@@ -23,6 +24,8 @@ const canStartPaymentPlan = computed<boolean>(() => {
     || !relationshipLoaded.value
     || !currentInvoice
     || !props.context.can('payment-plan:create')
+    || paymentPlanSettings()?.enable_payment_plans !== true
+    || paymentPlanSettings()?.show_payment_plan_panel_on_invoice_detail !== true
   ) {
     return false
   }
@@ -75,7 +78,13 @@ watch(
 </script>
 
 <template>
-  <BaseCard v-if="invoice && (canStartPaymentPlan || linkedPlans.length)">
+  <BaseCard
+    v-if="
+      paymentPlanSettings()?.show_payment_plan_panel_on_invoice_detail === true
+      && invoice
+      && (canStartPaymentPlan || linkedPlans.length)
+    "
+  >
     <template #header>
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
