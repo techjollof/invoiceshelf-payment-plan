@@ -7,6 +7,7 @@ import type {
   CreatePaymentPlanData,
   PaymentPlanProgress,
   InstallmentGenerationResult,
+  PaymentPlanSettings,
 } from '../types';
 
 const BASE_PATH = '/api/v1/payment-plans';
@@ -103,5 +104,20 @@ export const paymentPlanApi = {
       `${BASE_PATH}/${paymentPlanId}/installments/generate-batch`,
     );
     return response.data;
+  },
+
+  async getSettings(): Promise<PaymentPlanSettings> {
+    const client = this.client ?? paymentPlanClient()
+    const response = await client.get<{ data: PaymentPlanSettings }>(`${BASE_PATH}/settings`)
+    return response.data.data
+  },
+
+  async updateSettings(settings: PaymentPlanSettings): Promise<PaymentPlanSettings> {
+    const client = this.client ?? paymentPlanClient()
+    const response = await client.put<{ data: PaymentPlanSettings }>(
+      `${BASE_PATH}/settings`,
+      settings,
+    )
+    return response.data.data
   },
 };

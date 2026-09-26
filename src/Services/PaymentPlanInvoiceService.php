@@ -15,6 +15,7 @@ class PaymentPlanInvoiceService
     public function __construct(
         private readonly InvoiceCreator $invoiceCreator,
         private readonly InvoiceReader $invoiceReader,
+        private readonly PaymentPlanSettingsService $settings,
     ) {}
 
     public function generateInstallmentInvoice(
@@ -79,6 +80,25 @@ class PaymentPlanInvoiceService
 
     private function buildInvoiceData(PaymentPlan $plan, PaymentPlanInstallment $installment): array
     {
+        $originalInvoice = $this->originalInvoice($plan);
+        $itemName = $this->settings->formatInstallmentItemName(
+            (int) $plan->company_id,
+            $plan->reference,
+            (string) $originalInvoice['invoice_number'],
+            (int) $installment->installment_number,
+            (int) $plan->installment_count,
+        );
+        $relationship = $plan->invoice_generation_mode === PaymentPlan::INVOICE_GENERATION_CHILD
+            ? 'Child invoice of parent'
+            : 'Independent invoice';
+        $invoiceLabel = $plan->invoice_generation_mode === PaymentPlan::INVOICE_GENERATION_CHILD
+            ? 'Parent Invoice'
+            : 'Source Invoice';
+        $description = $itemName."\n"
+            .$invoiceLabel.': '.$originalInvoice['invoice_number']."\n"
+            .'Relationship: '.$relationship."\n"
+            .'Payment Plan: '.$plan->reference;
+
         return [
             'company_id' => $plan->company_id,
             'customer_id' => $plan->customer_id,
@@ -86,36 +106,20 @@ class PaymentPlanInvoiceService
             'due_date' => $installment->due_date,
             'amount' => $installment->amount,
             'currency_id' => $this->getCurrencyId($plan),
-            'description' => $this->getInstallmentDescription($plan, $installment),
-            'reference' => $plan->reference.'-I'.str_pad(
-                (string) $installment->installment_number,
-                2,
-                '0',
-                STR_PAD_LEFT
+            'item_name' => substr($description, 0, 255),
+            'description' => $description,
+            'reference' => $this->settings->formatInstallmentReference(
+                (int) $plan->company_id,
+                $plan->reference,
+                (int) $installment->installment_number,
             ),
-            'template_name' => $this->originalInvoice($plan)['template_name'] ?? 'invoice1',
+            'status' => $this->settings->get((int) $plan->company_id, 'default_generated_invoice_status'),
+            'template_name' => $originalInvoice['template_name'] ?? 'invoice1',
             'invoice_generation_mode' => $plan->invoice_generation_mode,
             'parent_invoice_id' => $plan->invoice_generation_mode === PaymentPlan::INVOICE_GENERATION_CHILD
                 ? (int) $plan->original_invoice_id
                 : null,
         ];
-    }
-
-    private function getInstallmentDescription(PaymentPlan $plan, PaymentPlanInstallment $installment): string
-    {
-        $originalInvoice = $this->originalInvoice($plan);
-        $relationship = $plan->invoice_generation_mode === PaymentPlan::INVOICE_GENERATION_CHILD
-            ? 'Child invoice of parent'
-            : 'Independent invoice';
-
-        $invoiceLabel = $plan->invoice_generation_mode === PaymentPlan::INVOICE_GENERATION_CHILD
-            ? 'Parent Invoice'
-            : 'Source Invoice';
-
-        return "Payment Plan Installment {$installment->installment_number} of {$plan->installment_count}\n"
-            ."{$invoiceLabel}: ".$originalInvoice['invoice_number']."\n"
-            ."Relationship: {$relationship}\n"
-            ."Payment Plan: {$plan->reference}";
     }
 
     private function getCurrencyId(PaymentPlan $plan): int

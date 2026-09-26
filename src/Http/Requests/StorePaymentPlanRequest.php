@@ -8,6 +8,7 @@ use Illuminate\Foundation\Http\FormRequest;
 use Modules\PaymentPlan\Contracts\Host\InvoiceReader;
 use Modules\PaymentPlan\Models\PaymentPlan;
 use Modules\PaymentPlan\Services\PaymentPlanEligibilityService;
+use Modules\PaymentPlan\Services\PaymentPlanSettingsService;
 
 class StorePaymentPlanRequest extends FormRequest
 {
@@ -18,18 +19,30 @@ class StorePaymentPlanRequest extends FormRequest
 
     public function rules(): array
     {
+        $settings = app(PaymentPlanSettingsService::class)->all((int) $this->header('company'));
+
         return [
             'original_invoice_id' => ['required', 'integer', 'exists:invoices,id'],
             'reference' => ['nullable', 'string', 'max:50', 'unique:payment_plans,reference'],
             'original_amount' => ['sometimes', 'integer', 'min:1'],
             'down_payment_amount' => ['required', 'integer', 'min:0'],
-            'interest_type' => ['required', 'string', 'in:none,percentage,fixed'],
-            'interest_rate' => ['required', 'integer', 'min:0', 'max:10000'],
+            'interest_type' => ['sometimes', 'string', 'in:none,percentage,fixed'],
+            'interest_rate' => [
+                'sometimes',
+                'integer',
+                'min:0',
+                'max:'.(int) round((float) $settings['maximum_interest_percentage'] * 100),
+            ],
             'interest_amount' => ['nullable', 'integer', 'min:0'],
-            'schedule_type' => ['required', 'string', 'in:automatic,manual'],
+            'schedule_type' => ['sometimes', 'string', 'in:automatic,manual'],
             'invoice_generation_mode' => ['sometimes', 'string', 'in:child,independent'],
-            'installment_count' => ['required', 'integer', 'min:0', 'max:1000'],
-            'frequency' => ['nullable', 'string', 'in:weekly,biweekly,monthly,quarterly'],
+            'installment_count' => [
+                'required',
+                'integer',
+                'min:0',
+                'max:'.(int) $settings['maximum_installment_count'],
+            ],
+            'frequency' => ['nullable', 'string', 'in:'.implode(',', $settings['allowed_frequencies'])],
             'first_due_date' => ['nullable', 'date'],
             'installments' => ['nullable', 'array'],
             'installments.*.due_date' => ['required_with:installments', 'date'],
@@ -41,6 +54,7 @@ class StorePaymentPlanRequest extends FormRequest
     {
         $validator->after(function ($validator) {
             $companyId = (int) $this->header('company');
+            $settings = app(PaymentPlanSettingsService::class)->all($companyId);
             $invoiceId = (int) $this->input('original_invoice_id');
             $invoice = app(InvoiceReader::class)->getInvoice($companyId, $invoiceId);
 
@@ -62,14 +76,28 @@ class StorePaymentPlanRequest extends FormRequest
 
             $originalAmount = (int) ($invoice['total'] ?? $this->input('original_amount'));
             $downPaymentAmount = $this->input('down_payment_amount');
-            $interestType = $this->input('interest_type');
+            $interestType = $this->input('interest_type', $settings['default_interest_type']);
             $interestRate = $this->input('interest_rate');
             $interestAmount = $this->input('interest_amount') ?? 0;
-            $scheduleType = $this->input('schedule_type');
+            $scheduleType = $this->input('schedule_type', $settings['default_schedule_mode']);
             $installmentCount = $this->input('installment_count');
+            $minimumDownPayment = app(PaymentPlanSettingsService::class)
+                ->minimumDownPayment(
+                    $companyId,
+                    $originalAmount,
+                    (int) ($invoice['currency_precision'] ?? 2),
+                );
 
             if ($downPaymentAmount > $originalAmount) {
                 $validator->errors()->add('down_payment_amount', 'Down payment cannot exceed original amount.');
+            }
+
+            if ($settings['require_down_payment'] && $downPaymentAmount <= 0) {
+                $validator->errors()->add('down_payment_amount', 'A down payment is required for this company.');
+            }
+
+            if ($downPaymentAmount < $minimumDownPayment) {
+                $validator->errors()->add('down_payment_amount', 'Down payment is below the company minimum.');
             }
 
             $financedAmount = $originalAmount - $downPaymentAmount;
@@ -89,12 +117,12 @@ class StorePaymentPlanRequest extends FormRequest
                 $validator->errors()->add('installment_count', 'At least one installment is required when there is a financed balance.');
             }
 
-            if (! $this->filled('frequency')) {
+            if (! $this->input('frequency', $settings['default_frequency'])) {
                 $validator->errors()->add('frequency', 'Frequency is required when there is a financed balance.');
             }
 
             if ($scheduleType === PaymentPlan::SCHEDULE_AUTOMATIC) {
-                if (! $this->filled('first_due_date')) {
+                if (! $this->input('first_due_date', app(PaymentPlanSettingsService::class)->firstDueDate($companyId, $invoice))) {
                     $validator->errors()->add('first_due_date', 'First due date is required for automatic schedules.');
                 }
             }

@@ -6,6 +6,7 @@ import InvoicePaymentPlanAction from '../components/InvoicePaymentPlanAction.vue
 import { paymentPlanApi } from '../services/api'
 import {
   invoiceCreatePaymentPlanState,
+  paymentPlanSettings,
   paymentPlanRouter,
 } from '../runtime'
 import type { PaymentPlanExtensionApi } from '../host'
@@ -19,6 +20,7 @@ export function registerPaymentPlanInvoiceExtensions(
     icon: 'DocumentTextIcon',
     to: '/admin/modules/payment-plan/create',
     ability: 'payment-plan:create',
+    visible: () => paymentPlanSettings() !== null,
   })
 
   extensions.registerInvoiceAction?.({
@@ -87,7 +89,9 @@ export function registerPaymentPlanInvoiceExtensions(
             first_due_date: invoiceCreatePaymentPlanState.scheduleType === 'manual'
               ? invoiceCreatePaymentPlanState.manualInstallments[0]?.dueDate
                 ?? invoiceCreatePaymentPlanState.firstDueDate
-              : invoiceCreatePaymentPlanState.firstDueDate,
+              : invoiceCreatePaymentPlanState.firstDueDateTouched
+                ? invoiceCreatePaymentPlanState.firstDueDate
+                : undefined,
             invoice_generation_mode: invoiceCreatePaymentPlanState.invoiceGenerationMode,
             installments: invoiceCreatePaymentPlanState.scheduleType === 'manual'
               ? invoiceCreatePaymentPlanState.manualInstallments.map((installment) => ({

@@ -7,8 +7,19 @@ import PaymentPlanCreate from './pages/PaymentPlanCreate.vue'
 import PaymentPlanDetail from './pages/PaymentPlanDetail.vue'
 import PaymentPlanEdit from './pages/PaymentPlanEdit.vue'
 import PaymentPlansList from './pages/PaymentPlansList.vue'
+import PaymentPlanSettings from './pages/PaymentPlanSettings.vue'
 
 export function registerPaymentPlanPages(extensions: PaymentPlanExtensionApi): void {
+  extensions.registerCompanySettingsPage?.({
+    id: 'payment-plan-settings',
+    path: 'payment-plan',
+    title: 'Payment Plans',
+    icon: 'DocumentTextIcon',
+    priority: 35,
+    component: markRaw(PaymentPlanSettings),
+    meta: { isOwner: true },
+  })
+
   extensions.registerPage({
     id: 'payment-plans-list',
     module: 'payment-plan',

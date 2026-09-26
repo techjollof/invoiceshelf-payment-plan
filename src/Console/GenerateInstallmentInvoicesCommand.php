@@ -9,6 +9,7 @@ use Illuminate\Console\Command;
 use Modules\PaymentPlan\Actions\CheckCompletion;
 use Modules\PaymentPlan\Actions\GenerateInstallmentInvoices;
 use Modules\PaymentPlan\Models\PaymentPlan;
+use Modules\PaymentPlan\Services\PaymentPlanSettingsService;
 
 class GenerateInstallmentInvoicesCommand extends Command
 {
@@ -19,6 +20,7 @@ class GenerateInstallmentInvoicesCommand extends Command
     public function __construct(
         private readonly GenerateInstallmentInvoices $generateAction,
         private readonly CheckCompletion $checkCompletionAction,
+        private readonly PaymentPlanSettingsService $settings,
     ) {
         parent::__construct();
     }
@@ -35,9 +37,18 @@ class GenerateInstallmentInvoicesCommand extends Command
 
         foreach ($plans as $plan) {
             try {
+                if (! (bool) $this->settings->get((int) $plan->company_id, 'automatically_generate_due_invoices')) {
+                    continue;
+                }
+
+                $leadDays = max(
+                    0,
+                    (int) $this->settings->get((int) $plan->company_id, 'generate_invoices_before_due_days'),
+                );
+                $generationDate = CarbonImmutable::today()->addDays($leadDays);
                 $installmentIds = $plan->installments
                     ->whereNull('invoice_id')
-                    ->filter(fn ($installment) => $installment->due_date->lte(CarbonImmutable::today()))
+                    ->filter(fn ($installment) => $installment->due_date->lte($generationDate))
                     ->pluck('id')
                     ->all();
 

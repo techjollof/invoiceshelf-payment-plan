@@ -19,6 +19,7 @@ use Modules\PaymentPlan\Http\Resources\PaymentPlanCollection;
 use Modules\PaymentPlan\Http\Resources\PaymentPlanResource;
 use Modules\PaymentPlan\Models\PaymentPlan;
 use Modules\PaymentPlan\Services\PaymentPlanService;
+use Modules\PaymentPlan\Services\PaymentPlanSettingsService;
 use Modules\PaymentPlan\Contracts\Host\CustomerReader;
 
 class PaymentPlanController extends Controller
@@ -31,6 +32,7 @@ class PaymentPlanController extends Controller
         private readonly CancelPaymentPlan $cancelAction,
         private readonly PaymentPlanService $paymentPlanService,
         private readonly CustomerReader $customerReader,
+        private readonly PaymentPlanSettingsService $settings,
     ) {}
 
     public function index(Request $request): PaymentPlanCollection
@@ -95,24 +97,26 @@ class PaymentPlanController extends Controller
         $this->authorize('create', PaymentPlan::class);
 
         $data = $request->validated();
+        $companyId = (int) request()->header('company');
+        $settings = $this->settings->all($companyId);
 
         $paymentPlanData = new PaymentPlanData(
-            companyId: (int) request()->header('company'),
+            companyId: $companyId,
             originalInvoiceId: $data['original_invoice_id'],
             customerId: 0, // Will be resolved from invoice
             reference: $data['reference'] ?? '',
             status: PaymentPlan::STATUS_DRAFT,
             originalAmount: 0,
             downPaymentAmount: $data['down_payment_amount'],
-            interestType: $data['interest_type'],
-            interestRate: $data['interest_rate'],
+            interestType: $data['interest_type'] ?? $settings['default_interest_type'],
+            interestRate: $data['interest_rate'] ?? 0,
             interestAmount: $data['interest_amount'] ?? 0,
             financedAmount: 0, // Calculated in service
             financedTotal: 0, // Calculated in service
-            scheduleType: $data['schedule_type'],
-            invoiceGenerationMode: $data['invoice_generation_mode'] ?? PaymentPlan::INVOICE_GENERATION_CHILD,
+            scheduleType: $data['schedule_type'] ?? $settings['default_schedule_mode'],
+            invoiceGenerationMode: $data['invoice_generation_mode'] ?? $settings['default_invoice_relationship'],
             installmentCount: $data['installment_count'],
-            frequency: $data['frequency'] ?? null,
+            frequency: $data['frequency'] ?? $settings['default_frequency'],
             firstDueDate: $data['first_due_date'] ?? null,
             lastDueDate: null,
             installments: $data['installments'] ?? [],

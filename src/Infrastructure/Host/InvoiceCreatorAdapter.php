@@ -17,6 +17,7 @@ final class InvoiceCreatorAdapter implements InvoiceCreator
 
     public function create(array $data): array
     {
+        $isSent = ($data['status'] ?? 'sent') === 'sent';
         $invoiceNumber = (new SerialNumberService)
             ->setCompany($data['company_id'])
             ->setCustomer($data['customer_id'])
@@ -48,21 +49,21 @@ final class InvoiceCreatorAdapter implements InvoiceCreator
                 'base_tax' => 0,
                 'base_due_amount' => $data['amount'],
                 'exchange_rate' => 1,
-                'status' => Invoice::STATUS_SENT,
+                'status' => $isSent ? Invoice::STATUS_SENT : Invoice::STATUS_DRAFT,
                 'paid_status' => Invoice::STATUS_UNPAID,
                 'type' => Invoice::TYPE_INVOICE,
                 'related_invoice_id' => $data['invoice_generation_mode'] === 'child'
                     ? ($data['parent_invoice_id'] ?? null)
                     : null,
                 'credit_reason' => null,
-                'sent' => true,
+                'sent' => $isSent,
                 'viewed' => false,
                 'creator_id' => auth()->id(),
                 'template_name' => $data['template_name'] ?? 'invoice1',
             ],
             items: [
                 [
-                    'name' => $data['description'],
+                    'name' => $data['item_name'] ?? $data['description'],
                     'description' => $data['description'],
                     'quantity' => 1,
                     'price' => $data['amount'],

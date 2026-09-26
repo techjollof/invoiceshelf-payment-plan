@@ -5,9 +5,11 @@ import {
   paymentPlanCurrency,
   paymentPlanRoute,
   paymentPlanRouter,
+  setPaymentPlanSettings,
 } from '../runtime'
 import { usePaymentPlanStore } from '../stores/payment-plan'
-import type { PaymentPlan } from '../types'
+import { paymentPlanApi } from '../services/api'
+import type { PaymentPlan, PaymentPlanSettings } from '../types'
 import { formatPaymentPlanMoney } from '../utils/money'
 
 type Frequency = 'weekly' | 'biweekly' | 'monthly' | 'quarterly'
@@ -21,6 +23,7 @@ const planId = computed(() => Number(route.value.params.id))
 const plan = ref<PaymentPlan | null>(null)
 const loading = ref(false)
 const error = ref<string | null>(null)
+const settings = ref<PaymentPlanSettings | null>(null)
 
 const form = reactive({
   reference: '',
@@ -54,12 +57,31 @@ const manualScheduleTotal = computed(() =>
 )
 const manualRemainingBalance = computed(() => financedTotal.value - manualScheduleTotal.value)
 
-const frequencyOptions: Array<{ id: Frequency; label: string }> = [
+const allFrequencyOptions: Array<{ id: Frequency; label: string }> = [
   { id: 'weekly', label: 'Weekly' },
   { id: 'biweekly', label: 'Bi-weekly' },
   { id: 'monthly', label: 'Monthly' },
   { id: 'quarterly', label: 'Quarterly' },
 ]
+const frequencyOptions = computed(() => {
+  const allowed = settings.value?.allowed_frequencies ?? allFrequencyOptions.map((option) => option.id)
+
+  return allFrequencyOptions.filter(
+    (option) => allowed.includes(option.id) || option.id === form.frequency,
+  )
+})
+const maximumInterestPercentage = computed(() =>
+  Math.max(
+    settings.value?.maximum_interest_percentage ?? 100,
+    form.interest_type === 'percentage' ? parsePercentage(form.interest_rate) : 0,
+  ),
+)
+const maximumInstallmentCount = computed(() =>
+  Math.max(
+    settings.value?.maximum_installment_count ?? 36,
+    toCount(form.installment_count),
+  ),
+)
 
 async function loadPlan(): Promise<void> {
   loading.value = true
@@ -185,8 +207,15 @@ async function submit(): Promise<void> {
   }
 }
 
-onMounted(() => {
-  void Promise.all([loadPaymentPlanCurrency(), loadPlan()])
+onMounted(async () => {
+  try {
+    settings.value = await paymentPlanApi.getSettings()
+    setPaymentPlanSettings(settings.value)
+  } catch {
+    // Existing plan values remain editable when settings cannot be loaded.
+  }
+
+  await Promise.all([loadPaymentPlanCurrency(), loadPlan()])
 })
 
 watch(
@@ -273,7 +302,7 @@ watch(
                 v-model="form.interest_rate"
                 type="number"
                 min="0"
-                max="100"
+                :max="maximumInterestPercentage"
                 step="0.01"
                 inline-addon="%"
               />
@@ -306,7 +335,7 @@ watch(
           <div v-if="form.schedule_type === 'automatic'" class="ml-7 border-l border-line-light pl-4">
             <BaseInputGrid>
               <BaseInputGroup label="Installment count" required>
-                <BaseInput v-model="form.installment_count" type="number" min="1" max="1000" />
+                <BaseInput v-model="form.installment_count" type="number" min="1" :max="maximumInstallmentCount" />
               </BaseInputGroup>
               <BaseInputGroup label="Frequency" required>
                 <BaseSelectInput
@@ -333,7 +362,7 @@ watch(
           <div v-if="form.schedule_type === 'manual'" class="ml-7 space-y-4 border-l border-line-light pl-4">
             <BaseInputGrid>
               <BaseInputGroup label="Installment count" required>
-                <BaseInput v-model="form.installment_count" type="number" min="1" max="1000" />
+                <BaseInput v-model="form.installment_count" type="number" min="1" :max="maximumInstallmentCount" />
               </BaseInputGroup>
               <BaseInputGroup label="Frequency" required>
                 <BaseSelectInput

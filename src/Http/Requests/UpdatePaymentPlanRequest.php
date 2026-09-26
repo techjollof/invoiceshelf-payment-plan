@@ -7,6 +7,7 @@ namespace Modules\PaymentPlan\Http\Requests;
 use Illuminate\Foundation\Http\FormRequest;
 use Modules\PaymentPlan\Contracts\Host\InvoiceReader;
 use Modules\PaymentPlan\Models\PaymentPlan;
+use Modules\PaymentPlan\Services\PaymentPlanSettingsService;
 
 class UpdatePaymentPlanRequest extends FormRequest
 {
@@ -60,11 +61,60 @@ class UpdatePaymentPlanRequest extends FormRequest
             $interestRate = (int) $this->input('interest_rate', $paymentPlan?->interest_rate);
             $interestAmount = (int) $this->input('interest_amount', $paymentPlan?->interest_amount);
             $installmentCount = (int) $this->input('installment_count', $paymentPlan?->installment_count);
+            $companyId = (int) $this->header('company');
+            $settings = app(PaymentPlanSettingsService::class)->all($companyId);
+            $minimumDownPayment = app(PaymentPlanSettingsService::class)
+                ->minimumDownPayment(
+                    $companyId,
+                    $originalAmount,
+                    (int) ($invoice['currency_precision'] ?? 2),
+                );
             $financedAmount = $originalAmount - $downPaymentAmount;
             $financedTotal = $financedAmount;
 
             if ($downPaymentAmount > $originalAmount) {
                 $validator->errors()->add('down_payment_amount', 'Down payment cannot exceed original amount.');
+            }
+
+            $downPaymentChanged = $this->has('down_payment_amount')
+                && $downPaymentAmount !== (int) $paymentPlan?->down_payment_amount;
+
+            if ($downPaymentChanged && $settings['require_down_payment'] && $downPaymentAmount <= 0) {
+                $validator->errors()->add('down_payment_amount', 'A down payment is required for this company.');
+            }
+
+            if ($downPaymentChanged && $downPaymentAmount < $minimumDownPayment) {
+                $validator->errors()->add('down_payment_amount', 'Down payment is below the company minimum.');
+            }
+
+            if (
+                ($this->has('interest_type') || $this->has('interest_rate'))
+                && (
+                    $interestType !== $paymentPlan?->interest_type
+                    || $interestRate !== (int) $paymentPlan?->interest_rate
+                )
+                && $interestType === PaymentPlan::INTEREST_PERCENTAGE
+                && $interestRate > (int) round((float) $settings['maximum_interest_percentage'] * 100)
+            ) {
+                $validator->errors()->add('interest_rate', 'Interest rate exceeds the company maximum.');
+            }
+
+            if (
+                $this->has('installment_count')
+                && $installmentCount !== (int) $paymentPlan?->installment_count
+                && $installmentCount > (int) $settings['maximum_installment_count']
+            ) {
+                $validator->errors()->add('installment_count', 'Installment count exceeds the company maximum.');
+            }
+
+            $frequency = $this->input('frequency', $paymentPlan?->frequency);
+            if (
+                $this->has('frequency')
+                && $frequency !== $paymentPlan?->frequency
+                && $frequency !== null
+                && ! in_array($frequency, $settings['allowed_frequencies'], true)
+            ) {
+                $validator->errors()->add('frequency', 'The selected frequency is not allowed for this company.');
             }
 
             if ($interestType === PaymentPlan::INTEREST_PERCENTAGE && $interestRate > 0) {

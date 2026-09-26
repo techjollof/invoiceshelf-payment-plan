@@ -1,10 +1,20 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue'
-import { paymentPlanRoute, paymentPlanRouter } from '../runtime'
+import {
+  calculateFirstDueDate,
+  paymentPlanRoute,
+  paymentPlanRouter,
+  setPaymentPlanSettings,
+} from '../runtime'
 import { invoiceApi } from '../services/invoices'
 import { usePaymentPlanStore } from '../stores/payment-plan'
 import { paymentPlanApi } from '../services/api'
-import type { Invoice, InvoiceCurrency, PaymentPlan } from '../types'
+import type {
+  Invoice,
+  InvoiceCurrency,
+  PaymentPlan,
+  PaymentPlanSettings,
+} from '../types'
 import { formatPaymentPlanMoney } from '../utils/money'
 
 interface LinkedPaymentPlan extends Pick<PaymentPlan, 'id' | 'reference' | 'status' | 'financed_total'> {}
@@ -41,6 +51,7 @@ const invoices = ref<Invoice[]>([])
 const linkedPlans = ref<LinkedPaymentPlan[]>([])
 const linkedPlansLoading = ref(false)
 const manualInstallments = ref<Array<{ due_date: string; amount: string }>>([])
+const settings = ref<PaymentPlanSettings | null>(null)
 
 const invoiceOptions = computed(() =>
   invoices.value.map((invoice) => ({
@@ -52,12 +63,35 @@ const invoiceOptions = computed(() =>
   })),
 )
 
-const frequencyOptions: Array<{ id: Frequency; label: string }> = [
+const allFrequencyOptions: Array<{ id: Frequency; label: string }> = [
   { id: 'weekly', label: 'Weekly' },
   { id: 'biweekly', label: 'Bi-weekly' },
   { id: 'monthly', label: 'Monthly' },
   { id: 'quarterly', label: 'Quarterly' },
 ]
+const frequencyOptions = computed(() => {
+  const allowed = settings.value?.allowed_frequencies
+
+  return allowed?.length
+    ? allFrequencyOptions.filter((option) => allowed.includes(option.id))
+    : allFrequencyOptions
+})
+const maximumInterestPercentage = computed(
+  () => settings.value?.maximum_interest_percentage ?? 100,
+)
+const maximumInstallmentCount = computed(
+  () => settings.value?.maximum_installment_count ?? 36,
+)
+const minimumDownPayment = computed(() => {
+  const currentSettings = settings.value
+  if (!currentSettings) return 0
+
+  if (currentSettings.minimum_down_payment_type === 'percentage') {
+    return Math.round(form.original_amount * currentSettings.minimum_down_payment_value / 100)
+  }
+
+  return Math.round(currentSettings.minimum_down_payment_value * 100)
+})
 
 const originalAmountMajor = computed(() => form.original_amount / 100)
 const installmentCount = computed(() => toCount(form.installment_count))
@@ -93,11 +127,18 @@ async function loadInvoices(): Promise<void> {
       })
     })
 
+    const allowedStatuses = settings.value?.allowed_parent_invoice_statuses
+      ?? ['SENT', 'VIEWED', 'PARTIALLY_PAID']
+
     invoices.value = response.data.filter(
       (invoice: Invoice) =>
         invoice.type === 'INVOICE'
         && invoice.due_amount > 0
-        && (invoice.paid_status === 'UNPAID' || invoice.paid_status === 'PARTIALLY_PAID'),
+        && (invoice.paid_status === 'UNPAID' || invoice.paid_status === 'PARTIALLY_PAID')
+        && (
+          allowedStatuses.includes(invoice.status as 'SENT' | 'VIEWED' | 'PARTIALLY_PAID')
+          || allowedStatuses.includes(invoice.paid_status as 'SENT' | 'VIEWED' | 'PARTIALLY_PAID')
+        ),
     ).filter((invoice: Invoice) => !usedInvoiceIds.has(invoice.id))
       .filter((invoice: Invoice) => invoice.related_invoice_id == null)
 
@@ -122,14 +163,18 @@ async function onInvoiceChange(): Promise<void> {
 
   originalInvoice.value = invoice
   form.original_amount = invoice.total
-  form.reference = `PP-${invoice.invoice_number}-001`
-  form.down_payment_amount = '0'
+  form.reference = ''
+  form.down_payment_amount = String(minimumDownPayment.value / 100)
+  form.first_due_date = calculateFirstDueDate(
+    settings.value,
+    invoice.invoice_date,
+    invoice.due_date,
+  )
   linkedPlansLoading.value = true
 
   try {
     const response = await paymentPlanApi.byInvoice(invoice.id)
     linkedPlans.value = response.data
-    form.reference = `PP-${invoice.invoice_number}-${String(linkedPlans.value.length + 1).padStart(3, '0')}`
   } catch (loadError) {
     console.error('Failed to load linked payment plans', loadError)
   } finally {
@@ -144,14 +189,15 @@ function validateStep1(): boolean {
 function validateStep2(): boolean {
   const downPaymentAmount = toMinor(form.down_payment_amount)
 
-  return downPaymentAmount >= 0 && downPaymentAmount <= form.original_amount
+  return downPaymentAmount >= minimumDownPayment.value
+    && downPaymentAmount <= form.original_amount
 }
 
 function validateStep3(): boolean {
   if (form.interest_type === 'percentage') {
     const rate = parsePercentage(form.interest_rate)
 
-    return rate >= 0 && rate <= 100
+    return rate >= 0 && rate <= maximumInterestPercentage.value
   }
   if (form.interest_type === 'fixed') {
     return toMinor(form.interest_amount) >= 0
@@ -163,11 +209,14 @@ function validateStep4(): boolean {
   if (financedTotal.value <= 0) return true
 
   if (form.schedule_type === 'automatic') {
-    return installmentCount.value > 0 && !!form.first_due_date
+    return installmentCount.value > 0
+      && installmentCount.value <= maximumInstallmentCount.value
+      && !!form.first_due_date
   }
 
   return (
-    installmentCount.value > 0 &&
+    installmentCount.value > 0
+    && installmentCount.value <= maximumInstallmentCount.value &&
     manualInstallments.value.length === installmentCount.value &&
     manualInstallments.value.every(
       (installment) => installment.due_date && toMinor(installment.amount) > 0,
@@ -288,7 +337,23 @@ function manualRowMaximum(index: number): number {
   return Math.max(0, financedTotal.value - otherRowsTotal) / 100
 }
 
-onMounted(() => {
+onMounted(async () => {
+  try {
+    settings.value = await paymentPlanApi.getSettings()
+    setPaymentPlanSettings(settings.value)
+    form.schedule_type = settings.value.default_schedule_mode
+    form.frequency = settings.value.default_frequency
+    form.interest_type = settings.value.default_interest_type
+    form.invoice_generation_mode = settings.value.default_invoice_relationship
+    form.installment_count = Math.min(
+      form.installment_count,
+      settings.value.maximum_installment_count,
+    )
+    form.first_due_date = calculateFirstDueDate(settings.value)
+  } catch (loadError) {
+    console.error('Failed to load Payment Plan settings', loadError)
+  }
+
   void loadInvoices()
 })
 
@@ -451,7 +516,7 @@ watch(
                   v-model="form.interest_rate"
                   type="number"
                   min="0"
-                  max="100"
+                  :max="maximumInterestPercentage"
                   step="0.01"
                   inline-addon="%"
                 />
@@ -500,7 +565,7 @@ watch(
           <div v-if="form.schedule_type === 'automatic'" class="ml-7 space-y-4 border-l border-line-light pl-4">
             <BaseInputGrid>
               <BaseInputGroup label="Installment count" required>
-                <BaseInput v-model="form.installment_count" type="number" min="1" max="1000" />
+                <BaseInput v-model="form.installment_count" type="number" min="1" :max="maximumInstallmentCount" />
               </BaseInputGroup>
               <BaseInputGroup label="Frequency" required>
                 <BaseSelectInput
@@ -536,7 +601,7 @@ watch(
           <div v-if="form.schedule_type === 'manual'" class="ml-7 space-y-4 border-l border-line-light pl-4">
             <BaseInputGrid>
               <BaseInputGroup label="Installment count" required>
-                <BaseInput v-model="form.installment_count" type="number" min="1" max="1000" />
+                <BaseInput v-model="form.installment_count" type="number" min="1" :max="maximumInstallmentCount" />
               </BaseInputGroup>
               <BaseInputGroup label="Frequency" required>
                 <BaseSelectInput

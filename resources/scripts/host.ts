@@ -6,6 +6,8 @@ export interface InvoiceCreateContext {
   can: (ability: string) => boolean
   total: () => number
   currency: () => unknown
+  invoiceDate?: () => string | null
+  dueDate?: () => string | null
 }
 
 export interface InvoiceCreateSaveHookContribution {
@@ -52,6 +54,15 @@ export interface PaymentPlanExtensionApi {
     component: unknown
     meta?: Record<string, unknown>
   }): () => void
+  registerCompanySettingsPage?: (contribution: {
+    id: string
+    path: string
+    title: string
+    icon: string
+    priority?: number
+    component: unknown
+    meta?: Record<string, unknown>
+  }) => () => void
   registerCreateAction?: (contribution: {
     id: string
     label: string

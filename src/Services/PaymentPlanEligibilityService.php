@@ -13,6 +13,7 @@ final class PaymentPlanEligibilityService
 {
     public function __construct(
         private readonly InvoiceReader $invoiceReader,
+        private readonly PaymentPlanSettingsService $settings,
     ) {}
 
     /**
@@ -75,6 +76,17 @@ final class PaymentPlanEligibilityService
 
         if ((int) ($invoice['total'] ?? 0) <= 0) {
             return 'An invoice with no positive total cannot be used for a payment plan.';
+        }
+
+        $allowedStatuses = $this->settings->get($companyId, 'allowed_parent_invoice_statuses');
+        $invoiceStatus = strtoupper((string) ($invoice['status'] ?? ''));
+        $paidStatus = strtoupper((string) ($invoice['paid_status'] ?? ''));
+
+        if (
+            ! in_array($invoiceStatus, $allowedStatuses, true)
+            && ! in_array($paidStatus, $allowedStatuses, true)
+        ) {
+            return 'The selected invoice status is not allowed for a payment plan.';
         }
 
         return null;

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, watch } from 'vue'
 import type { InvoiceCreateContext } from '../host'
-import { invoiceCreatePaymentPlanState } from '../runtime'
+import { invoiceCreatePaymentPlanState, paymentPlanSettings } from '../runtime'
 
 const props = defineProps<{
   context: InvoiceCreateContext
@@ -11,6 +11,7 @@ const canCreate = computed<boolean>(() => {
   return !props.context.isEdit()
     && !props.context.isRecurring()
     && props.context.can('payment-plan:create')
+    && paymentPlanSettings() !== null
 })
 
 watch(canCreate, (available) => {

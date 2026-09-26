@@ -69,6 +69,8 @@ export interface InvoiceCurrency {
 export interface Invoice {
   id: number
   invoice_number: string
+  invoice_date?: string | null
+  due_date?: string | null
   total: number
   due_amount: number
   status?: string
@@ -80,6 +82,32 @@ export interface Invoice {
     currency?: InvoiceCurrency
   }
   currency?: InvoiceCurrency
+}
+
+export type PaymentPlanFrequency = 'weekly' | 'biweekly' | 'monthly' | 'quarterly'
+
+export interface PaymentPlanSettings {
+  default_invoice_relationship: 'child' | 'independent'
+  default_schedule_mode: 'automatic' | 'manual'
+  allowed_frequencies: PaymentPlanFrequency[]
+  default_frequency: PaymentPlanFrequency
+  default_first_due_date_rule: 'today' | 'invoice_due_date' | 'days_after_confirmation' | 'days_after_invoice_date'
+  default_first_due_date_days: number
+  default_interest_type: 'none' | 'percentage' | 'fixed'
+  maximum_interest_percentage: number
+  require_down_payment: boolean
+  minimum_down_payment_type: 'amount' | 'percentage'
+  minimum_down_payment_value: number
+  maximum_installment_count: number
+  payment_plan_reference_format: string
+  installment_invoice_reference_format: string
+  automatically_generate_due_invoices: boolean
+  generate_invoices_before_due_days: number
+  default_generated_invoice_status: 'draft' | 'sent'
+  generated_invoice_item_name_template: string
+  allow_editing_active_plans: boolean
+  allow_cancelling_active_plans: boolean
+  allowed_parent_invoice_statuses: Array<'SENT' | 'VIEWED' | 'PARTIALLY_PAID'>
 }
 
 export interface PaymentPlanInstallment {

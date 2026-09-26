@@ -2,10 +2,14 @@
 import { computed, onBeforeUnmount, onMounted, watch } from 'vue'
 import type { InvoiceCreateContext } from '../host'
 import {
+  calculateFirstDueDate,
   invoiceCreatePaymentPlanState,
+  paymentPlanSettings,
   resetInvoiceCreatePaymentPlanState,
+  setPaymentPlanSettings,
   type PaymentPlanFrequency,
 } from '../runtime'
+import { paymentPlanApi } from '../services/api'
 import type { InvoiceCurrency } from '../types'
 import { formatPaymentPlanMoney } from '../utils/money'
 
@@ -16,12 +20,35 @@ const props = defineProps<{
 
 const state = invoiceCreatePaymentPlanState
 
-const frequencyOptions: Array<{ id: PaymentPlanFrequency; label: string }> = [
+const allFrequencyOptions: Array<{ id: PaymentPlanFrequency; label: string }> = [
   { id: 'weekly', label: 'Weekly' },
   { id: 'biweekly', label: 'Bi-weekly' },
   { id: 'monthly', label: 'Monthly' },
   { id: 'quarterly', label: 'Quarterly' },
 ]
+const frequencyOptions = computed(() => {
+  const allowed = paymentPlanSettings()?.allowed_frequencies
+
+  return allowed?.length
+    ? allFrequencyOptions.filter((option) => allowed.includes(option.id))
+    : allFrequencyOptions
+})
+const maximumInterestPercentage = computed(
+  () => paymentPlanSettings()?.maximum_interest_percentage ?? 100,
+)
+const maximumInstallmentCount = computed(
+  () => paymentPlanSettings()?.maximum_installment_count ?? 36,
+)
+const minimumDownPayment = computed(() => {
+  const settings = paymentPlanSettings()
+  if (!settings) return 0
+
+  if (settings.minimum_down_payment_type === 'percentage') {
+    return Math.round(invoiceTotal.value * settings.minimum_down_payment_value / 100)
+  }
+
+  return Math.round(settings.minimum_down_payment_value * 100)
+})
 
 const interestOptions = [
   { id: 'none', label: 'None' },
@@ -39,6 +66,7 @@ const invoiceTotal = computed<number>(() => Math.max(0, Math.round(props.context
 const downPaymentAmount = computed<number>(() =>
   Math.min(invoiceTotal.value, toMinor(state.downPaymentAmount)),
 )
+const downPaymentMinimumMajor = computed(() => minimumDownPayment.value / 100)
 const financedAmount = computed<number>(() =>
   Math.max(0, invoiceTotal.value - downPaymentAmount.value),
 )
@@ -186,7 +214,34 @@ watch(financedTotal, () => {
   }
 })
 
-onMounted(resetInvoiceCreatePaymentPlanState)
+onMounted(async () => {
+  const wasEnabled = state.enabled
+
+  try {
+    setPaymentPlanSettings(await paymentPlanApi.getSettings())
+  } catch {
+    // Keep the module defaults when settings cannot be loaded.
+  }
+
+  resetInvoiceCreatePaymentPlanState(
+    props.context.invoiceDate?.(),
+    props.context.dueDate?.(),
+  )
+  state.enabled = props.showToggle ? false : wasEnabled
+
+  if (
+    paymentPlanSettings()?.require_down_payment
+    || minimumDownPayment.value > 0
+  ) {
+    state.downPaymentAmount = String(downPaymentMinimumMajor.value)
+  }
+
+  state.firstDueDate = calculateFirstDueDate(
+    paymentPlanSettings(),
+    props.context.invoiceDate?.(),
+    props.context.dueDate?.(),
+  )
+})
 onBeforeUnmount(resetInvoiceCreatePaymentPlanState)
 </script>
 
@@ -233,7 +288,7 @@ onBeforeUnmount(resetInvoiceCreatePaymentPlanState)
           <BaseInput
             v-model="state.downPaymentAmount"
             type="number"
-            min="0"
+            :min="downPaymentMinimumMajor"
             :max="invoiceTotal / 100"
             step="0.01"
           />
@@ -251,7 +306,7 @@ onBeforeUnmount(resetInvoiceCreatePaymentPlanState)
             v-model="state.interestRate"
             type="number"
             min="0"
-            max="100"
+            :max="maximumInterestPercentage"
             step="0.01"
             inline-addon="%"
           />
@@ -302,7 +357,7 @@ onBeforeUnmount(resetInvoiceCreatePaymentPlanState)
                 v-model="state.installmentCount"
                 type="number"
                 min="1"
-                max="1000"
+                :max="maximumInstallmentCount"
                 step="1"
               />
             </BaseInputGroup>
@@ -315,7 +370,11 @@ onBeforeUnmount(resetInvoiceCreatePaymentPlanState)
               />
             </BaseInputGroup>
             <BaseInputGroup label="First due date">
-              <BaseInput v-model="state.firstDueDate" type="date" />
+              <BaseInput
+                v-model="state.firstDueDate"
+                type="date"
+                @update:model-value="state.firstDueDateTouched = true"
+              />
             </BaseInputGroup>
           </div>
 
@@ -329,7 +388,7 @@ onBeforeUnmount(resetInvoiceCreatePaymentPlanState)
                   v-model="state.installmentCount"
                   type="number"
                   min="1"
-                  max="1000"
+                  :max="maximumInstallmentCount"
                   step="1"
                 />
               </BaseInputGroup>
@@ -342,7 +401,11 @@ onBeforeUnmount(resetInvoiceCreatePaymentPlanState)
                 />
               </BaseInputGroup>
               <BaseInputGroup label="First due date">
-                <BaseInput v-model="state.firstDueDate" type="date" />
+                <BaseInput
+                  v-model="state.firstDueDate"
+                  type="date"
+                  @update:model-value="state.firstDueDateTouched = true"
+                />
               </BaseInputGroup>
             </div>
 
