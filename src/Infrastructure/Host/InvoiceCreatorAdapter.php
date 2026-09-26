@@ -7,6 +7,7 @@ namespace Modules\PaymentPlan\Infrastructure\Host;
 use App\Domains\Sales\Application\InvoiceService;
 use App\Domains\Sales\Application\SerialNumberService;
 use App\Domains\Sales\Models\Invoice;
+use App\Support\MoneyConversion;
 use Modules\PaymentPlan\Contracts\Host\InvoiceCreator;
 
 final class InvoiceCreatorAdapter implements InvoiceCreator
@@ -18,6 +19,8 @@ final class InvoiceCreatorAdapter implements InvoiceCreator
     public function create(array $data): array
     {
         $isSent = ($data['status'] ?? 'sent') === 'sent';
+        $exchangeRate = (float) ($data['exchange_rate'] ?? 1);
+        $baseAmount = MoneyConversion::toBaseMinor($data['amount'], $exchangeRate);
         $invoiceNumber = (new SerialNumberService)
             ->setCompany($data['company_id'])
             ->setCustomer($data['customer_id'])
@@ -43,12 +46,12 @@ final class InvoiceCreatorAdapter implements InvoiceCreator
                 'discount_per_item' => 'NO',
                 'tax_included' => false,
                 'due_amount' => $data['amount'],
-                'base_total' => $data['amount'],
+                'base_total' => $baseAmount,
                 'base_discount_val' => 0,
-                'base_sub_total' => $data['amount'],
+                'base_sub_total' => $baseAmount,
                 'base_tax' => 0,
-                'base_due_amount' => $data['amount'],
-                'exchange_rate' => 1,
+                'base_due_amount' => $baseAmount,
+                'exchange_rate' => $exchangeRate,
                 'status' => $isSent ? Invoice::STATUS_SENT : Invoice::STATUS_DRAFT,
                 'paid_status' => Invoice::STATUS_UNPAID,
                 'type' => Invoice::TYPE_INVOICE,

@@ -118,6 +118,7 @@ class PaymentPlanInvoiceService
             'due_date' => $installment->due_date,
             'amount' => $installment->amount,
             'currency_id' => $this->getCurrencyId($plan),
+            'exchange_rate' => (float) (($originalInvoice['exchange_rate'] ?? null) ?: 1),
             'item_name' => substr($description, 0, 255),
             'description' => $description,
             'reference' => $this->settings->formatInstallmentReference(

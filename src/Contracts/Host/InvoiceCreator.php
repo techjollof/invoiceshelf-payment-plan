@@ -17,6 +17,7 @@ interface InvoiceCreator
      *     due_date:string,
      *     amount:int,
      *     currency_id:int,
+     *     exchange_rate:float,
      *     item_name?:string,
      *     description:string,
      *     reference:string,

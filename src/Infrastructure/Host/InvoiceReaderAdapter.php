@@ -52,6 +52,9 @@ final class InvoiceReaderAdapter implements InvoiceReader
             'due_date' => $this->formatDate($invoice->due_date),
             'currency_id' => (int) $invoice->currency_id,
             'currency_precision' => (int) ($invoice->currency?->precision ?? 2),
+            'exchange_rate' => $invoice->exchange_rate === null
+                ? null
+                : (float) $invoice->exchange_rate,
             'template_name' => $invoice->template_name,
             'type' => $invoice->type,
             'status' => $invoice->status,

@@ -20,6 +20,7 @@ interface InvoiceReader
      *     due_date:string|null,
      *     currency_id:int,
      *     currency_precision:int,
+     *     exchange_rate:float|null,
      *     template_name:string|null,
      *     type:string|null,
      *     status:string|null,

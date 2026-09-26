@@ -869,6 +869,49 @@ class PaymentPlanApiTest extends TestCase
             ->assertJsonPath('invoice.id', $invoice->id);
     }
 
+    public function test_generated_foreign_currency_installment_preserves_exchange_rate_and_base_amounts(): void
+    {
+        $this->setUpTestData();
+        $foreignCurrency = Currency::where('code', 'EUR')->firstOrFail();
+        $this->customer->update(['currency_id' => $foreignCurrency->id]);
+        $this->invoice->update([
+            'currency_id' => $foreignCurrency->id,
+            'exchange_rate' => 1.25,
+        ]);
+
+        $plan = PaymentPlan::factory()->create([
+            'company_id' => $this->company->id,
+            'original_invoice_id' => $this->invoice->id,
+            'customer_id' => $this->customer->id,
+            'reference' => 'PP-FOREIGN-CURRENCY',
+            'original_amount' => 500000,
+            'financed_amount' => 300000,
+            'financed_total' => 300000,
+            'status' => PaymentPlan::STATUS_ACTIVE,
+        ]);
+        $installment = PaymentPlanInstallment::factory()->create([
+            'company_id' => $this->company->id,
+            'payment_plan_id' => $plan->id,
+            'installment_number' => 1,
+            'due_date' => '2026-10-01',
+            'amount' => 10000,
+        ]);
+
+        $this->withHeader('company', (string) $this->company->id)
+            ->postJson("/api/v1/payment-plans/{$plan->id}/installments/{$installment->id}/generate-invoice")
+            ->assertStatus(200)
+            ->assertJsonPath('invoice.total', 10000);
+
+        $invoice = Invoice::with('items')->findOrFail($installment->fresh()->invoice_id);
+
+        $this->assertSame(1.25, (float) $invoice->exchange_rate);
+        $this->assertSame(12500, $invoice->base_total);
+        $this->assertSame(12500, $invoice->base_sub_total);
+        $this->assertSame(12500, $invoice->base_due_amount);
+        $this->assertSame(1.25, (float) $invoice->items->first()->exchange_rate);
+        $this->assertSame(12500, $invoice->items->first()->base_total);
+    }
+
     public function test_generate_independent_installment_invoice(): void
     {
         $this->setUpTestData();
