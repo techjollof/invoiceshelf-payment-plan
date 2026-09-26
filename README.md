@@ -1,40 +1,41 @@
 # InvoiceShelf Payment Plans
 
-Payment Plans adds installment scheduling and financing to InvoiceShelf. It
-creates a schedule for an existing invoice and can generate a normal
-InvoiceShelf invoice for each installment. InvoiceShelf remains responsible for
-invoice balances, payments, payment allocation, and customer credit; the module
-does not create a separate payment ledger.
+Payment Plans is a drop-in InvoiceShelf module for turning an eligible invoice balance into a scheduled installment plan. It supports down payments, interest, automatic and manual schedules, generated installment invoices, payment progress, notifications, company settings, and customer portal API data.
+
+The module uses InvoiceShelf's existing invoices, payments, allocations, balances, customers, authorization, and notification workflows. It does not create a second payment ledger and does not replace InvoiceShelf invoice numbering.
 
 ## Features
 
-- Automatic or manually defined installment schedules
-- Down payments and optional percentage or fixed interest
-- Child or independent generated installment invoices
-- Per-company defaults, limits, invoice references, and delivery settings
-- Manual and scheduled invoice generation
-- Payment progress derived from the generated InvoiceShelf invoices
-- Optional due-date and invoice-generation notifications
-- Company-scoped permissions and customer-portal API visibility controls
+- Automatic or manually defined installment schedules.
+- Weekly, bi-weekly, monthly, and quarterly frequencies.
+- Optional down payments and percentage or fixed interest.
+- Child or independent generated installment invoices.
+- Normal InvoiceShelf invoice numbers with separate Payment Plan references.
+- Company-scoped settings, permissions, limits, and notification controls.
+- Manual, batch, and scheduled installment invoice generation.
+- Progress calculated from InvoiceShelf invoice balances and payments.
+- Customer portal Payment Plan API responses.
+- Optional invoice-create and invoice-detail integrations when host extension hooks are available.
 
 ## Compatibility
 
-- InvoiceShelf 3.x
-- PHP 8.4.x
-- InvoiceShelf Modules SDK 3.4.x or a later 3.x release
+| Component | Requirement |
+| --- | --- |
+| InvoiceShelf | Compatible `3.x` release |
+| InvoiceShelf Modules SDK | `3.4.x` or later compatible `3.x` release |
+| PHP | `8.4.x` |
+| PHP extension | `ext-json` |
+| Database | MySQL, PostgreSQL, or SQLite supported by InvoiceShelf |
 
-The module includes its own migrations and frontend asset. On an untouched
-InvoiceShelf 3.x host with SDK 3.4, the standalone Payment Plans pages and API
-work without Payment Plan changes to InvoiceShelf core files. Inline
-invoice-create/detail controls and customer-portal navigation require
-extension hooks not provided by SDK 3.4; use the standalone Payment Plans page
-on that host.
+The module owns its migrations, routes, services, actions, models, policies, frontend asset, abilities, menu registration, scheduler registration, and uninstall cleanup. It uses module-owned host adapters for InvoiceShelf customer, invoice, settings, delivery, and notification services.
 
-## Install From Source
+SDK 3.4 does not expose every extension hook needed to add controls directly to InvoiceShelf's core invoice-create, invoice-detail, and customer-portal navigation views. On an untouched SDK 3.4 host, use the standalone Payment Plans page. The module remains functional without those optional inline integrations.
 
-Install the module using the host's module installation process, or copy this
-directory to `Modules/PaymentPlan` in the InvoiceShelf application. Then run
-from the InvoiceShelf application root:
+## Installation
+
+Install the module through the host's normal InvoiceShelf Modules process, or place this directory at `Modules/PaymentPlan`. The module directory must include `module.json`, `composer.json`, `src/`, `database/`, `resources/`, and the compiled `dist/init.js` asset.
+
+Run these commands from the InvoiceShelf application root:
 
 ```bash
 composer dump-autoload
@@ -44,30 +45,76 @@ php artisan modules:sync-abilities PaymentPlan
 php artisan optimize:clear
 ```
 
-These commands enable the module and run its pending migrations. They do not
-reset or reseed the InvoiceShelf database. The module name used by Artisan is
-`PaymentPlan`; `payment-plan` is the public slug used for abilities and routes.
+The Artisan module name is the installed module name. If the host reports that no registry row exists, run `php artisan module:list` and use the exact registered name, or run `php artisan modules:sync-abilities` without an argument.
 
-## Use
+Installation does not reset or reseed the InvoiceShelf database. Do not run `migrate:fresh`, delete the database volume, or manually create the module tables.
 
-Open **Payment Plans** from the InvoiceShelf sidebar, then choose **Create
-Payment Plan**. The module page is available at:
+## Upgrade
 
-```text
-/admin/modules/payment-plan
+Replace the existing `Modules/PaymentPlan` directory with the new module version and run:
+
+```bash
+composer dump-autoload
+php artisan module:enable PaymentPlan
+php artisan module:migrate PaymentPlan --force
+php artisan modules:sync-abilities PaymentPlan
+php artisan optimize:clear
 ```
 
-Company owners can configure company-specific behavior at **Admin → Settings →
-Payment Plans** (`/admin/settings/payment-plan`).
+Run `pnpm build` when module frontend source or host frontend integration files have changed. Existing plans and generated InvoiceShelf invoices are retained.
 
-See the [Payment Plans User Guide](docs/USER-GUIDE.md) for eligibility,
-creation, schedules, generated invoices, payments, settings, and troubleshooting.
+## Quick start
+
+1. Enable the module and run its migrations.
+2. Synchronize the module abilities.
+3. Grant the required abilities to company roles.
+4. Review **Admin -> Settings -> Payment Plans**.
+5. Open **Payment Plans** from the InvoiceShelf sidebar.
+6. Select **Create Payment Plan** and choose an eligible invoice.
+7. Review the schedule and confirm the plan.
+8. Generate installment invoices manually, in batch, or through the scheduler.
+9. Record payments through the normal InvoiceShelf payment workflow.
+
+The standalone page is normally available at `/admin/modules/payment-plan`. The settings page is normally available at `/admin/settings/payment-plan`.
+
+## Important behavior
+
+Only normal, positive, unpaid or partially paid invoices in the active company can be selected. An invoice cannot be selected if it already has a Payment Plan, is a generated installment invoice, is already a child invoice, or has a disallowed status.
+
+The default generated invoice relationship is **Child invoice of parent**. **Independent invoice** mode is also supported. Both modes use InvoiceShelf's normal invoice-number sequence.
+
+The module records the Payment Plan terms but does not record a down-payment transaction. Record the down payment against the source invoice and installment payments against generated invoices through InvoiceShelf.
+
+The frontend displays major currency units, while API and database monetary values use integer minor units. Percentage interest uses basis points: `10%` is submitted as `1000` and `100%` as `10000`.
+
+## Documentation
+
+- [Payment Plans User Guide](docs/USER-GUIDE.md) explains operator workflows, schedules, payments, settings, and troubleshooting.
+- [End-User Settings](docs/SETTINGS.md) documents the company configuration options and their effects.
+- [API Reference](docs/API.md) documents authentication, endpoints, payloads, validation, permissions, and response behavior.
 
 ## Development
 
-Development specifications, migration notes, implementation tracking, and
-verification reports are kept in [`dev-docs/`](dev-docs/). They are intended
-for contributors, not as end-user instructions.
+The module source is organized as follows:
+
+```text
+src/       PHP services, actions, contracts, adapters, policies, and routes
+database/  module migrations and factories
+resources/ frontend source
+tests/     unit and feature tests
+dist/      compiled module frontend asset
+docs/      user and API documentation
+```
+
+From the InvoiceShelf host checkout:
+
+```bash
+vendor/bin/pint --dirty --format agent
+php artisan test --compact Modules/PaymentPlan/tests
+pnpm build
+```
+
+Test the module on a clean compatible host, with existing company data, with same- and foreign-currency invoices, with both invoice relationship modes, and with repeated invoice-generation requests.
 
 ## License
 
