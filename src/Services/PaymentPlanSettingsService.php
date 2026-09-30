@@ -188,8 +188,7 @@ final class PaymentPlanSettingsService
         int $companyId,
         int $invoiceTotal,
         int $currencyPrecision = 2,
-    ): int
-    {
+    ): int {
         $settings = $this->all($companyId);
         $value = max(0, (float) $settings['minimum_down_payment_value']);
 
@@ -356,7 +355,6 @@ final class PaymentPlanSettingsService
     }
 
     /**
-     * @param  mixed  $value
      * @param  list<string>  $allowed
      * @return list<string>
      */

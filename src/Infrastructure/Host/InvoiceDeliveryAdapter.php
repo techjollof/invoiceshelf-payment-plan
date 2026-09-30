@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Modules\PaymentPlan\Infrastructure\Host;
 
-use App\Domains\Accounts\Models\CompanySetting;
 use App\Domains\Accounts\Models\UserSetting;
 use App\Domains\Sales\Contracts\InvoiceEmailSender;
 use App\Domains\Sales\Models\Invoice;

@@ -57,6 +57,12 @@ final class PaymentPlanActionService
      *     edit:bool,
      *     confirm:bool,
      *     cancel:bool,
+     *     delete:bool,
+     *     delete_installment:bool,
+     *     merge_installments:bool,
+     *     split_installment:bool,
+     *     reschedule_installments:bool,
+     *     recalculate_schedule:bool,
      *     generate_invoice:bool,
      *     record_payment:bool,
      *     view_history:bool
@@ -79,6 +85,9 @@ final class PaymentPlanActionService
         $financialProgress = $this->balanceService->calculateFinancialProgress($plan);
         $hasOutstandingGeneratedInvoice = collect($this->balanceService->getInstallmentStatuses($plan))
             ->contains(fn (array $status): bool => $status['is_generated'] && $status['outstanding_amount'] > 0);
+        $canMutateSchedule = $canView
+            && ($user?->can('update', $plan) ?? false)
+            && $this->paymentPlanService->canMutateSchedule($plan);
 
         return [
             'view' => $canView,
@@ -90,6 +99,12 @@ final class PaymentPlanActionService
             'cancel' => $canView
                 && in_array($state, [PaymentPlan::STATUS_DRAFT, PaymentPlan::STATUS_ACTIVE], true)
                 && ($user?->can('cancel', $plan) ?? false),
+            'delete' => $canView && ($user?->can('delete', $plan) ?? false),
+            'delete_installment' => $canMutateSchedule,
+            'merge_installments' => $canMutateSchedule,
+            'split_installment' => $canMutateSchedule,
+            'reschedule_installments' => $canMutateSchedule,
+            'recalculate_schedule' => $canMutateSchedule && $plan->schedule_type === PaymentPlan::SCHEDULE_AUTOMATIC,
             'generate_invoice' => $canView && $canGenerateInvoice,
             'record_payment' => $canView
                 && in_array($state, [PaymentPlan::STATUS_ACTIVE, 'partially_paid'], true)

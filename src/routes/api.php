@@ -26,7 +26,7 @@ Route::middleware(['api', 'auth:sanctum', 'company', 'bouncer'])
             ->name('payment-plans.by-invoice');
 
         Route::apiResource('payment-plans', PaymentPlanController::class)
-            ->only(['index', 'store', 'show', 'update']);
+            ->only(['index', 'store', 'show', 'update', 'destroy']);
 
         Route::post('payment-plans/{paymentPlan}/confirm', [PaymentPlanController::class, 'confirm'])
             ->name('payment-plans.confirm');
@@ -39,6 +39,21 @@ Route::middleware(['api', 'auth:sanctum', 'company', 'bouncer'])
 
         Route::get('payment-plans/{paymentPlan}/installments', [PaymentPlanInstallmentController::class, 'index'])
             ->name('payment-plans.installments.index');
+
+        Route::post('payment-plans/{paymentPlan}/installments/merge', [PaymentPlanInstallmentController::class, 'merge'])
+            ->name('payment-plans.installments.merge');
+
+        Route::put('payment-plans/{paymentPlan}/installments/reschedule', [PaymentPlanInstallmentController::class, 'reschedule'])
+            ->name('payment-plans.installments.reschedule');
+
+        Route::post('payment-plans/{paymentPlan}/installments/recalculate', [PaymentPlanInstallmentController::class, 'recalculate'])
+            ->name('payment-plans.installments.recalculate');
+
+        Route::delete('payment-plans/{paymentPlan}/installments/{installment}', [PaymentPlanInstallmentController::class, 'destroy'])
+            ->name('payment-plans.installments.destroy');
+
+        Route::post('payment-plans/{paymentPlan}/installments/{installment}/split', [PaymentPlanInstallmentController::class, 'split'])
+            ->name('payment-plans.installments.split');
 
         Route::post('payment-plans/{paymentPlan}/installments/{installment}/generate-invoice', [PaymentPlanInstallmentController::class, 'generate'])
             ->name('payment-plans.installments.generate');

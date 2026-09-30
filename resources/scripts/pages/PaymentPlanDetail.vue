@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted } from 'vue'
-import { paymentPlanRoute } from '../runtime'
+import { computed, onMounted, ref } from 'vue'
+import { paymentPlanRoute, paymentPlanRouter } from '../runtime'
 import { usePaymentPlanStore } from '../stores/payment-plan'
 import type { PaymentPlanInstallment } from '../types'
 
@@ -12,6 +12,7 @@ const progress = computed(() => store.progress)
 const loading = computed(() => store.loading)
 const installments = computed(() => plan.value?.installments || [])
 const actions = computed(() => plan.value?.actions)
+const selectedInstallmentIds = ref<number[]>([])
 
 const financialProgress = computed(
   () =>
@@ -33,6 +34,7 @@ const scheduleProgress = computed(
 )
 
 const installmentColumns = [
+  { key: 'select', label: '', sortable: false },
   { key: 'installment_number', label: '#', tdClass: 'font-medium text-heading' },
   { key: 'due_date', label: 'Due date' },
   { key: 'amount', label: 'Amount' },
@@ -69,9 +71,24 @@ function statusClass(status: string): string {
   return classes[status] ?? 'bg-surface-muted text-muted'
 }
 
+function activityLabel(action: string): string {
+  return action.replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase())
+}
+
+function toggleInstallmentSelection(id: number, checked: boolean): void {
+  selectedInstallmentIds.value = checked
+    ? [...selectedInstallmentIds.value, id]
+    : selectedInstallmentIds.value.filter((selectedId) => selectedId !== id)
+}
+
+function isChecked(event: Event): boolean {
+  return (event.target as HTMLInputElement).checked
+}
+
 async function loadPlan(): Promise<void> {
   await store.fetchPlan(planId.value)
   await store.fetchProgress(planId.value)
+  selectedInstallmentIds.value = []
 }
 
 async function handleConfirm(): Promise<void> {
@@ -86,6 +103,13 @@ async function handleCancel(): Promise<void> {
   await loadPlan()
 }
 
+async function handleDelete(): Promise<void> {
+  if (!window.confirm('Are you sure you want to delete this payment plan?')) return
+
+  await store.deletePlan(planId.value)
+  paymentPlanRouter().push('/admin/modules/payment-plan')
+}
+
 async function handleGenerateInvoice(installment: PaymentPlanInstallment): Promise<void> {
   await store.generateInstallmentInvoice(planId.value, installment.id)
   await store.fetchProgress(planId.value)
@@ -94,6 +118,64 @@ async function handleGenerateInvoice(installment: PaymentPlanInstallment): Promi
 
 async function handleGenerateAll(): Promise<void> {
   await store.generateBatchInvoices(planId.value)
+  await store.fetchProgress(planId.value)
+}
+
+async function handleDeleteInstallment(installment: PaymentPlanInstallment): Promise<void> {
+  if (!window.confirm(`Delete installment ${installment.installment_number}?`)) return
+
+  await store.deleteInstallment(planId.value, installment.id)
+  await store.fetchProgress(planId.value)
+}
+
+async function handleMergeSelected(): Promise<void> {
+  if (selectedInstallmentIds.value.length < 2) return
+
+  const dueDate = window.prompt('Merged due date (YYYY-MM-DD)', '')
+  await store.mergeInstallments(planId.value, selectedInstallmentIds.value, dueDate || undefined)
+  await store.fetchProgress(planId.value)
+  selectedInstallmentIds.value = []
+}
+
+async function handleRescheduleSelected(): Promise<void> {
+  if (!plan.value || selectedInstallmentIds.value.length < 1) return
+
+  const updates: Array<{ id: number; due_date: string }> = []
+  for (const id of selectedInstallmentIds.value) {
+    const installment = plan.value.installments.find((item) => item.id === id)
+    const dueDate = window.prompt(
+      `Due date for installment ${installment?.installment_number ?? id} (YYYY-MM-DD)`,
+      installment?.due_date ?? '',
+    )
+    if (!dueDate) return
+    updates.push({ id, due_date: dueDate })
+  }
+
+  await store.rescheduleInstallments(planId.value, updates)
+  await store.fetchProgress(planId.value)
+  selectedInstallmentIds.value = []
+}
+
+async function handleSplitInstallment(installment: PaymentPlanInstallment): Promise<void> {
+  const value = window.prompt(
+    'Split as YYYY-MM-DD:amount-in-cents,YYYY-MM-DD:amount-in-cents',
+    `${installment.due_date}:${Math.floor(installment.amount / 2)},${installment.due_date}:${installment.amount - Math.floor(installment.amount / 2)}`,
+  )
+  if (!value) return
+
+  const parts = value.split(',').map((part) => {
+    const [due_date, amount] = part.trim().split(':')
+    return { due_date, amount: Number(amount) }
+  })
+
+  await store.splitInstallment(planId.value, installment.id, parts)
+  await store.fetchProgress(planId.value)
+}
+
+async function handleRecalculateSchedule(): Promise<void> {
+  if (!window.confirm('Recalculate this schedule?')) return
+
+  await store.recalculateSchedule(planId.value)
   await store.fetchProgress(planId.value)
 }
 
@@ -131,6 +213,33 @@ onMounted(() => {
             Generate All Invoices
           </BaseButton>
           <BaseButton
+            v-if="actions?.merge_installments"
+            variant="primary-outline"
+            class="ml-3"
+            :disabled="selectedInstallmentIds.length < 2 || loading"
+            @click="handleMergeSelected"
+          >
+            Merge Selected
+          </BaseButton>
+          <BaseButton
+            v-if="actions?.reschedule_installments"
+            variant="primary-outline"
+            class="ml-3"
+            :disabled="selectedInstallmentIds.length < 1 || loading"
+            @click="handleRescheduleSelected"
+          >
+            Reschedule Selected
+          </BaseButton>
+          <BaseButton
+            v-if="actions?.recalculate_schedule"
+            variant="primary-outline"
+            class="ml-3"
+            :disabled="loading"
+            @click="handleRecalculateSchedule"
+          >
+            Recalculate Schedule
+          </BaseButton>
+          <BaseButton
             v-if="actions?.cancel"
             variant="danger"
             class="ml-3"
@@ -138,6 +247,15 @@ onMounted(() => {
             @click="handleCancel"
           >
             Cancel Plan
+          </BaseButton>
+          <BaseButton
+            v-if="actions?.delete"
+            variant="danger"
+            class="ml-3"
+            :disabled="loading"
+            @click="handleDelete"
+          >
+            Delete Plan
           </BaseButton>
         <router-link
           v-if="actions?.edit"
@@ -243,6 +361,17 @@ onMounted(() => {
               :loading="loading"
               :placeholder-count="5"
             >
+              <template #cell-select="{ row }">
+                <input
+                  v-if="actions?.merge_installments"
+                  type="checkbox"
+                  :aria-label="`Select installment ${row.data.installment_number}`"
+                  :checked="selectedInstallmentIds.includes(row.data.id)"
+                  class="rounded border-control-border text-primary-600 focus:ring-primary-500"
+                  @change="toggleInstallmentSelection(row.data.id, isChecked($event))"
+                >
+              </template>
+
               <template #cell-due_date="{ row }">
                 {{ formatDate(row.data.due_date) }}
               </template>
@@ -300,6 +429,27 @@ onMounted(() => {
                 >
                   Generate
                 </BaseButton>
+                <div
+                  v-else-if="actions?.delete_installment && !row.data.is_generated"
+                  class="flex justify-end gap-2"
+                >
+                  <BaseButton
+                    size="sm"
+                    variant="white"
+                    :disabled="loading"
+                    @click="handleSplitInstallment(row.data)"
+                  >
+                    Split
+                  </BaseButton>
+                  <BaseButton
+                    size="sm"
+                    variant="danger"
+                    :disabled="loading"
+                    @click="handleDeleteInstallment(row.data)"
+                  >
+                    Delete
+                  </BaseButton>
+                </div>
                 <router-link
                   v-else-if="actions?.record_payment && row.data.is_generated && row.data.outstanding_amount > 0"
                   :to="`/admin/payments/${row.data.invoice_id}/create`"
@@ -313,11 +463,12 @@ onMounted(() => {
           </BaseCard>
         </div>
 
-        <BaseCard class="h-fit">
-          <template #header>
-            <h2 class="text-base font-semibold text-heading">Plan details</h2>
-          </template>
-          <dl class="divide-y divide-line-light">
+        <div class="space-y-5">
+          <BaseCard class="h-fit">
+            <template #header>
+              <h2 class="text-base font-semibold text-heading">Plan details</h2>
+            </template>
+            <dl class="divide-y divide-line-light">
             <div class="flex justify-between gap-4 py-3 text-sm">
               <dt class="text-muted">Status</dt>
               <dd>
@@ -392,8 +543,26 @@ onMounted(() => {
                 <BaseFormatMoney v-if="plan.interest_type === 'fixed'" :amount="plan.interest_amount" />
               </dd>
             </div>
-          </dl>
-        </BaseCard>
+            </dl>
+          </BaseCard>
+
+          <BaseCard class="h-fit">
+            <template #header>
+              <h2 class="text-base font-semibold text-heading">Activity</h2>
+            </template>
+            <div class="space-y-3">
+            <div
+              v-for="activity in plan.activities"
+              :key="activity.id"
+              class="text-sm"
+            >
+              <div class="font-medium text-heading">{{ activityLabel(activity.action) }}</div>
+              <div class="text-xs text-muted">{{ formatDate(activity.created_at) }}</div>
+            </div>
+            <div v-if="!plan.activities.length" class="text-sm text-muted">No activity yet</div>
+            </div>
+          </BaseCard>
+        </div>
       </div>
     </template>
 
