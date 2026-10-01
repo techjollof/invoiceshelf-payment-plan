@@ -888,6 +888,7 @@ class PaymentPlanApiTest extends TestCase
             'financed_amount' => 300000,
             'financed_total' => 300000,
             'status' => PaymentPlan::STATUS_ACTIVE,
+            'last_due_date' => now()->addMonth(),
         ]);
         $installment = PaymentPlanInstallment::factory()->create([
             'company_id' => $this->company->id,
