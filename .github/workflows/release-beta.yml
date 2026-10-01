@@ -1,0 +1,86 @@
+name: Create PaymentPlan Beta Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      beta:
+        description: Beta number
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: payment-plan-beta-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Tag and publish staging beta
+    runs-on: ubuntu-latest
+    environment:
+      name: staging-promotion
+
+    steps:
+      - name: Require the main branch
+        run: |
+          test "${{ github.ref_name }}" = "main" || {
+            echo "::error::Run this workflow from the main branch."
+            exit 1
+          }
+
+          case "${{ inputs.beta }}" in
+            ''|0|*[!0-9]*)
+              echo "::error::Beta number must be a positive integer."
+              exit 1
+              ;;
+          esac
+
+      - name: Check out staging release commit
+        uses: actions/checkout@v6
+        with:
+          ref: staging
+          fetch-depth: 0
+
+      - name: Read beta release inputs
+        id: release
+        shell: bash
+        run: |
+          version="$(php -r '$module = json_decode(file_get_contents("module.json"), true, 512, JSON_THROW_ON_ERROR); echo $module["version"];')"
+          commit="$(git rev-parse HEAD)"
+          test -s dist/init.js
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          echo "tag=v${version}-beta.${{ inputs.beta }}" >> "$GITHUB_OUTPUT"
+
+      - name: Verify beta tag is new
+        run: |
+          git fetch --tags --force
+          ! git rev-parse --verify --quiet "refs/tags/${{ steps.release.outputs.tag }}"
+
+      - name: Build module archive
+        run: |
+          git archive \
+            --format=zip \
+            --prefix=PaymentPlan/ \
+            --output="PaymentPlan-${{ steps.release.outputs.version }}-beta.${{ inputs.beta }}.zip" \
+            "${{ steps.release.outputs.commit }}" \
+            -- LICENSE README.md composer.json module.json vite.config.mjs config database dist resources src
+
+      - name: Tag staging beta
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "${{ steps.release.outputs.tag }}" "${{ steps.release.outputs.commit }}" -m "PaymentPlan ${{ steps.release.outputs.version }} beta ${{ inputs.beta }}"
+          git push origin "${{ steps.release.outputs.tag }}"
+
+      - name: Create GitHub prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${{ steps.release.outputs.tag }}" \
+            "PaymentPlan-${{ steps.release.outputs.version }}-beta.${{ inputs.beta }}.zip" \
+            --title "PaymentPlan ${{ steps.release.outputs.version }} beta ${{ inputs.beta }}" \
+            --prerelease \
+            --generate-notes
