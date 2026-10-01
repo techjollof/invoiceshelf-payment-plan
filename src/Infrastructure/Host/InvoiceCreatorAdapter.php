@@ -17,6 +17,9 @@ final class InvoiceCreatorAdapter implements InvoiceCreator
 
     public function create(array $data): array
     {
+        $isSent = ($data['status'] ?? 'sent') === 'sent';
+        $exchangeRate = (float) ($data['exchange_rate'] ?? 1);
+        $baseAmount = (int) round($data['amount'] * $exchangeRate);
         $invoiceNumber = (new SerialNumberService)
             ->setCompany($data['company_id'])
             ->setCustomer($data['customer_id'])
@@ -42,27 +45,28 @@ final class InvoiceCreatorAdapter implements InvoiceCreator
                 'discount_per_item' => 'NO',
                 'tax_included' => false,
                 'due_amount' => $data['amount'],
-                'base_total' => $data['amount'],
+                'base_total' => $baseAmount,
                 'base_discount_val' => 0,
-                'base_sub_total' => $data['amount'],
+                'base_sub_total' => $baseAmount,
                 'base_tax' => 0,
-                'base_due_amount' => $data['amount'],
-                'exchange_rate' => 1,
-                'status' => Invoice::STATUS_SENT,
+                'base_due_amount' => $baseAmount,
+                'exchange_rate' => $exchangeRate,
+                'status' => $isSent ? Invoice::STATUS_SENT : Invoice::STATUS_DRAFT,
                 'paid_status' => Invoice::STATUS_UNPAID,
                 'type' => Invoice::TYPE_INVOICE,
                 'related_invoice_id' => $data['invoice_generation_mode'] === 'child'
                     ? ($data['parent_invoice_id'] ?? null)
                     : null,
                 'credit_reason' => null,
-                'sent' => true,
+                'sent' => $isSent,
                 'viewed' => false,
                 'creator_id' => auth()->id(),
                 'template_name' => $data['template_name'] ?? 'invoice1',
+                'notes' => $data['notes'] ?? null,
             ],
             items: [
                 [
-                    'name' => $data['description'],
+                    'name' => $data['item_name'] ?? $data['description'],
                     'description' => $data['description'],
                     'quantity' => 1,
                     'price' => $data['amount'],

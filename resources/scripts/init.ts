@@ -1,4 +1,8 @@
-import { configurePaymentPlanRuntime, type PaymentPlanRouter } from './runtime'
+import {
+  configurePaymentPlanRuntime,
+  setPaymentPlanSettings,
+  type PaymentPlanRouter,
+} from './runtime'
 import { paymentPlanApi } from './services/api'
 import { registerPaymentPlanPages, type PaymentPlanExtensionApi } from './routes'
 import { registerPaymentPlanInvoiceExtensions } from './integrations/invoices'
@@ -14,4 +18,7 @@ invoiceShelf.booting((_app, router, extensions) => {
   paymentPlanApi.setClient(extensions.client)
   registerPaymentPlanPages(extensions)
   registerPaymentPlanInvoiceExtensions(extensions)
+  void paymentPlanApi.getSettings()
+    .then(setPaymentPlanSettings)
+    .catch(() => undefined)
 })

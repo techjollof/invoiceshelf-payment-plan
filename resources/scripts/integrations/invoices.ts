@@ -6,6 +6,7 @@ import InvoicePaymentPlanAction from '../components/InvoicePaymentPlanAction.vue
 import { paymentPlanApi } from '../services/api'
 import {
   invoiceCreatePaymentPlanState,
+  paymentPlanSettings,
   paymentPlanRouter,
 } from '../runtime'
 import type { PaymentPlanExtensionApi } from '../host'
@@ -19,6 +20,7 @@ export function registerPaymentPlanInvoiceExtensions(
     icon: 'DocumentTextIcon',
     to: '/admin/modules/payment-plan/create',
     ability: 'payment-plan:create',
+    visible: () => paymentPlanSettings()?.enable_payment_plans === true,
   })
 
   extensions.registerInvoiceAction?.({
@@ -60,6 +62,8 @@ export function registerPaymentPlanInvoiceExtensions(
           || context.isEdit()
           || context.isRecurring()
           || !context.can('payment-plan:create')
+          || paymentPlanSettings()?.enable_payment_plans !== true
+          || paymentPlanSettings()?.show_create_payment_plan_on_invoice_create !== true
         ) {
           return false
         }
@@ -87,7 +91,9 @@ export function registerPaymentPlanInvoiceExtensions(
             first_due_date: invoiceCreatePaymentPlanState.scheduleType === 'manual'
               ? invoiceCreatePaymentPlanState.manualInstallments[0]?.dueDate
                 ?? invoiceCreatePaymentPlanState.firstDueDate
-              : invoiceCreatePaymentPlanState.firstDueDate,
+              : invoiceCreatePaymentPlanState.firstDueDateTouched
+                ? invoiceCreatePaymentPlanState.firstDueDate
+                : undefined,
             invoice_generation_mode: invoiceCreatePaymentPlanState.invoiceGenerationMode,
             installments: invoiceCreatePaymentPlanState.scheduleType === 'manual'
               ? invoiceCreatePaymentPlanState.manualInstallments.map((installment) => ({
@@ -116,6 +122,7 @@ export function registerPaymentPlanInvoiceExtensions(
       props: {
         showCreateAction: !extensions.registerInvoiceDetailAction,
       },
+      visible: () => paymentPlanSettings()?.show_payment_plan_panel_on_invoice_detail === true,
     })
   }
 }

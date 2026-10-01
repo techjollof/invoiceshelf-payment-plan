@@ -12,6 +12,7 @@ final class InvoiceReaderAdapter implements InvoiceReader
     public function getInvoice(int $companyId, int $invoiceId): ?array
     {
         $invoice = Invoice::query()
+            ->with('currency')
             ->where('company_id', $companyId)
             ->whereKey($invoiceId)
             ->first();
@@ -28,6 +29,7 @@ final class InvoiceReaderAdapter implements InvoiceReader
         }
 
         return Invoice::query()
+            ->with('currency')
             ->where('company_id', $companyId)
             ->whereIn('id', $ids)
             ->get()
@@ -49,6 +51,10 @@ final class InvoiceReaderAdapter implements InvoiceReader
             'invoice_date' => $this->formatDate($invoice->invoice_date),
             'due_date' => $this->formatDate($invoice->due_date),
             'currency_id' => (int) $invoice->currency_id,
+            'currency_precision' => (int) ($invoice->currency?->precision ?? 2),
+            'exchange_rate' => $invoice->exchange_rate === null
+                ? null
+                : (float) $invoice->exchange_rate,
             'template_name' => $invoice->template_name,
             'type' => $invoice->type,
             'status' => $invoice->status,
@@ -56,6 +62,7 @@ final class InvoiceReaderAdapter implements InvoiceReader
             'related_invoice_id' => $invoice->related_invoice_id === null
                 ? null
                 : (int) $invoice->related_invoice_id,
+            'invoice_pdf_url' => $invoice->invoice_pdf_url,
             'total' => (int) $invoice->total,
             'due_amount' => (int) $invoice->due_amount,
         ];

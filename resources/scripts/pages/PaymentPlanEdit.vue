@@ -5,9 +5,11 @@ import {
   paymentPlanCurrency,
   paymentPlanRoute,
   paymentPlanRouter,
+  setPaymentPlanSettings,
 } from '../runtime'
 import { usePaymentPlanStore } from '../stores/payment-plan'
-import type { PaymentPlan } from '../types'
+import { paymentPlanApi } from '../services/api'
+import type { PaymentPlan, PaymentPlanSettings } from '../types'
 import { formatPaymentPlanMoney } from '../utils/money'
 
 type Frequency = 'weekly' | 'biweekly' | 'monthly' | 'quarterly'
@@ -21,6 +23,7 @@ const planId = computed(() => Number(route.value.params.id))
 const plan = ref<PaymentPlan | null>(null)
 const loading = ref(false)
 const error = ref<string | null>(null)
+const settings = ref<PaymentPlanSettings | null>(null)
 
 const form = reactive({
   reference: '',
@@ -54,12 +57,40 @@ const manualScheduleTotal = computed(() =>
 )
 const manualRemainingBalance = computed(() => financedTotal.value - manualScheduleTotal.value)
 
-const frequencyOptions: Array<{ id: Frequency; label: string }> = [
+const allFrequencyOptions: Array<{ id: Frequency; label: string }> = [
   { id: 'weekly', label: 'Weekly' },
   { id: 'biweekly', label: 'Bi-weekly' },
   { id: 'monthly', label: 'Monthly' },
   { id: 'quarterly', label: 'Quarterly' },
 ]
+const frequencyOptions = computed(() => {
+  const allowed = settings.value?.allowed_frequencies ?? allFrequencyOptions.map((option) => option.id)
+
+  return allFrequencyOptions.filter(
+    (option) => allowed.includes(option.id) || option.id === form.frequency,
+  )
+})
+const scheduleModeOptions = computed(
+  () => settings.value?.allowed_schedule_modes ?? ['automatic', 'manual'],
+)
+const relationshipModeOptions = computed(
+  () => settings.value?.allowed_invoice_relationship_modes ?? ['child', 'independent'],
+)
+const interestTypeOptions = computed(
+  () => settings.value?.allowed_interest_types ?? ['none', 'percentage', 'fixed'],
+)
+const maximumInterestPercentage = computed(() =>
+  Math.max(
+    settings.value?.maximum_interest_percentage ?? 100,
+    form.interest_type === 'percentage' ? parsePercentage(form.interest_rate) : 0,
+  ),
+)
+const maximumInstallmentCount = computed(() =>
+  Math.max(
+    settings.value?.maximum_installment_count ?? 36,
+    toCount(form.installment_count),
+  ),
+)
 
 async function loadPlan(): Promise<void> {
   loading.value = true
@@ -185,8 +216,15 @@ async function submit(): Promise<void> {
   }
 }
 
-onMounted(() => {
-  void Promise.all([loadPaymentPlanCurrency(), loadPlan()])
+onMounted(async () => {
+  try {
+    settings.value = await paymentPlanApi.getSettings()
+    setPaymentPlanSettings(settings.value)
+  } catch {
+    // Existing plan values remain editable when settings cannot be loaded.
+  }
+
+  await Promise.all([loadPaymentPlanCurrency(), loadPlan()])
 })
 
 watch(
@@ -259,9 +297,10 @@ watch(
 
         <section v-if="plan.actions.edit" class="space-y-4 border-t border-line-default pt-6">
           <h3 class="text-base font-semibold text-heading">Interest</h3>
-          <BaseRadio id="edit-interest-none" v-model="form.interest_type" name="interest" value="none" label="None" />
+          <BaseRadio v-if="interestTypeOptions.includes('none')" id="edit-interest-none" v-model="form.interest_type" name="interest" value="none" label="None" />
           <div class="flex flex-wrap items-end gap-3">
             <BaseRadio
+              v-if="interestTypeOptions.includes('percentage')"
               id="edit-interest-percentage"
               v-model="form.interest_type"
               name="interest"
@@ -273,7 +312,7 @@ watch(
                 v-model="form.interest_rate"
                 type="number"
                 min="0"
-                max="100"
+                :max="maximumInterestPercentage"
                 step="0.01"
                 inline-addon="%"
               />
@@ -281,6 +320,7 @@ watch(
           </div>
           <div class="flex flex-wrap items-end gap-3">
             <BaseRadio
+              v-if="interestTypeOptions.includes('fixed')"
               id="edit-interest-fixed"
               v-model="form.interest_type"
               name="interest"
@@ -296,6 +336,7 @@ watch(
         <section v-if="plan.actions.edit" class="space-y-4 border-t border-line-default pt-6">
           <h3 class="text-base font-semibold text-heading">Schedule</h3>
           <BaseRadio
+            v-if="scheduleModeOptions.includes('automatic')"
             id="edit-schedule-automatic"
             v-model="form.schedule_type"
             name="schedule"
@@ -306,7 +347,7 @@ watch(
           <div v-if="form.schedule_type === 'automatic'" class="ml-7 border-l border-line-light pl-4">
             <BaseInputGrid>
               <BaseInputGroup label="Installment count" required>
-                <BaseInput v-model="form.installment_count" type="number" min="1" max="1000" />
+                <BaseInput v-model="form.installment_count" type="number" min="1" :max="maximumInstallmentCount" />
               </BaseInputGroup>
               <BaseInputGroup label="Frequency" required>
                 <BaseSelectInput
@@ -323,6 +364,7 @@ watch(
           </div>
 
           <BaseRadio
+            v-if="scheduleModeOptions.includes('manual')"
             id="edit-schedule-manual"
             v-model="form.schedule_type"
             name="schedule"
@@ -333,7 +375,7 @@ watch(
           <div v-if="form.schedule_type === 'manual'" class="ml-7 space-y-4 border-l border-line-light pl-4">
             <BaseInputGrid>
               <BaseInputGroup label="Installment count" required>
-                <BaseInput v-model="form.installment_count" type="number" min="1" max="1000" />
+                <BaseInput v-model="form.installment_count" type="number" min="1" :max="maximumInstallmentCount" />
               </BaseInputGroup>
               <BaseInputGroup label="Frequency" required>
                 <BaseSelectInput
@@ -407,6 +449,7 @@ watch(
         <section v-if="plan.actions.edit" class="space-y-3 border-t border-line-default pt-6">
           <h3 class="text-base font-semibold text-heading">Generated invoice relationship</h3>
           <BaseRadio
+            v-if="relationshipModeOptions.includes('child')"
             id="edit-invoice-generation-child"
             v-model="form.invoice_generation_mode"
             name="invoice-generation-mode"
@@ -414,6 +457,7 @@ watch(
             label="Child invoice of parent"
           />
           <BaseRadio
+            v-if="relationshipModeOptions.includes('independent')"
             id="edit-invoice-generation-independent"
             v-model="form.invoice_generation_mode"
             name="invoice-generation-mode"

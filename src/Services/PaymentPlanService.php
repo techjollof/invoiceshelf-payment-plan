@@ -20,6 +20,7 @@ class PaymentPlanService
         private readonly InvoiceReader $invoiceReader,
         private readonly CustomerReader $customerReader,
         private readonly PaymentPlanEligibilityService $eligibilityService,
+        private readonly PaymentPlanSettingsService $settings,
     ) {}
 
     public function createDraft(PaymentPlanData $data): PaymentPlan
@@ -47,6 +48,7 @@ class PaymentPlanService
             }
 
             $originalAmount = (int) $originalInvoice['total'];
+            $this->validateCompanyGuardrails($data, $originalAmount);
             $financedAmount = $originalAmount - $data->downPaymentAmount;
 
             if ($financedAmount < 0) {
@@ -68,6 +70,8 @@ class PaymentPlanService
 
             $financedTotal = $financedAmount + $interestAmount;
             $installmentCount = $financedTotal > 0 ? $data->installmentCount : 0;
+            $firstDueDateInput = $data->firstDueDate
+                ?? $this->settings->firstDueDate($data->companyId, $originalInvoice);
 
             $schedule = [];
 
@@ -76,7 +80,7 @@ class PaymentPlanService
                     $financedTotal,
                     $installmentCount,
                     $data->frequency,
-                    $data->firstDueDate
+                    $firstDueDateInput
                 );
             } elseif ($data->scheduleType === PaymentPlan::SCHEDULE_MANUAL && $financedTotal > 0) {
                 $this->scheduleService->validateManualSchedule($data->installments, $financedTotal);
@@ -84,7 +88,7 @@ class PaymentPlanService
             }
 
             $firstDueDate = $financedTotal > 0
-                ? ($this->firstDueDate($schedule) ?? $data->firstDueDate)
+                ? ($this->firstDueDate($schedule) ?? $firstDueDateInput)
                 : null;
 
             $plan = PaymentPlan::create([
@@ -157,6 +161,13 @@ class PaymentPlanService
             throw new \InvalidArgumentException('Cannot cancel a completed or already cancelled plan');
         }
 
+        if (
+            $plan->isActive()
+            && ! (bool) $this->settings->get((int) $plan->company_id, 'allow_cancelling_active_plans')
+        ) {
+            throw new \InvalidArgumentException('Cancelling active plans is disabled for this company');
+        }
+
         if ($this->balanceService->hasPayments($plan)) {
             throw new \InvalidArgumentException('Cannot cancel plan with recorded payments');
         }
@@ -225,6 +236,7 @@ class PaymentPlanService
             }
 
             $originalAmount = (int) $originalInvoice['total'];
+            $this->validateCompanyGuardrails($data, $originalAmount, $plan);
             $financedAmount = $originalAmount - $data->downPaymentAmount;
 
             if ($financedAmount < 0) {
@@ -298,6 +310,7 @@ class PaymentPlanService
 
         if (
             $plan->isActive()
+            && (bool) $this->settings->get((int) $plan->company_id, 'allow_editing_active_plans')
             && ! $this->balanceService->hasPayments($plan)
             && ! $plan->hasGeneratedInvoices()
             && ! $this->balanceService->hasOriginalInvoicePayment($plan)
@@ -315,17 +328,105 @@ class PaymentPlanService
 
     private function nextReference(string $invoiceNumber, int $companyId, int $originalInvoiceId): string
     {
-        $prefix = substr("PP-{$invoiceNumber}", 0, 46);
         $sequence = PaymentPlan::query()
             ->where('company_id', $companyId)
             ->where('original_invoice_id', $originalInvoiceId)
             ->count() + 1;
 
         do {
-            $reference = sprintf('%s-%03d', $prefix, $sequence++);
+            $reference = $this->settings->formatPlanReference(
+                $companyId,
+                $invoiceNumber,
+                $sequence++,
+            );
         } while (PaymentPlan::query()->where('reference', $reference)->exists());
 
         return $reference;
+    }
+
+    private function validateCompanyGuardrails(
+        PaymentPlanData $data,
+        int $originalAmount,
+        ?PaymentPlan $existingPlan = null,
+    ): void
+    {
+        $settings = $this->settings->all($data->companyId);
+        $originalInvoice = $this->invoiceReader->getInvoice(
+            $data->companyId,
+            $data->originalInvoiceId,
+        );
+        $minimumDownPayment = $this->settings->minimumDownPayment(
+            $data->companyId,
+            $originalAmount,
+            (int) ($originalInvoice['currency_precision'] ?? 2),
+        );
+
+        $downPaymentChanged = $existingPlan === null
+            || $data->downPaymentAmount !== (int) $existingPlan->down_payment_amount;
+        $interestChanged = $existingPlan === null
+            || $data->interestType !== $existingPlan->interest_type
+            || $data->interestRate !== (int) $existingPlan->interest_rate;
+        $installmentCountChanged = $existingPlan === null
+            || $data->installmentCount !== (int) $existingPlan->installment_count;
+        $frequencyChanged = $existingPlan === null
+            || $data->frequency !== $existingPlan->frequency;
+
+        if ($downPaymentChanged && $settings['require_down_payment'] && $data->downPaymentAmount <= 0) {
+            throw new \InvalidArgumentException('A down payment is required for this company.');
+        }
+
+        if ($downPaymentChanged && $data->downPaymentAmount < $minimumDownPayment) {
+            throw new \InvalidArgumentException('Down payment is below the company minimum.');
+        }
+
+        if (
+            $interestChanged
+            && ! in_array($data->interestType, $settings['allowed_interest_types'], true)
+        ) {
+            throw new \InvalidArgumentException('The selected interest type is not allowed for this company.');
+        }
+
+        if (
+            $interestChanged
+            &&
+            $data->interestType === PaymentPlan::INTEREST_PERCENTAGE
+            && $data->interestRate > (int) round((float) $settings['maximum_interest_percentage'] * 100)
+        ) {
+            throw new \InvalidArgumentException('Interest rate exceeds the company maximum.');
+        }
+
+        if (
+            $installmentCountChanged
+            && $data->installmentCount > (int) $settings['maximum_installment_count']
+        ) {
+            throw new \InvalidArgumentException('Installment count exceeds the company maximum.');
+        }
+
+        if (
+            $frequencyChanged
+            && $data->frequency !== null
+            && ! in_array($data->frequency, $settings['allowed_frequencies'], true)
+        ) {
+            throw new \InvalidArgumentException('The selected frequency is not allowed for this company.');
+        }
+
+        if (
+            $data->scheduleType !== $existingPlan?->schedule_type
+            && ! in_array($data->scheduleType, $settings['allowed_schedule_modes'], true)
+        ) {
+            throw new \InvalidArgumentException('The selected schedule mode is not allowed for this company.');
+        }
+
+        if (
+            $data->invoiceGenerationMode !== $existingPlan?->invoice_generation_mode
+            && ! in_array(
+                $data->invoiceGenerationMode,
+                $settings['allowed_invoice_relationship_modes'],
+                true,
+            )
+        ) {
+            throw new \InvalidArgumentException('The selected invoice relationship is not allowed for this company.');
+        }
     }
 
     private function lastDueDate(array $schedule): ?string

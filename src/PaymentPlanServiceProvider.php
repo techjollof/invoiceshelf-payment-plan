@@ -9,12 +9,20 @@ use Illuminate\Support\Facades\Schedule;
 use Illuminate\Support\ServiceProvider;
 use InvoiceShelf\Modules\Registry;
 use Modules\PaymentPlan\Console\GenerateInstallmentInvoicesCommand;
+use Modules\PaymentPlan\Contracts\Host\CompanyContext;
 use Modules\PaymentPlan\Contracts\Host\CustomerReader;
 use Modules\PaymentPlan\Contracts\Host\InvoiceCreator;
+use Modules\PaymentPlan\Contracts\Host\InvoiceDelivery;
 use Modules\PaymentPlan\Contracts\Host\InvoiceReader;
+use Modules\PaymentPlan\Contracts\Host\NotificationRecipientReader;
+use Modules\PaymentPlan\Contracts\Host\SettingsStore;
 use Modules\PaymentPlan\Infrastructure\Host\CustomerReaderAdapter;
+use Modules\PaymentPlan\Infrastructure\Host\CompanyContextAdapter;
 use Modules\PaymentPlan\Infrastructure\Host\InvoiceCreatorAdapter;
+use Modules\PaymentPlan\Infrastructure\Host\InvoiceDeliveryAdapter;
 use Modules\PaymentPlan\Infrastructure\Host\InvoiceReaderAdapter;
+use Modules\PaymentPlan\Infrastructure\Host\NotificationRecipientReaderAdapter;
+use Modules\PaymentPlan\Infrastructure\Host\SettingsStoreAdapter;
 use Modules\PaymentPlan\Models\PaymentPlan;
 use Modules\PaymentPlan\Models\PaymentPlanInstallment;
 use Modules\PaymentPlan\Policies\PaymentPlanInstallmentPolicy;
@@ -31,12 +39,28 @@ class PaymentPlanServiceProvider extends ServiceProvider
             CustomerReaderAdapter::class,
         );
         $this->app->bind(
+            CompanyContext::class,
+            CompanyContextAdapter::class,
+        );
+        $this->app->bind(
             InvoiceReader::class,
             InvoiceReaderAdapter::class,
         );
         $this->app->bind(
             InvoiceCreator::class,
             InvoiceCreatorAdapter::class,
+        );
+        $this->app->bind(
+            InvoiceDelivery::class,
+            InvoiceDeliveryAdapter::class,
+        );
+        $this->app->bind(
+            SettingsStore::class,
+            SettingsStoreAdapter::class,
+        );
+        $this->app->bind(
+            NotificationRecipientReader::class,
+            NotificationRecipientReaderAdapter::class,
         );
     }
 

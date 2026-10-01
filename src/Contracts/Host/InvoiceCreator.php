@@ -17,11 +17,15 @@ interface InvoiceCreator
      *     due_date:string,
      *     amount:int,
      *     currency_id:int,
+     *     exchange_rate:float,
+     *     item_name?:string,
      *     description:string,
      *     reference:string,
      *     template_name?:string|null,
      *     invoice_generation_mode?:'child'|'independent',
      *     parent_invoice_id?:int|null,
+     *     status?:'draft'|'sent',
+     *     notes?:string|null,
      * } $data
      * @return array{
      *     id:int,

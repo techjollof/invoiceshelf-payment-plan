@@ -7,6 +7,7 @@ namespace Modules\PaymentPlan\Policies;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Modules\PaymentPlan\Models\PaymentPlan;
 use Modules\PaymentPlan\Services\PaymentPlanBalanceService;
+use Modules\PaymentPlan\Services\PaymentPlanSettingsService;
 use Silber\Bouncer\BouncerFacade;
 
 class PaymentPlanPolicy
@@ -25,7 +26,14 @@ class PaymentPlanPolicy
 
     public function create(Authenticatable $user): bool
     {
-        return BouncerFacade::can(self::ABILITY_PREFIX.'create');
+        if (! BouncerFacade::can(self::ABILITY_PREFIX.'create')) {
+            return false;
+        }
+
+        $companyId = (int) request()->header('company');
+
+        return (bool) app(PaymentPlanSettingsService::class)
+            ->get($companyId, 'enable_payment_plans');
     }
 
     public function update(Authenticatable $user, PaymentPlan $paymentPlan): bool
@@ -39,6 +47,14 @@ class PaymentPlanPolicy
         }
 
         if ($this->isExpired($paymentPlan)) {
+            return false;
+        }
+
+        if (
+            $paymentPlan->isActive()
+            && ! (bool) app(PaymentPlanSettingsService::class)
+                ->get((int) $paymentPlan->company_id, 'allow_editing_active_plans')
+        ) {
             return false;
         }
 
@@ -83,6 +99,14 @@ class PaymentPlanPolicy
         }
 
         if ($this->isExpired($paymentPlan)) {
+            return false;
+        }
+
+        if (
+            $paymentPlan->isActive()
+            && ! (bool) app(PaymentPlanSettingsService::class)
+                ->get((int) $paymentPlan->company_id, 'allow_cancelling_active_plans')
+        ) {
             return false;
         }
 

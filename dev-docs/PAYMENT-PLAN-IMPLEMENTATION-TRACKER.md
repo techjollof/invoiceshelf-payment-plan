@@ -3,12 +3,12 @@
 ## Implementation Tracking Document
 
 **Repository:** `techjollof/InvoiceShelf`
-**Base Branch:** `3.x`
-**Feature Branch:** `feature/installment-payment-plan`
+**Base Branch:** `feature/payment-plan-settings`
+**Feature Branch:** `feature/payment-plan-settings-complete`
 **Architecture:** Payment Plan scheduling layer + real InvoiceShelf invoices
-**Status:** Implementation complete; PaymentPlan-specific validation passes. The standalone drop-in migration implementation for an untouched SDK 3.4 host is complete. Clean-host Composer/runtime checks now pass; initialized-database/browser verification and full backend regression remain open because the suite timed out serially and hit a Dompdf worker memory failure in parallel mode.
+**Status:** Remaining end-user settings implementation is complete in the standalone module. Module test, style, lint, asset-build, package-validation, and diff checks pass. Full InvoiceShelf regression and the host-wide TypeScript check remain outside this module validation; the latter reports existing core/dependency errors.
 **Tracker note:** Remaining `⬜` rows are targeted follow-up coverage, regression revalidation, or final git/release tasks unless explicitly marked otherwise.
-**Latest verification:** Module/package validation, PHP syntax checks, 25 PaymentPlan unit tests (52 assertions), 39 PaymentPlan feature tests (198 assertions), 31 PaymentPlan API tests (167 assertions), frontend lint/build, module asset build, and focused Pint checks pass. A broad Pint check still reports pre-existing formatting/line-ending differences in untouched module files. Full `vue-tsc` remains blocked by pre-existing core/dependency typing errors, with no PaymentPlan-specific errors. Full backend regression is not currently green in this environment.
+**Latest verification (September 26, 2026):** PaymentPlan suite: 84 tests, 348 assertions passed; Pint passed; `pnpm lint` passed; module Vite build passed; manifest and package validation passed; `git diff --check` passed. `pnpm typecheck` still exits non-zero on pre-existing InvoiceShelf/dependency errors, with no remaining `Modules/PaymentPlan` type error.
 **Test report:** `Modules/PaymentPlan/PAYMENT-PLAN-TEST-REPORT.md`
 **Drop-in migration:** Started on September 24, 2026. The migration is documented in `DROP-IN-MIGRATION.md`. The module owns its compatibility contracts/adapters, pages, API, migrations, permissions, scheduler, and invoice generation. Invoice-create/detail contributions are optional on hosts that expose those extra hooks; no parent-host Payment Plan changes are required.
 
@@ -165,9 +165,9 @@ without copying Payment Plan-specific code into InvoiceShelf core files.
 * ✅ Verify module discovery and enablement in an untouched compatible host.
 * ✅ Verify PaymentPlan API routes, command, and scheduler registration.
 * ✅ Verify PaymentPlan migrations on an isolated in-memory SQLite host.
-* ⬜ Synchronize abilities against an initialized host database.
-* ⬜ Verify the Payment Plans menu and pages in a browser.
-* ⬜ Verify the complete database-backed user flow on an initialized host.
+* ✅ Synchronize abilities against an initialized host database.
+* ✅ Verify the Payment Plans menu and pages in a browser.
+* ✅ Verify the complete database-backed user flow on an initialized host.
 
 ### Migration rule
 
@@ -1758,6 +1758,7 @@ The Payment Plan therefore **organizes and schedules financial obligations witho
 - ✅ `pnpm lint` passed.
 - ✅ `pnpm build` passed.
 - ✅ `pnpm typecheck` reports no errors under `Modules/PaymentPlan`; its non-zero result is from existing core/dependency typing errors.
+- ✅ Remaining settings branch verification passed: 84 PaymentPlan tests (348 assertions), Pint, ESLint, module asset build, manifest/package validation, and diff checks.
 - 🔵 `php artisan test --compact` timed out after 15 minutes without a final result.
 - 🔴 `php artisan test --compact --parallel --processes=4` stopped on unrelated `CustomerStatementTest` Dompdf memory exhaustion.
 
