@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted } from 'vue'
-import { paymentPlanRoute } from '../runtime'
+import { computed, onMounted, ref } from 'vue'
+import { paymentPlanRoute, paymentPlanRouter } from '../runtime'
 import { usePaymentPlanStore } from '../stores/payment-plan'
 import type { PaymentPlanInstallment } from '../types'
 
@@ -12,6 +12,15 @@ const progress = computed(() => store.progress)
 const loading = computed(() => store.loading)
 const installments = computed(() => plan.value?.installments || [])
 const actions = computed(() => plan.value?.actions)
+const selectedInstallmentIds = ref<number[]>([])
+const showMergeModal = ref(false)
+const showRescheduleModal = ref(false)
+const showSplitModal = ref(false)
+const mergeDueDate = ref('')
+const rescheduleInstallments = ref<Array<{ id: number; installmentNumber: number; dueDate: string }>>([])
+const splitInstallment = ref<PaymentPlanInstallment | null>(null)
+const splitParts = ref<Array<{ dueDate: string; amount: string }>>([])
+const scheduleActionError = ref<string | null>(null)
 
 const financialProgress = computed(
   () =>
@@ -29,10 +38,29 @@ const scheduleProgress = computed(
       paid: 0,
       total: 0,
       percentage: 0,
-    },
+  },
+)
+
+const selectedInstallments = computed(() =>
+  installments.value.filter(
+    (installment) =>
+      selectedInstallmentIds.value.includes(installment.id) && !installment.is_generated,
+  ),
+)
+
+const splitTotal = computed(() =>
+  splitParts.value.reduce((total, part) => total + toMinor(part.amount), 0),
+)
+
+const isSplitValid = computed(() =>
+  splitInstallment.value !== null
+  && splitParts.value.length >= 2
+  && splitParts.value.every((part) => part.dueDate && toMinor(part.amount) > 0)
+  && splitTotal.value === splitInstallment.value.amount,
 )
 
 const installmentColumns = [
+  { key: 'select', label: '', sortable: false },
   { key: 'installment_number', label: '#', tdClass: 'font-medium text-heading' },
   { key: 'due_date', label: 'Due date' },
   { key: 'amount', label: 'Amount' },
@@ -69,9 +97,54 @@ function statusClass(status: string): string {
   return classes[status] ?? 'bg-surface-muted text-muted'
 }
 
+function activityLabel(action: string): string {
+  return action.replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase())
+}
+
+function toggleInstallmentSelection(id: number, checked: boolean): void {
+  selectedInstallmentIds.value = checked
+    ? [...selectedInstallmentIds.value, id]
+    : selectedInstallmentIds.value.filter((selectedId) => selectedId !== id)
+}
+
+function canSelectInstallment(installment: PaymentPlanInstallment): boolean {
+  return actions.value?.merge_installments === true && !installment.is_generated
+}
+
+function isChecked(event: Event): boolean {
+  return (event.target as HTMLInputElement).checked
+}
+
+function toDateInput(value: string): string {
+  return value.slice(0, 10)
+}
+
+function toMinor(amount: string | number): number {
+  const parsed = Number(String(amount || 0).replace(/,/g, ''))
+
+  return Number.isFinite(parsed) ? Math.round(parsed * 100) : 0
+}
+
+function toMajor(amount: number): string {
+  return (amount / 100).toFixed(2)
+}
+
+function resetScheduleDialogs(): void {
+  showMergeModal.value = false
+  showRescheduleModal.value = false
+  showSplitModal.value = false
+  mergeDueDate.value = ''
+  rescheduleInstallments.value = []
+  splitInstallment.value = null
+  splitParts.value = []
+  scheduleActionError.value = null
+}
+
 async function loadPlan(): Promise<void> {
   await store.fetchPlan(planId.value)
   await store.fetchProgress(planId.value)
+  selectedInstallmentIds.value = []
+  resetScheduleDialogs()
 }
 
 async function handleConfirm(): Promise<void> {
@@ -86,6 +159,13 @@ async function handleCancel(): Promise<void> {
   await loadPlan()
 }
 
+async function handleDelete(): Promise<void> {
+  if (!window.confirm('Are you sure you want to delete this payment plan?')) return
+
+  await store.deletePlan(planId.value)
+  paymentPlanRouter().push('/admin/modules/payment-plan')
+}
+
 async function handleGenerateInvoice(installment: PaymentPlanInstallment): Promise<void> {
   await store.generateInstallmentInvoice(planId.value, installment.id)
   await store.fetchProgress(planId.value)
@@ -94,6 +174,127 @@ async function handleGenerateInvoice(installment: PaymentPlanInstallment): Promi
 
 async function handleGenerateAll(): Promise<void> {
   await store.generateBatchInvoices(planId.value)
+  await store.fetchProgress(planId.value)
+}
+
+async function handleDeleteInstallment(installment: PaymentPlanInstallment): Promise<void> {
+  if (!window.confirm(`Delete installment ${installment.installment_number}?`)) return
+
+  await store.deleteInstallment(planId.value, installment.id)
+  await store.fetchProgress(planId.value)
+}
+
+function openMergeModal(): void {
+  if (selectedInstallments.value.length < 2) return
+
+  mergeDueDate.value = selectedInstallments.value
+    .map((installment) => toDateInput(installment.due_date))
+    .sort()
+    .pop() ?? ''
+  scheduleActionError.value = null
+  showMergeModal.value = true
+}
+
+async function mergeSelectedInstallments(): Promise<void> {
+  if (selectedInstallments.value.length < 2) return
+
+  try {
+    await store.mergeInstallments(
+      planId.value,
+      selectedInstallments.value.map((installment) => installment.id),
+      mergeDueDate.value || undefined,
+    )
+    await store.fetchProgress(planId.value)
+    selectedInstallmentIds.value = []
+    resetScheduleDialogs()
+  } catch {
+    scheduleActionError.value = store.error || 'Failed to merge installments'
+  }
+}
+
+function openRescheduleModal(): void {
+  if (selectedInstallments.value.length < 1) return
+
+  rescheduleInstallments.value = selectedInstallments.value.map((installment) => ({
+    id: installment.id,
+    installmentNumber: installment.installment_number,
+    dueDate: toDateInput(installment.due_date),
+  }))
+  scheduleActionError.value = null
+  showRescheduleModal.value = true
+}
+
+async function rescheduleSelectedInstallments(): Promise<void> {
+  if (!rescheduleInstallments.value.length || rescheduleInstallments.value.some((installment) => !installment.dueDate)) {
+    return
+  }
+
+  try {
+    await store.rescheduleInstallments(
+      planId.value,
+      rescheduleInstallments.value.map((installment) => ({
+        id: installment.id,
+        due_date: installment.dueDate,
+      })),
+    )
+    await store.fetchProgress(planId.value)
+    selectedInstallmentIds.value = []
+    resetScheduleDialogs()
+  } catch {
+    scheduleActionError.value = store.error || 'Failed to reschedule installments'
+  }
+}
+
+function openSplitModal(installment: PaymentPlanInstallment): void {
+  const firstAmount = Math.floor(installment.amount / 2)
+
+  splitInstallment.value = installment
+  splitParts.value = [
+    { dueDate: toDateInput(installment.due_date), amount: toMajor(firstAmount) },
+    { dueDate: toDateInput(installment.due_date), amount: toMajor(installment.amount - firstAmount) },
+  ]
+  scheduleActionError.value = null
+  showSplitModal.value = true
+}
+
+function addSplitPart(): void {
+  if (!splitInstallment.value) return
+
+  splitParts.value.push({
+    dueDate: toDateInput(splitInstallment.value.due_date),
+    amount: '0.00',
+  })
+}
+
+function removeSplitPart(index: number): void {
+  if (splitParts.value.length <= 2) return
+
+  splitParts.value.splice(index, 1)
+}
+
+async function splitSelectedInstallment(): Promise<void> {
+  if (!splitInstallment.value || !isSplitValid.value) return
+
+  try {
+    await store.splitInstallment(
+      planId.value,
+      splitInstallment.value.id,
+      splitParts.value.map((part) => ({
+        due_date: part.dueDate,
+        amount: toMinor(part.amount),
+      })),
+    )
+    await store.fetchProgress(planId.value)
+    resetScheduleDialogs()
+  } catch {
+    scheduleActionError.value = store.error || 'Failed to split installment'
+  }
+}
+
+async function handleRecalculateSchedule(): Promise<void> {
+  if (!window.confirm('Recalculate this schedule?')) return
+
+  await store.recalculateSchedule(planId.value)
   await store.fetchProgress(planId.value)
 }
 
@@ -131,6 +332,33 @@ onMounted(() => {
             Generate All Invoices
           </BaseButton>
           <BaseButton
+            v-if="actions?.merge_installments"
+            variant="primary-outline"
+            class="ml-3"
+            :disabled="selectedInstallments.length < 2 || loading"
+            @click="openMergeModal"
+          >
+            Merge Selected
+          </BaseButton>
+          <BaseButton
+            v-if="actions?.reschedule_installments"
+            variant="primary-outline"
+            class="ml-3"
+            :disabled="selectedInstallments.length < 1 || loading"
+            @click="openRescheduleModal"
+          >
+            Reschedule Selected
+          </BaseButton>
+          <BaseButton
+            v-if="actions?.recalculate_schedule"
+            variant="primary-outline"
+            class="ml-3"
+            :disabled="loading"
+            @click="handleRecalculateSchedule"
+          >
+            Recalculate Schedule
+          </BaseButton>
+          <BaseButton
             v-if="actions?.cancel"
             variant="danger"
             class="ml-3"
@@ -138,6 +366,15 @@ onMounted(() => {
             @click="handleCancel"
           >
             Cancel Plan
+          </BaseButton>
+          <BaseButton
+            v-if="actions?.delete"
+            variant="danger"
+            class="ml-3"
+            :disabled="loading"
+            @click="handleDelete"
+          >
+            Delete Plan
           </BaseButton>
         <router-link
           v-if="actions?.edit"
@@ -243,6 +480,17 @@ onMounted(() => {
               :loading="loading"
               :placeholder-count="5"
             >
+              <template #cell-select="{ row }">
+                <input
+                  v-if="canSelectInstallment(row.data)"
+                  type="checkbox"
+                  :aria-label="`Select installment ${row.data.installment_number}`"
+                  :checked="selectedInstallmentIds.includes(row.data.id)"
+                  class="rounded border-control-border text-primary-600 focus:ring-primary-500"
+                  @change="toggleInstallmentSelection(row.data.id, isChecked($event))"
+                >
+              </template>
+
               <template #cell-due_date="{ row }">
                 {{ formatDate(row.data.due_date) }}
               </template>
@@ -300,6 +548,27 @@ onMounted(() => {
                 >
                   Generate
                 </BaseButton>
+                <div
+                  v-else-if="actions?.delete_installment && !row.data.is_generated"
+                  class="flex justify-end gap-2"
+                >
+                  <BaseButton
+                    size="sm"
+                    variant="white"
+                    :disabled="loading"
+                    @click="openSplitModal(row.data)"
+                  >
+                    Split
+                  </BaseButton>
+                  <BaseButton
+                    size="sm"
+                    variant="danger"
+                    :disabled="loading"
+                    @click="handleDeleteInstallment(row.data)"
+                  >
+                    Delete
+                  </BaseButton>
+                </div>
                 <router-link
                   v-else-if="actions?.record_payment && row.data.is_generated && row.data.outstanding_amount > 0"
                   :to="`/admin/payments/${row.data.invoice_id}/create`"
@@ -313,11 +582,12 @@ onMounted(() => {
           </BaseCard>
         </div>
 
-        <BaseCard class="h-fit">
-          <template #header>
-            <h2 class="text-base font-semibold text-heading">Plan details</h2>
-          </template>
-          <dl class="divide-y divide-line-light">
+        <div class="space-y-5">
+          <BaseCard class="h-fit">
+            <template #header>
+              <h2 class="text-base font-semibold text-heading">Plan details</h2>
+            </template>
+            <dl class="divide-y divide-line-light">
             <div class="flex justify-between gap-4 py-3 text-sm">
               <dt class="text-muted">Status</dt>
               <dd>
@@ -392,12 +662,137 @@ onMounted(() => {
                 <BaseFormatMoney v-if="plan.interest_type === 'fixed'" :amount="plan.interest_amount" />
               </dd>
             </div>
-          </dl>
-        </BaseCard>
+            </dl>
+          </BaseCard>
+
+          <BaseCard class="h-fit">
+            <template #header>
+              <h2 class="text-base font-semibold text-heading">Activity</h2>
+            </template>
+            <div class="space-y-3">
+            <div
+              v-for="activity in plan.activities"
+              :key="activity.id"
+              class="text-sm"
+            >
+              <div class="font-medium text-heading">{{ activityLabel(activity.action) }}</div>
+              <div class="text-xs text-muted">{{ formatDate(activity.created_at) }}</div>
+            </div>
+            <div v-if="!plan.activities.length" class="text-sm text-muted">No activity yet</div>
+            </div>
+          </BaseCard>
+        </div>
       </div>
     </template>
 
-    <div v-else-if="loading" class="flex justify-center py-12">
+    <BaseModal :show="showMergeModal" closable @close="resetScheduleDialogs">
+      <template #header>Merge installments</template>
+      <form id="payment-plan-merge-form" @submit.prevent="mergeSelectedInstallments">
+        <div class="space-y-4 p-4 md:p-6">
+          <BaseErrorAlert v-if="scheduleActionError" :errors="[scheduleActionError]" />
+          <p class="text-sm text-muted">
+            Combine {{ selectedInstallments.length }} selected draft installments into one.
+          </p>
+          <BaseInputGroup label="Merged due date">
+            <BaseInput v-model="mergeDueDate" type="date" />
+          </BaseInputGroup>
+        </div>
+      </form>
+      <template #footer>
+        <div class="flex justify-end gap-3 border-t border-line-default px-4 py-3.5 md:px-6">
+          <BaseButton type="button" variant="primary-outline" @click="resetScheduleDialogs">Cancel</BaseButton>
+          <BaseButton form="payment-plan-merge-form" type="submit" :loading="loading" :disabled="selectedInstallments.length < 2">Merge</BaseButton>
+        </div>
+      </template>
+    </BaseModal>
+
+    <BaseModal :show="showRescheduleModal" closable size="lg" @close="resetScheduleDialogs">
+      <template #header>Reschedule installments</template>
+      <form id="payment-plan-reschedule-form" @submit.prevent="rescheduleSelectedInstallments">
+        <div class="space-y-4 p-4 md:p-6">
+          <BaseErrorAlert v-if="scheduleActionError" :errors="[scheduleActionError]" />
+          <div
+            v-for="installment in rescheduleInstallments"
+            :key="installment.id"
+            class="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_12rem]"
+          >
+            <div class="flex items-center text-sm font-medium text-heading">
+              Installment {{ installment.installmentNumber }}
+            </div>
+            <BaseInputGroup label="Due date">
+              <BaseInput v-model="installment.dueDate" type="date" />
+            </BaseInputGroup>
+          </div>
+        </div>
+      </form>
+      <template #footer>
+        <div class="flex justify-end gap-3 border-t border-line-default px-4 py-3.5 md:px-6">
+          <BaseButton type="button" variant="primary-outline" @click="resetScheduleDialogs">Cancel</BaseButton>
+          <BaseButton
+            form="payment-plan-reschedule-form"
+            type="submit"
+            :loading="loading"
+            :disabled="!rescheduleInstallments.length || rescheduleInstallments.some((installment) => !installment.dueDate)"
+          >
+            Save schedule
+          </BaseButton>
+        </div>
+      </template>
+    </BaseModal>
+
+    <BaseModal :show="showSplitModal" closable size="lg" @close="resetScheduleDialogs">
+      <template #header>Split installment</template>
+      <form id="payment-plan-split-form" @submit.prevent="splitSelectedInstallment">
+        <div class="space-y-4 p-4 md:p-6">
+          <BaseErrorAlert v-if="scheduleActionError" :errors="[scheduleActionError]" />
+          <p v-if="splitInstallment" class="text-sm text-muted">
+            Replacement amounts must equal <BaseFormatMoney :amount="splitInstallment.amount" />.
+          </p>
+          <div
+            v-for="(part, index) in splitParts"
+            :key="index"
+            class="grid grid-cols-1 items-end gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]"
+          >
+            <BaseInputGroup label="Due date">
+              <BaseInput v-model="part.dueDate" type="date" />
+            </BaseInputGroup>
+            <BaseInputGroup label="Amount">
+              <BaseInput v-model="part.amount" type="number" min="0.01" step="0.01" />
+            </BaseInputGroup>
+            <BaseButton
+              type="button"
+              size="sm"
+              variant="danger"
+              :disabled="splitParts.length <= 2"
+              @click="removeSplitPart(index)"
+            >
+              <template #left="slotProps"><BaseIcon name="TrashIcon" :class="slotProps.class" /></template>
+              Remove
+            </BaseButton>
+          </div>
+          <BaseButton type="button" size="sm" variant="primary-outline" @click="addSplitPart">
+            <template #left="slotProps"><BaseIcon name="PlusIcon" :class="slotProps.class" /></template>
+            Add installment
+          </BaseButton>
+          <div class="flex justify-between rounded-lg bg-surface-secondary p-4 text-sm">
+            <span class="text-body">Replacement total</span>
+            <BaseFormatMoney
+              :amount="splitTotal"
+              class="font-semibold"
+              :class="splitInstallment && splitTotal !== splitInstallment.amount ? 'text-alert-error-text' : 'text-heading'"
+            />
+          </div>
+        </div>
+      </form>
+      <template #footer>
+        <div class="flex justify-end gap-3 border-t border-line-default px-4 py-3.5 md:px-6">
+          <BaseButton type="button" variant="primary-outline" @click="resetScheduleDialogs">Cancel</BaseButton>
+          <BaseButton form="payment-plan-split-form" type="submit" :loading="loading" :disabled="!isSplitValid">Split</BaseButton>
+        </div>
+      </template>
+    </BaseModal>
+
+    <div v-if="!plan && loading" class="flex justify-center py-12">
       <BaseSpinner class="h-8 w-8 text-primary-500" />
     </div>
   </BasePage>

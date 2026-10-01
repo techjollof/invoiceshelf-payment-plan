@@ -389,7 +389,7 @@ watch(
 </script>
 
 <template>
-  <BasePage class="mx-auto max-w-7xl">
+  <BasePage>
     <BasePageHeader title="Create Payment Plan">
       <BaseBreadcrumb>
         <BaseBreadcrumbItem title="Home" to="/admin/dashboard" />

@@ -11,6 +11,7 @@ use Illuminate\Routing\Controller;
 use Modules\PaymentPlan\Actions\CancelPaymentPlan;
 use Modules\PaymentPlan\Actions\ConfirmPaymentPlan;
 use Modules\PaymentPlan\Actions\CreatePaymentPlan;
+use Modules\PaymentPlan\Contracts\Host\CustomerReader;
 use Modules\PaymentPlan\DTOs\PaymentPlanData;
 use Modules\PaymentPlan\Http\Requests\ConfirmPaymentPlanRequest;
 use Modules\PaymentPlan\Http\Requests\StorePaymentPlanRequest;
@@ -20,7 +21,6 @@ use Modules\PaymentPlan\Http\Resources\PaymentPlanResource;
 use Modules\PaymentPlan\Models\PaymentPlan;
 use Modules\PaymentPlan\Services\PaymentPlanService;
 use Modules\PaymentPlan\Services\PaymentPlanSettingsService;
-use Modules\PaymentPlan\Contracts\Host\CustomerReader;
 
 class PaymentPlanController extends Controller
 {
@@ -219,6 +219,15 @@ class PaymentPlanController extends Controller
         $this->cancelAction->handle($paymentPlan);
 
         return response()->json(['message' => 'Payment plan cancelled successfully']);
+    }
+
+    public function destroy(PaymentPlan $paymentPlan): JsonResponse
+    {
+        $this->authorize('delete', $paymentPlan);
+
+        $this->paymentPlanService->delete($paymentPlan);
+
+        return response()->json(['message' => 'Payment plan deleted successfully']);
     }
 
     public function progress(PaymentPlan $paymentPlan): JsonResponse

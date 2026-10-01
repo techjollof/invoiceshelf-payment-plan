@@ -36,16 +36,30 @@ export interface PaymentPlan {
   can_confirm: boolean;
   can_edit_financials: boolean;
   can_cancel: boolean;
+  can_delete: boolean;
   can_generate_invoice: boolean;
   actions: {
     view: boolean;
     edit: boolean;
     confirm: boolean;
     cancel: boolean;
+    delete: boolean;
+    delete_installment: boolean;
+    merge_installments: boolean;
+    split_installment: boolean;
+    reschedule_installments: boolean;
+    recalculate_schedule: boolean;
     generate_invoice: boolean;
     record_payment: boolean;
     view_history: boolean;
   };
+  activities: Array<{
+    id: number;
+    action: string;
+    meta: Record<string, unknown> | null;
+    user_id: number | null;
+    created_at: string;
+  }>;
   financial_progress: {
     paid: number;
     outstanding: number;

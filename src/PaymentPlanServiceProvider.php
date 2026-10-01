@@ -16,8 +16,8 @@ use Modules\PaymentPlan\Contracts\Host\InvoiceDelivery;
 use Modules\PaymentPlan\Contracts\Host\InvoiceReader;
 use Modules\PaymentPlan\Contracts\Host\NotificationRecipientReader;
 use Modules\PaymentPlan\Contracts\Host\SettingsStore;
-use Modules\PaymentPlan\Infrastructure\Host\CustomerReaderAdapter;
 use Modules\PaymentPlan\Infrastructure\Host\CompanyContextAdapter;
+use Modules\PaymentPlan\Infrastructure\Host\CustomerReaderAdapter;
 use Modules\PaymentPlan\Infrastructure\Host\InvoiceCreatorAdapter;
 use Modules\PaymentPlan\Infrastructure\Host\InvoiceDeliveryAdapter;
 use Modules\PaymentPlan\Infrastructure\Host\InvoiceReaderAdapter;
@@ -123,6 +123,13 @@ class PaymentPlanServiceProvider extends ServiceProvider
         ]);
 
         Registry::registerAbility($slug, [
+            'ability' => 'delete',
+            'name' => 'Delete Payment Plans',
+            'depends_on' => ['view'],
+            'owner_only' => false,
+        ]);
+
+        Registry::registerAbility($slug, [
             'ability' => 'generate-invoice',
             'name' => 'Generate Installment Invoices',
             'depends_on' => ['view'],
@@ -136,6 +143,7 @@ class PaymentPlanServiceProvider extends ServiceProvider
             'title' => 'Payment Plans',
             'link' => '/admin/modules/payment-plan',
             'icon' => 'DocumentTextIcon',
+            'ability' => 'payment-plan:view',
             'group' => 'documents',
             'priority' => 35,
         ]);

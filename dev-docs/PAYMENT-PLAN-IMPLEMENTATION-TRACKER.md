@@ -8,9 +8,25 @@
 **Architecture:** Payment Plan scheduling layer + real InvoiceShelf invoices
 **Status:** Remaining end-user settings implementation is complete in the standalone module. Module test, style, lint, asset-build, package-validation, and diff checks pass. Full InvoiceShelf regression and the host-wide TypeScript check remain outside this module validation; the latter reports existing core/dependency errors.
 **Tracker note:** Remaining `⬜` rows are targeted follow-up coverage, regression revalidation, or final git/release tasks unless explicitly marked otherwise.
-**Latest verification (September 26, 2026):** PaymentPlan suite: 84 tests, 348 assertions passed; Pint passed; `pnpm lint` passed; module Vite build passed; manifest and package validation passed; `git diff --check` passed. `pnpm typecheck` still exits non-zero on pre-existing InvoiceShelf/dependency errors, with no remaining `Modules/PaymentPlan` type error.
+**Latest verification (October 1, 2026):** PaymentPlan suite: 89 tests, 379 assertions passed; Pint passed; `pnpm lint` passed; module Vite build passed; `git diff --check` passed. `pnpm typecheck` still exits non-zero on pre-existing InvoiceShelf/dependency errors, with no remaining `Modules/PaymentPlan` type error.
 **Test report:** `Modules/PaymentPlan/PAYMENT-PLAN-TEST-REPORT.md`
 **Drop-in migration:** Started on September 24, 2026. The migration is documented in `DROP-IN-MIGRATION.md`. The module owns its compatibility contracts/adapters, pages, API, migrations, permissions, scheduler, and invoice generation. Invoice-create/detail contributions are optional on hosts that expose those extra hooks; no parent-host Payment Plan changes are required.
+
+---
+
+## UI and Schedule Hardening — October 1, 2026
+
+- ✅ Replaced browser prompts for merging, splitting, and rescheduling installments
+  with accessible `BaseModal` forms using native date and number inputs.
+- ✅ Kept generated installments out of schedule-mutation selection; the server-side
+  safeguards remain authoritative.
+- ✅ Removed the Payment Plan create page's module-specific maximum width so it uses
+  the standard InvoiceShelf page layout shown by core create forms.
+- ✅ Added month-end and leap-year schedule coverage.
+- ✅ Use no-overflow monthly and quarterly date increments so January 31, 2028
+  schedules continue on February 29 and March 29 instead of skipping February.
+- ⬜ Browser verification on an initialized host remains required for the complete
+  create, confirm, generate, payment, and schedule-locking flow.
 
 ---
 
@@ -456,8 +472,8 @@ Exact supported frequency values must follow implementation decisions.
 * ✅ Ensure final installment absorbs rounding difference.
 * ✅ Ensure total equals financed total.
 * ✅ Prevent zero/negative installment values.
-* ⬜ Test leap years/date boundaries.
-* ⬜ Test month-end dates.
+* ✅ Test leap years/date boundaries.
+* ✅ Test month-end dates.
 * ✅ Add unit tests.
 
 ### Example
@@ -1430,8 +1446,8 @@ Notes:
 * ✅ Rounding.
 * ✅ Monthly schedule.
 * ✅ Weekly schedule.
-* ⬜ Month-end.
-* ⬜ Leap-year dates.
+* ✅ Month-end.
+* ✅ Leap-year dates.
 * ✅ Manual schedule.
 * ✅ Manual reconciliation.
 
@@ -1441,8 +1457,8 @@ Tests:
 - ✅ `php artisan test --compact Modules\PaymentPlan\tests\Unit`
 
 Notes:
-- 25 unit tests passed with 52 assertions.
-- Month-end, leap-year, and snapshot coverage remain open.
+- 16 unit tests passed with 43 assertions.
+- Month-end and leap-year coverage passes. Snapshot coverage remains open.
 
 ---
 

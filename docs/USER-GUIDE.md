@@ -145,11 +145,13 @@ The detail view also shows the source invoice, generated invoices, due dates, am
 
 Available actions depend on status, permissions, company settings, generated invoices, and payment activity.
 
-## Edit or Cancel a Plan
+## Edit, Delete, or Change a Schedule
 
 Draft plans can normally be reviewed and edited before confirmation. Active-plan editing and cancellation are controlled by **Allow Editing Active Plans** and **Allow Cancelling Active Plans**.
 
 Those settings do not bypass financial safeguards. Editing or cancellation may remain blocked when the plan has generated invoices, recorded payments, source-invoice activity, or another condition that would make changing the financial record unsafe.
+
+Draft plans with no generated invoice or payment activity can also be deleted. Draft installments can be deleted, merged, split, rescheduled, or recalculated before invoice generation. These actions preserve the financed total and are recorded in the plan activity list.
 
 Cancelling a plan does not delete the source invoice or generated InvoiceShelf invoices.
 

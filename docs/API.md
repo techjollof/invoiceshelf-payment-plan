@@ -36,11 +36,17 @@ The UI converts these values to normal currency and percentage displays.
 | `POST` | `/api/v1/payment-plans` | `payment-plan:create` | Create a draft Payment Plan |
 | `GET` | `/api/v1/payment-plans/{paymentPlan}` | `payment-plan:view` | Show a Payment Plan |
 | `PUT` or `PATCH` | `/api/v1/payment-plans/{paymentPlan}` | `payment-plan:update` | Update a Payment Plan |
+| `DELETE` | `/api/v1/payment-plans/{paymentPlan}` | `payment-plan:delete` | Delete a draft plan with no protected activity |
 | `GET` | `/api/v1/payment-plans/by-invoice/{invoiceId}` | `payment-plan:view` | Find plans related to an invoice |
 | `POST` | `/api/v1/payment-plans/{paymentPlan}/confirm` | `payment-plan:update` | Confirm a draft |
 | `POST` | `/api/v1/payment-plans/{paymentPlan}/cancel` | `payment-plan:cancel` | Cancel a plan |
 | `GET` | `/api/v1/payment-plans/{paymentPlan}/progress` | `payment-plan:view` | Read financial and schedule progress |
 | `GET` | `/api/v1/payment-plans/{paymentPlan}/installments` | `payment-plan:view` | List installments |
+| `DELETE` | `/api/v1/payment-plans/{paymentPlan}/installments/{installment}` | `payment-plan:update` | Delete an ungenerated draft installment and carry its amount forward |
+| `POST` | `/api/v1/payment-plans/{paymentPlan}/installments/merge` | `payment-plan:update` | Merge ungenerated draft installments |
+| `POST` | `/api/v1/payment-plans/{paymentPlan}/installments/{installment}/split` | `payment-plan:update` | Split an ungenerated draft installment |
+| `PUT` | `/api/v1/payment-plans/{paymentPlan}/installments/reschedule` | `payment-plan:update` | Change due dates for ungenerated draft installments |
+| `POST` | `/api/v1/payment-plans/{paymentPlan}/installments/recalculate` | `payment-plan:update` | Rebuild an automatic draft schedule |
 | `POST` | `/api/v1/payment-plans/{paymentPlan}/installments/{installment}/generate-invoice` | `payment-plan:generate-invoice` | Generate one installment invoice |
 | `POST` | `/api/v1/payment-plans/{paymentPlan}/installments/generate-batch` | `payment-plan:generate-invoice` | Generate pending installment invoices |
 | `GET` | `/api/v1/payment-plans/settings` | `manage module settings` | Read company settings |
@@ -141,13 +147,27 @@ Schedule validation:
 - Every manual amount must be positive.
 - Manual amounts must equal the financed total exactly.
 
-## Update, confirm, and cancel
+## Update, confirm, delete, and cancel
 
 `PUT` or `PATCH /api/v1/payment-plans/{paymentPlan}` updates a plan when its policy allows editing. Financial terms cannot be changed after generated invoices or payment activity make the change unsafe.
 
 `POST /api/v1/payment-plans/{paymentPlan}/confirm` changes a draft to active.
 
+`DELETE /api/v1/payment-plans/{paymentPlan}` deletes a draft plan only when no installment invoice, installment payment, or source-invoice payment activity exists.
+
 `POST /api/v1/payment-plans/{paymentPlan}/cancel` cancels a plan when it has no protected invoice or payment activity. Cancellation does not delete normal InvoiceShelf invoices.
+
+## Schedule mutations
+
+Deleting, merging, splitting, rescheduling, and recalculating installments are draft-only operations. Every selected installment must belong to the plan and have no generated invoice. The plan total is preserved:
+
+- Deleting an installment carries its amount into the nearest remaining ungenerated installment.
+- Merging sums selected installment amounts and uses the supplied due date or the latest selected due date.
+- Splitting requires the replacement amounts to equal the original installment amount.
+- Rescheduling changes due dates only.
+- Recalculation is only available for automatic schedules.
+
+Every schedule mutation writes a Payment Plan activity entry.
 
 ## Installment invoice generation
 

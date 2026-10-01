@@ -126,6 +126,23 @@ export function usePaymentPlanStore() {
     }
   }
 
+  async function deletePlan(id: number) {
+    loading.value = true
+    error.value = null
+    try {
+      await paymentPlanApi.delete(id)
+      plans.value = plans.value.filter((plan) => plan.id !== id)
+      if (currentPlan.value?.id === id) {
+        currentPlan.value = null
+      }
+    } catch (e: any) {
+      error.value = e.response?.data?.message || 'Failed to delete payment plan'
+      throw e
+    } finally {
+      loading.value = false
+    }
+  }
+
   async function fetchProgress(id: number) {
     loading.value = true;
     error.value = null;
@@ -172,6 +189,86 @@ export function usePaymentPlanStore() {
     }
   }
 
+  function replacePlan(plan: PaymentPlan): void {
+    const index = plans.value.findIndex(p => p.id === plan.id)
+    if (index !== -1) {
+      plans.value[index] = plan
+    }
+    currentPlan.value = plan
+  }
+
+  async function deleteInstallment(paymentPlanId: number, installmentId: number) {
+    loading.value = true
+    error.value = null
+    try {
+      replacePlan(await paymentPlanApi.deleteInstallment(paymentPlanId, installmentId))
+    } catch (e: any) {
+      error.value = e.response?.data?.message || 'Failed to delete installment'
+      throw e
+    } finally {
+      loading.value = false
+    }
+  }
+
+  async function mergeInstallments(paymentPlanId: number, installmentIds: number[], dueDate?: string) {
+    loading.value = true
+    error.value = null
+    try {
+      replacePlan(await paymentPlanApi.mergeInstallments(paymentPlanId, installmentIds, dueDate))
+    } catch (e: any) {
+      error.value = e.response?.data?.message || 'Failed to merge installments'
+      throw e
+    } finally {
+      loading.value = false
+    }
+  }
+
+  async function splitInstallment(
+    paymentPlanId: number,
+    installmentId: number,
+    installments: Array<{ due_date: string; amount: number }>,
+  ) {
+    loading.value = true
+    error.value = null
+    try {
+      replacePlan(await paymentPlanApi.splitInstallment(paymentPlanId, installmentId, installments))
+    } catch (e: any) {
+      error.value = e.response?.data?.message || 'Failed to split installment'
+      throw e
+    } finally {
+      loading.value = false
+    }
+  }
+
+  async function rescheduleInstallments(
+    paymentPlanId: number,
+    installments: Array<{ id: number; due_date: string }>,
+  ) {
+    loading.value = true
+    error.value = null
+    try {
+      replacePlan(await paymentPlanApi.rescheduleInstallments(paymentPlanId, installments))
+    } catch (e: any) {
+      error.value = e.response?.data?.message || 'Failed to reschedule installments'
+      throw e
+    } finally {
+      loading.value = false
+    }
+  }
+
+  async function recalculateSchedule(paymentPlanId: number) {
+    loading.value = true
+    error.value = null
+    try {
+      replacePlan(await paymentPlanApi.recalculateSchedule(paymentPlanId))
+    } catch (e: any) {
+      error.value = e.response?.data?.message || 'Failed to recalculate schedule'
+      throw e
+    } finally {
+      loading.value = false
+    }
+  }
+
   function clearCurrentPlan() {
     currentPlan.value = null;
     progress.value = null;
@@ -195,9 +292,15 @@ export function usePaymentPlanStore() {
     updatePlan,
     confirmPlan,
     cancelPlan,
+    deletePlan,
     fetchProgress,
     generateInstallmentInvoice,
     generateBatchInvoices,
+    deleteInstallment,
+    mergeInstallments,
+    splitInstallment,
+    rescheduleInstallments,
+    recalculateSchedule,
     clearCurrentPlan,
     clearError,
   })

@@ -34,6 +34,21 @@ class PaymentPlanScheduleServiceTest extends TestCase
         $this->assertEquals('2029-03-01', $schedule[29]->dueDate); // 30 months later
     }
 
+    public function test_generate_automatic_schedule_handles_month_end_and_leap_year_dates(): void
+    {
+        $schedule = $this->service->generateAutomaticSchedule(
+            30000,
+            3,
+            PaymentPlanScheduleService::FREQUENCY_MONTHLY,
+            '2028-01-31'
+        );
+
+        $this->assertSame(['2028-01-31', '2028-02-29', '2028-03-29'], array_map(
+            fn ($installment) => $installment->dueDate,
+            $schedule,
+        ));
+    }
+
     public function test_generate_automatic_schedule_rounding(): void
     {
         $schedule = $this->service->generateAutomaticSchedule(

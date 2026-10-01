@@ -71,6 +71,12 @@ export const paymentPlanApi = {
     return response.data;
   },
 
+  async delete(id: number): Promise<{ message: string }> {
+    const client = this.client ?? paymentPlanClient()
+    const response = await client.delete<{ message: string }>(`${BASE_PATH}/${id}`)
+    return response.data
+  },
+
   async getProgress(id: number): Promise<PaymentPlanProgress> {
     const client = this.client ?? paymentPlanClient()
     const response = await client.get<PaymentPlanProgress>(`${BASE_PATH}/${id}/progress`);
@@ -83,6 +89,63 @@ export const paymentPlanApi = {
       data?: PaymentPlanInstallment[]
     } | PaymentPlanInstallment[]>(`${BASE_PATH}/${paymentPlanId}/installments`);
     return Array.isArray(response.data) ? response.data : (response.data.data ?? []);
+  },
+
+  async deleteInstallment(paymentPlanId: number, installmentId: number): Promise<PaymentPlan> {
+    const client = this.client ?? paymentPlanClient()
+    const response = await client.delete<{ data: PaymentPlan }>(
+      `${BASE_PATH}/${paymentPlanId}/installments/${installmentId}`,
+    )
+    return response.data.data
+  },
+
+  async mergeInstallments(
+    paymentPlanId: number,
+    installmentIds: number[],
+    dueDate?: string,
+  ): Promise<PaymentPlan> {
+    const client = this.client ?? paymentPlanClient()
+    const response = await client.post<{ data: PaymentPlan }>(
+      `${BASE_PATH}/${paymentPlanId}/installments/merge`,
+      {
+        installment_ids: installmentIds,
+        due_date: dueDate || undefined,
+      },
+    )
+    return response.data.data
+  },
+
+  async splitInstallment(
+    paymentPlanId: number,
+    installmentId: number,
+    installments: Array<{ due_date: string; amount: number }>,
+  ): Promise<PaymentPlan> {
+    const client = this.client ?? paymentPlanClient()
+    const response = await client.post<{ data: PaymentPlan }>(
+      `${BASE_PATH}/${paymentPlanId}/installments/${installmentId}/split`,
+      { installments },
+    )
+    return response.data.data
+  },
+
+  async rescheduleInstallments(
+    paymentPlanId: number,
+    installments: Array<{ id: number; due_date: string }>,
+  ): Promise<PaymentPlan> {
+    const client = this.client ?? paymentPlanClient()
+    const response = await client.put<{ data: PaymentPlan }>(
+      `${BASE_PATH}/${paymentPlanId}/installments/reschedule`,
+      { installments },
+    )
+    return response.data.data
+  },
+
+  async recalculateSchedule(paymentPlanId: number): Promise<PaymentPlan> {
+    const client = this.client ?? paymentPlanClient()
+    const response = await client.post<{ data: PaymentPlan }>(
+      `${BASE_PATH}/${paymentPlanId}/installments/recalculate`,
+    )
+    return response.data.data
   },
 
   async generateInvoice(paymentPlanId: number, installmentId: number): Promise<InstallmentGenerationResult> {

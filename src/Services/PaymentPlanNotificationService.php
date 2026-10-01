@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\PaymentPlan\Services;
 
+use App\Domains\Contacts\Models\Customer;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Log;
 use Modules\PaymentPlan\Contracts\Host\CompanyContext;
@@ -209,7 +210,7 @@ final class PaymentPlanNotificationService
                 if (
                     $skipCustomerEmail
                     && $channel === 'mail'
-                    && $recipient['type'] === \App\Domains\Contacts\Models\Customer::class
+                    && $recipient['type'] === Customer::class
                 ) {
                     continue;
                 }

@@ -8,6 +8,7 @@ export interface PaymentPlanHttpClient {
   ): Promise<{ data: T }>
   post<T = unknown>(url: string, data?: unknown): Promise<{ data: T }>
   put<T = unknown>(url: string, data?: unknown): Promise<{ data: T }>
+  delete<T = unknown>(url: string): Promise<{ data: T }>
 }
 
 export interface PaymentPlanRoute {
