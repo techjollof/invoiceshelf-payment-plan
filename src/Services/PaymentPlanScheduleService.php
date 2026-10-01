@@ -108,8 +108,8 @@ class PaymentPlanScheduleService
         return match ($frequency) {
             self::FREQUENCY_WEEKLY => $date->addWeek(),
             self::FREQUENCY_BIWEEKLY => $date->addWeeks(2),
-            self::FREQUENCY_MONTHLY => $date->addMonth(),
-            self::FREQUENCY_QUARTERLY => $date->addMonths(3),
+            self::FREQUENCY_MONTHLY => $date->addMonthNoOverflow(),
+            self::FREQUENCY_QUARTERLY => $date->addMonthsNoOverflow(3),
             default => throw new \InvalidArgumentException("Unsupported frequency: {$frequency}"),
         };
     }

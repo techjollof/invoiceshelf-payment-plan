@@ -7,6 +7,7 @@ namespace Modules\PaymentPlan\Policies;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Modules\PaymentPlan\Models\PaymentPlan;
 use Modules\PaymentPlan\Services\PaymentPlanBalanceService;
+use Modules\PaymentPlan\Services\PaymentPlanService;
 use Modules\PaymentPlan\Services\PaymentPlanSettingsService;
 use Silber\Bouncer\BouncerFacade;
 
@@ -129,6 +130,19 @@ class PaymentPlanPolicy
         }
 
         return true;
+    }
+
+    public function delete(Authenticatable $user, PaymentPlan $paymentPlan): bool
+    {
+        if (! BouncerFacade::can(self::ABILITY_PREFIX.'delete')) {
+            return false;
+        }
+
+        if (! $this->sameCompany($user, $paymentPlan)) {
+            return false;
+        }
+
+        return app(PaymentPlanService::class)->canDelete($paymentPlan);
     }
 
     public function generateInvoice(Authenticatable $user, PaymentPlan $paymentPlan): bool

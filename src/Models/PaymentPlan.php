@@ -58,6 +58,11 @@ class PaymentPlan extends Model
         return $this->hasMany(PaymentPlanInstallment::class, 'payment_plan_id');
     }
 
+    public function activities(): HasMany
+    {
+        return $this->hasMany(PaymentPlanActivity::class, 'payment_plan_id');
+    }
+
     public function scopeWhereCompany($query)
     {
         $company = request()->header('company');

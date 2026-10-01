@@ -32,6 +32,19 @@ class PaymentPlanResource extends JsonResource
         $installmentProgress = $balanceService->calculateInstallmentProgress($plan);
         $installmentStatuses = collect($balanceService->getInstallmentStatuses($plan))
             ->keyBy('id');
+        $activities = $request->routeIs('payment-plans.index', 'payment-plans.by-invoice')
+            ? collect()
+            : $plan->activities()
+                ->latest('id')
+                ->limit(30)
+                ->get(['id', 'action', 'meta', 'user_id', 'created_at'])
+                ->map(fn ($activity) => [
+                    'id' => $activity->id,
+                    'action' => $activity->action,
+                    'meta' => $activity->meta,
+                    'user_id' => $activity->user_id,
+                    'created_at' => $activity->created_at?->toISOString(),
+                ]);
 
         return [
             'id' => $plan->id,
@@ -61,8 +74,10 @@ class PaymentPlanResource extends JsonResource
             'can_edit_financials' => ($user?->can('update', $plan) ?? false)
                 && $paymentPlanService->canEditFinancials($plan),
             'can_cancel' => $user?->can('cancel', $plan) ?? false,
+            'can_delete' => $user?->can('delete', $plan) ?? false,
             'can_generate_invoice' => $user?->can('generateInvoice', $plan) ?? false,
             'actions' => $actionService->actionsFor($plan, $user),
+            'activities' => $activities,
             'financial_progress' => [
                 'paid' => $progress['paid'],
                 'outstanding' => $progress['outstanding'],

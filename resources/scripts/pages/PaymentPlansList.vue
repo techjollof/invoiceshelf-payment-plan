@@ -136,6 +136,15 @@ async function cancelPlan(plan: PaymentPlan): Promise<void> {
   await loadPlans(store.pagination.current_page)
 }
 
+async function deletePlan(plan: PaymentPlan): Promise<void> {
+  if (!window.confirm(`Delete ${plan.reference}?`)) {
+    return
+  }
+
+  await store.deletePlan(plan.id)
+  await loadPlans(store.pagination.current_page)
+}
+
 function clearFilter(): void {
   search.value = ''
   statusFilter.value = 'ALL'
@@ -365,6 +374,17 @@ onMounted(() => {
               class="h-5 w-5 me-3 text-subtle group-hover:text-muted"
             />
             Cancel Plan
+          </BaseDropdownItem>
+
+          <BaseDropdownItem
+            v-if="row.data.actions.delete"
+            @click="deletePlan(row.data)"
+          >
+            <BaseIcon
+              name="TrashIcon"
+              class="h-5 w-5 me-3 text-subtle group-hover:text-muted"
+            />
+            Delete Plan
           </BaseDropdownItem>
         </BaseDropdown>
       </template>

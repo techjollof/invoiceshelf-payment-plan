@@ -9,6 +9,7 @@ use Modules\PaymentPlan\Contracts\Host\CustomerReader;
 use Modules\PaymentPlan\Contracts\Host\InvoiceReader;
 use Modules\PaymentPlan\DTOs\PaymentPlanData;
 use Modules\PaymentPlan\Models\PaymentPlan;
+use Modules\PaymentPlan\Models\PaymentPlanActivity;
 use Modules\PaymentPlan\Models\PaymentPlanInstallment;
 
 class PaymentPlanService
@@ -116,6 +117,8 @@ class PaymentPlanService
                 $this->createInstallments($plan, $schedule, $data->companyId);
             }
 
+            $this->recordActivity($plan, 'created');
+
             return $plan;
         });
     }
@@ -151,6 +154,8 @@ class PaymentPlanService
             $plan->confirmed_at = now();
             $plan->save();
 
+            $this->recordActivity($plan, 'confirmed');
+
             return $plan;
         });
     }
@@ -185,8 +190,203 @@ class PaymentPlanService
             $plan->cancelled_at = now();
             $plan->save();
 
+            $this->recordActivity($plan, 'cancelled');
+
             return $plan;
         });
+    }
+
+    public function delete(PaymentPlan $plan): void
+    {
+        if (! $this->canDelete($plan)) {
+            throw new \InvalidArgumentException('Cannot delete payment plan with financial activity');
+        }
+
+        DB::transaction(function () use ($plan): void {
+            $this->recordActivity($plan, 'deleted');
+            $plan->installments()->delete();
+            $plan->delete();
+        });
+    }
+
+    public function canDelete(PaymentPlan $plan): bool
+    {
+        if (! $plan->isDraft()) {
+            return false;
+        }
+
+        if ($this->balanceService->hasPayments($plan)) {
+            return false;
+        }
+
+        if ($this->balanceService->hasOriginalInvoicePayment($plan)) {
+            return false;
+        }
+
+        return ! $plan->hasGeneratedInvoices();
+    }
+
+    public function deleteInstallment(PaymentPlan $plan, PaymentPlanInstallment $installment): PaymentPlan
+    {
+        $this->guardPlanInstallment($plan, $installment);
+        $this->guardScheduleMutation($plan);
+
+        if ($plan->installments()->count() <= 1) {
+            throw new \InvalidArgumentException('Cannot delete the only installment');
+        }
+
+        return DB::transaction(function () use ($plan, $installment): PaymentPlan {
+            $target = $plan->installments()
+                ->whereKeyNot($installment->id)
+                ->whereNull('invoice_id')
+                ->orderByRaw('CASE WHEN installment_number > ? THEN 0 ELSE 1 END', [$installment->installment_number])
+                ->orderBy('installment_number')
+                ->firstOrFail();
+
+            $target->amount = (int) $target->amount + (int) $installment->amount;
+            $target->save();
+
+            $deletedId = (int) $installment->id;
+            $installment->delete();
+            $this->renumberInstallments($plan);
+            $this->syncScheduleSummary($plan);
+            $this->recordActivity($plan, 'installment_deleted', [
+                'installment_id' => $deletedId,
+                'amount_carried_to_installment_id' => (int) $target->id,
+            ]);
+
+            return $plan->fresh('installments');
+        });
+    }
+
+    public function mergeInstallments(PaymentPlan $plan, array $installmentIds, ?string $dueDate = null): PaymentPlan
+    {
+        $this->guardScheduleMutation($plan);
+        $installments = $this->scheduleInstallmentsByIds($plan, $installmentIds);
+
+        if ($installments->count() < 2) {
+            throw new \InvalidArgumentException('Select at least two installments to merge');
+        }
+
+        return DB::transaction(function () use ($plan, $installments, $dueDate): PaymentPlan {
+            $target = $installments->sortBy('installment_number')->first();
+            $mergedIds = $installments->pluck('id')->map(fn ($id): int => (int) $id)->values()->all();
+            $target->amount = $installments->sum('amount');
+            $target->due_date = $dueDate ?? $installments->max('due_date');
+            $target->save();
+
+            $plan->installments()
+                ->whereIn('id', array_values(array_diff($mergedIds, [(int) $target->id])))
+                ->delete();
+
+            $this->renumberInstallments($plan);
+            $this->syncScheduleSummary($plan);
+            $this->recordActivity($plan, 'installments_merged', [
+                'installment_ids' => $mergedIds,
+                'result_installment_id' => (int) $target->id,
+            ]);
+
+            return $plan->fresh('installments');
+        });
+    }
+
+    public function splitInstallment(PaymentPlan $plan, PaymentPlanInstallment $installment, array $parts): PaymentPlan
+    {
+        $this->guardPlanInstallment($plan, $installment);
+        $this->guardScheduleMutation($plan);
+
+        $total = array_sum(array_map(fn (array $part): int => (int) $part['amount'], $parts));
+        if ($total !== (int) $installment->amount) {
+            throw new \InvalidArgumentException('Split installment amounts must equal the original installment amount');
+        }
+
+        return DB::transaction(function () use ($plan, $installment, $parts): PaymentPlan {
+            $originalId = (int) $installment->id;
+            $installment->delete();
+
+            foreach ($parts as $part) {
+                PaymentPlanInstallment::create([
+                    'company_id' => (int) $plan->company_id,
+                    'payment_plan_id' => (int) $plan->id,
+                    'installment_number' => 100000 + (int) $plan->installments()->count(),
+                    'due_date' => $part['due_date'],
+                    'amount' => (int) $part['amount'],
+                ]);
+            }
+
+            $this->renumberInstallments($plan);
+            $this->syncScheduleSummary($plan);
+            $this->recordActivity($plan, 'installment_split', [
+                'installment_id' => $originalId,
+                'parts' => count($parts),
+            ]);
+
+            return $plan->fresh('installments');
+        });
+    }
+
+    public function rescheduleInstallments(PaymentPlan $plan, array $updates): PaymentPlan
+    {
+        $this->guardScheduleMutation($plan);
+        $ids = array_map(fn (array $update): int => (int) $update['id'], $updates);
+        $installments = $this->scheduleInstallmentsByIds($plan, $ids)->keyBy('id');
+
+        return DB::transaction(function () use ($plan, $updates, $installments): PaymentPlan {
+            foreach ($updates as $update) {
+                $installment = $installments[(int) $update['id']];
+                $installment->due_date = $update['due_date'];
+                $installment->save();
+            }
+
+            $this->renumberInstallments($plan);
+            $this->syncScheduleSummary($plan);
+            $this->recordActivity($plan, 'installments_rescheduled', [
+                'installment_ids' => array_map(fn (array $update): int => (int) $update['id'], $updates),
+            ]);
+
+            return $plan->fresh('installments');
+        });
+    }
+
+    public function recalculateSchedule(PaymentPlan $plan): PaymentPlan
+    {
+        $this->guardScheduleMutation($plan);
+
+        if ($plan->schedule_type !== PaymentPlan::SCHEDULE_AUTOMATIC) {
+            throw new \InvalidArgumentException('Only automatic schedules can be recalculated');
+        }
+
+        return DB::transaction(function () use ($plan): PaymentPlan {
+            $schedule = $this->scheduleService->generateAutomaticSchedule(
+                (int) $plan->financed_total,
+                (int) $plan->installment_count,
+                (string) $plan->frequency,
+                $plan->first_due_date?->format('Y-m-d') ?? now()->toDateString(),
+            );
+
+            $plan->installments()->delete();
+            $this->createInstallments($plan, $schedule, (int) $plan->company_id);
+            $this->syncScheduleSummary($plan);
+            $this->recordActivity($plan, 'schedule_recalculated');
+
+            return $plan->fresh('installments');
+        });
+    }
+
+    public function canMutateSchedule(PaymentPlan $plan): bool
+    {
+        return $plan->isDraft() && $this->canDelete($plan);
+    }
+
+    public function recordActivity(PaymentPlan $plan, string $action, array $meta = []): void
+    {
+        PaymentPlanActivity::create([
+            'company_id' => (int) $plan->company_id,
+            'payment_plan_id' => (int) $plan->id,
+            'user_id' => request()->user()?->id,
+            'action' => $action,
+            'meta' => $meta === [] ? null : $meta,
+        ]);
     }
 
     public function checkAndUpdateCompletion(PaymentPlan $plan): PaymentPlan
@@ -326,6 +526,66 @@ class PaymentPlanService
         return $this->balanceService;
     }
 
+    private function guardPlanInstallment(PaymentPlan $plan, PaymentPlanInstallment $installment): void
+    {
+        if ((int) $installment->payment_plan_id !== (int) $plan->id) {
+            throw new \InvalidArgumentException('Installment does not belong to this payment plan');
+        }
+    }
+
+    private function guardScheduleMutation(PaymentPlan $plan): void
+    {
+        if (! $this->canMutateSchedule($plan)) {
+            throw new \InvalidArgumentException('Cannot change a payment plan schedule after financial activity');
+        }
+    }
+
+    private function scheduleInstallmentsByIds(PaymentPlan $plan, array $ids)
+    {
+        $ids = array_values(array_unique(array_map('intval', $ids)));
+        $installments = $plan->installments()
+            ->whereIn('id', $ids)
+            ->whereNull('invoice_id')
+            ->orderBy('installment_number')
+            ->get();
+
+        if ($installments->count() !== count($ids)) {
+            throw new \InvalidArgumentException('Every selected installment must belong to the plan and have no generated invoice');
+        }
+
+        return $installments;
+    }
+
+    private function renumberInstallments(PaymentPlan $plan): void
+    {
+        $installments = $plan->installments()
+            ->orderBy('due_date')
+            ->orderBy('id')
+            ->get();
+
+        foreach ($installments as $index => $installment) {
+            $installment->installment_number = 100000 + $index;
+            $installment->save();
+        }
+
+        foreach ($installments->values() as $index => $installment) {
+            $installment->installment_number = $index + 1;
+            $installment->save();
+        }
+    }
+
+    private function syncScheduleSummary(PaymentPlan $plan): void
+    {
+        $installments = $plan->installments()
+            ->orderBy('installment_number')
+            ->get();
+
+        $plan->installment_count = $installments->count();
+        $plan->first_due_date = $installments->first()?->due_date;
+        $plan->last_due_date = $installments->last()?->due_date;
+        $plan->save();
+    }
+
     private function nextReference(string $invoiceNumber, int $companyId, int $originalInvoiceId): string
     {
         $sequence = PaymentPlan::query()
@@ -348,8 +608,7 @@ class PaymentPlanService
         PaymentPlanData $data,
         int $originalAmount,
         ?PaymentPlan $existingPlan = null,
-    ): void
-    {
+    ): void {
         $settings = $this->settings->all($data->companyId);
         $originalInvoice = $this->invoiceReader->getInvoice(
             $data->companyId,

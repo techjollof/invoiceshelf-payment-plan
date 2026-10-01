@@ -13,7 +13,6 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Notification;
 use Laravel\Sanctum\Sanctum;
-use Modules\PaymentPlan\Models\PaymentPlanNotificationDelivery;
 use Modules\PaymentPlan\Contracts\Host\CustomerReader;
 use Modules\PaymentPlan\Contracts\Host\InvoiceCreator;
 use Modules\PaymentPlan\Contracts\Host\InvoiceReader;
@@ -22,10 +21,10 @@ use Modules\PaymentPlan\Infrastructure\Host\InvoiceCreatorAdapter;
 use Modules\PaymentPlan\Infrastructure\Host\InvoiceReaderAdapter;
 use Modules\PaymentPlan\Models\PaymentPlan;
 use Modules\PaymentPlan\Models\PaymentPlanInstallment;
-use Modules\PaymentPlan\PaymentPlanServiceProvider;
 use Modules\PaymentPlan\Notifications\PaymentPlanEventNotification;
-use Modules\PaymentPlan\Services\PaymentPlanService;
+use Modules\PaymentPlan\PaymentPlanServiceProvider;
 use Modules\PaymentPlan\Services\PaymentPlanNotificationService;
+use Modules\PaymentPlan\Services\PaymentPlanService;
 use Silber\Bouncer\BouncerFacade;
 use Tests\TestCase;
 
@@ -89,6 +88,7 @@ class PaymentPlanApiTest extends TestCase
             'payment-plan:create',
             'payment-plan:update',
             'payment-plan:cancel',
+            'payment-plan:delete',
             'payment-plan:generate-invoice',
         ]);
 
@@ -980,6 +980,162 @@ class PaymentPlanApiTest extends TestCase
         $plan->refresh();
         $this->assertEquals('cancelled', $plan->status);
         $this->assertNotNull($plan->cancelled_at);
+    }
+
+    public function test_delete_draft_payment_plan_removes_unguarded_installments(): void
+    {
+        $this->setUpTestData();
+        $plan = PaymentPlan::factory()->create([
+            'company_id' => $this->company->id,
+            'original_invoice_id' => $this->invoice->id,
+            'customer_id' => $this->customer->id,
+            'status' => PaymentPlan::STATUS_DRAFT,
+            'financed_total' => 30000,
+        ]);
+        PaymentPlanInstallment::factory()->count(2)->create([
+            'company_id' => $this->company->id,
+            'payment_plan_id' => $plan->id,
+            'amount' => 15000,
+            'invoice_id' => null,
+        ]);
+
+        $this->withHeader('company', (string) $this->company->id)
+            ->getJson("/api/v1/payment-plans/{$plan->id}")
+            ->assertOk()
+            ->assertJsonPath('data.actions.delete', true);
+
+        $this->withHeader('company', (string) $this->company->id)
+            ->deleteJson("/api/v1/payment-plans/{$plan->id}")
+            ->assertOk();
+
+        $this->assertDatabaseMissing('payment_plans', ['id' => $plan->id]);
+        $this->assertDatabaseMissing('payment_plan_installments', ['payment_plan_id' => $plan->id]);
+        $this->assertDatabaseHas('payment_plan_activities', [
+            'payment_plan_id' => $plan->id,
+            'action' => 'deleted',
+        ]);
+    }
+
+    public function test_schedule_actions_preserve_total_and_record_activity(): void
+    {
+        $this->setUpTestData();
+        $plan = PaymentPlan::factory()->create([
+            'company_id' => $this->company->id,
+            'original_invoice_id' => $this->invoice->id,
+            'customer_id' => $this->customer->id,
+            'status' => PaymentPlan::STATUS_DRAFT,
+            'schedule_type' => PaymentPlan::SCHEDULE_AUTOMATIC,
+            'financed_total' => 30000,
+            'installment_count' => 3,
+            'frequency' => 'monthly',
+            'first_due_date' => '2026-10-01',
+        ]);
+        $first = PaymentPlanInstallment::factory()->create([
+            'company_id' => $this->company->id,
+            'payment_plan_id' => $plan->id,
+            'installment_number' => 1,
+            'due_date' => '2026-10-01',
+            'amount' => 10000,
+        ]);
+        $second = PaymentPlanInstallment::factory()->create([
+            'company_id' => $this->company->id,
+            'payment_plan_id' => $plan->id,
+            'installment_number' => 2,
+            'due_date' => '2026-11-01',
+            'amount' => 10000,
+        ]);
+        PaymentPlanInstallment::factory()->create([
+            'company_id' => $this->company->id,
+            'payment_plan_id' => $plan->id,
+            'installment_number' => 3,
+            'due_date' => '2026-12-01',
+            'amount' => 10000,
+        ]);
+
+        $merge = $this->withHeader('company', (string) $this->company->id)
+            ->postJson("/api/v1/payment-plans/{$plan->id}/installments/merge", [
+                'installment_ids' => [$first->id, $second->id],
+                'due_date' => '2026-11-15',
+            ])
+            ->assertOk()
+            ->json('data');
+
+        $this->assertSame(2, $merge['installment_count']);
+        $this->assertSame(30000, array_sum(array_column($merge['installments'], 'amount')));
+
+        $merged = collect($merge['installments'])->firstWhere('amount', 20000);
+        $split = $this->withHeader('company', (string) $this->company->id)
+            ->postJson("/api/v1/payment-plans/{$plan->id}/installments/{$merged['id']}/split", [
+                'installments' => [
+                    ['due_date' => '2026-11-15', 'amount' => 12000],
+                    ['due_date' => '2026-12-15', 'amount' => 8000],
+                ],
+            ])
+            ->assertOk()
+            ->json('data');
+
+        $this->assertSame(3, $split['installment_count']);
+        $this->assertSame(30000, array_sum(array_column($split['installments'], 'amount')));
+
+        $rescheduledId = $split['installments'][0]['id'];
+        $rescheduled = $this->withHeader('company', (string) $this->company->id)
+            ->putJson("/api/v1/payment-plans/{$plan->id}/installments/reschedule", [
+                'installments' => [
+                    ['id' => $rescheduledId, 'due_date' => '2027-01-01'],
+                ],
+            ])
+            ->assertOk()
+            ->json('data.installments');
+
+        $this->assertSame(
+            '2027-01-01T00:00:00.000000Z',
+            collect($rescheduled)->firstWhere('id', $rescheduledId)['due_date'],
+        );
+
+        $this->withHeader('company', (string) $this->company->id)
+            ->postJson("/api/v1/payment-plans/{$plan->id}/installments/recalculate")
+            ->assertOk()
+            ->assertJsonPath('data.installment_count', 3);
+
+        foreach (['installments_merged', 'installment_split', 'installments_rescheduled', 'schedule_recalculated'] as $action) {
+            $this->assertDatabaseHas('payment_plan_activities', [
+                'payment_plan_id' => $plan->id,
+                'action' => $action,
+            ]);
+        }
+    }
+
+    public function test_generated_installment_blocks_schedule_mutations_and_plan_delete(): void
+    {
+        $this->setUpTestData();
+        $generatedInvoice = Invoice::factory()->create([
+            'company_id' => $this->company->id,
+            'customer_id' => $this->customer->id,
+            'currency_id' => $this->currency->id,
+        ]);
+        $plan = PaymentPlan::factory()->create([
+            'company_id' => $this->company->id,
+            'original_invoice_id' => $this->invoice->id,
+            'customer_id' => $this->customer->id,
+            'status' => PaymentPlan::STATUS_DRAFT,
+            'financed_total' => 10000,
+            'installment_count' => 1,
+        ]);
+        $installment = PaymentPlanInstallment::factory()->create([
+            'company_id' => $this->company->id,
+            'payment_plan_id' => $plan->id,
+            'installment_number' => 1,
+            'amount' => 10000,
+            'invoice_id' => $generatedInvoice->id,
+        ]);
+
+        $this->withHeader('company', (string) $this->company->id)
+            ->deleteJson("/api/v1/payment-plans/{$plan->id}")
+            ->assertForbidden();
+
+        $this->withHeader('company', (string) $this->company->id)
+            ->deleteJson("/api/v1/payment-plans/{$plan->id}/installments/{$installment->id}")
+            ->assertForbidden();
     }
 
     public function test_cannot_cancel_plan_with_payments(): void
