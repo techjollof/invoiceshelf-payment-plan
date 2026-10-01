@@ -1,6 +1,15 @@
 name: Payment Plan CI
 
 on:
+  push:
+    branches:
+      - dev
+      - staging
+  pull_request:
+    branches:
+      - dev
+      - staging
+      - main
   workflow_dispatch:
 
 permissions:
