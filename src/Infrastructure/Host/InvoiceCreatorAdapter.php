@@ -7,7 +7,6 @@ namespace Modules\PaymentPlan\Infrastructure\Host;
 use App\Domains\Sales\Application\InvoiceService;
 use App\Domains\Sales\Application\SerialNumberService;
 use App\Domains\Sales\Models\Invoice;
-use App\Support\MoneyConversion;
 use Modules\PaymentPlan\Contracts\Host\InvoiceCreator;
 
 final class InvoiceCreatorAdapter implements InvoiceCreator
@@ -20,7 +19,7 @@ final class InvoiceCreatorAdapter implements InvoiceCreator
     {
         $isSent = ($data['status'] ?? 'sent') === 'sent';
         $exchangeRate = (float) ($data['exchange_rate'] ?? 1);
-        $baseAmount = MoneyConversion::toBaseMinor($data['amount'], $exchangeRate);
+        $baseAmount = (int) round($data['amount'] * $exchangeRate);
         $invoiceNumber = (new SerialNumberService)
             ->setCompany($data['company_id'])
             ->setCustomer($data['customer_id'])

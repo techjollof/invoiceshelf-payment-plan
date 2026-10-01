@@ -28,6 +28,6 @@ final class CompanyContextAdapter implements CompanyContext
 
     public function timeZone(int $companyId): string
     {
-        return CompanySetting::timeZone($companyId);
+        return CompanySetting::getSetting('time_zone', $companyId) ?: config('app.timezone');
     }
 }
