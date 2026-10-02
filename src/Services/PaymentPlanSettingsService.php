@@ -76,6 +76,14 @@ final class PaymentPlanSettingsService
         'show_interest_down_payment_breakdown' => true,
     ];
 
+    /**
+     * @return array<string, mixed>
+     */
+    public static function defaults(): array
+    {
+        return self::DEFAULTS;
+    }
+
     public function __construct(
         private readonly SettingsStore $settings,
     ) {}

@@ -27,6 +27,7 @@ use Modules\PaymentPlan\Models\PaymentPlan;
 use Modules\PaymentPlan\Models\PaymentPlanInstallment;
 use Modules\PaymentPlan\Policies\PaymentPlanInstallmentPolicy;
 use Modules\PaymentPlan\Policies\PaymentPlanPolicy;
+use Modules\PaymentPlan\Support\PaymentPlanSettingsSchema;
 
 class PaymentPlanServiceProvider extends ServiceProvider
 {
@@ -71,6 +72,7 @@ class PaymentPlanServiceProvider extends ServiceProvider
         $this->loadFactoriesFrom(__DIR__.'/../database/factories');
 
         Registry::registerScript('payment-plan', __DIR__.'/../dist/init.js');
+        Registry::registerSettings('payment-plan', PaymentPlanSettingsSchema::schema());
 
         // Register module abilities with the InvoiceShelf Modules Registry
         $this->registerAbilities();

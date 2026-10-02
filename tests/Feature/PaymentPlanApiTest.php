@@ -10,9 +10,10 @@ use App\Domains\Contacts\Models\Customer;
 use App\Domains\Money\Models\Currency;
 use App\Domains\Sales\Models\Invoice;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
+use InvoiceShelf\Modules\Registry;
 use Laravel\Sanctum\Sanctum;
 use Modules\PaymentPlan\Contracts\Host\CustomerReader;
 use Modules\PaymentPlan\Contracts\Host\InvoiceCreator;
@@ -25,8 +26,8 @@ use Modules\PaymentPlan\Models\PaymentPlanInstallment;
 use Modules\PaymentPlan\Notifications\PaymentPlanEventNotification;
 use Modules\PaymentPlan\PaymentPlanServiceProvider;
 use Modules\PaymentPlan\Services\PaymentPlanNotificationService;
-use Modules\PaymentPlan\Services\PaymentPlanSettingsService;
 use Modules\PaymentPlan\Services\PaymentPlanService;
+use Modules\PaymentPlan\Services\PaymentPlanSettingsService;
 use Silber\Bouncer\BouncerFacade;
 use Tests\TestCase;
 
@@ -111,6 +112,17 @@ class PaymentPlanApiTest extends TestCase
         ]);
 
         Sanctum::actingAs($this->user, ['*']);
+    }
+
+    public function test_module_registers_its_company_settings_schema(): void
+    {
+        $schema = Registry::settingsFor('payment-plan');
+
+        $this->assertNotNull($schema);
+        $this->assertEqualsCanonicalizing(
+            array_keys(PaymentPlanSettingsService::defaults()),
+            array_column($schema->fields(), 'key'),
+        );
     }
 
     public function test_create_payment_plan_draft(): void
