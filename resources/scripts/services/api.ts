@@ -14,6 +14,7 @@ import type {
 
 const BASE_PATH = '/api/v1/payment-plans';
 const byInvoiceCache = new Map<number, Promise<{ data: PaymentPlanInvoiceRelationship[]; meta?: any }>>()
+let settingsRequest: Promise<PaymentPlanSettings> | null = null
 
 export const paymentPlanApi = {
   client: null as PaymentPlanHttpClient | null,
@@ -21,6 +22,7 @@ export const paymentPlanApi = {
   setClient(client: PaymentPlanHttpClient): void {
     this.client = client
     byInvoiceCache.clear()
+    settingsRequest = null
   },
 
   async list(params: PaymentPlanListParams = {}): Promise<{ data: PaymentPlan[]; meta?: any }> {
@@ -210,9 +212,19 @@ export const paymentPlanApi = {
   },
 
   async getSettings(): Promise<PaymentPlanSettings> {
+    if (settingsRequest) {
+      return settingsRequest
+    }
+
     const client = this.client ?? paymentPlanClient()
-    const response = await client.get<{ data: PaymentPlanSettings }>(`${BASE_PATH}/settings`)
-    return response.data.data
+    settingsRequest = client.get<{ data: PaymentPlanSettings }>(`${BASE_PATH}/settings`)
+      .then((response) => response.data.data)
+      .catch((error: unknown) => {
+        settingsRequest = null
+        throw error
+      })
+
+    return settingsRequest
   },
 
   async updateSettings(settings: PaymentPlanSettings): Promise<PaymentPlanSettings> {
@@ -221,6 +233,8 @@ export const paymentPlanApi = {
       `${BASE_PATH}/settings`,
       settings,
     )
+    settingsRequest = Promise.resolve(response.data.data)
+
     return response.data.data
   },
 };

@@ -95,12 +95,18 @@ final class InvoiceReaderAdapter implements InvoiceReader
             );
 
         if ($search !== '') {
-            $query->where(function ($query) use ($search): void {
-                $query->where('invoice_number', 'like', "%{$search}%")
-                    ->orWhere('reference_number', 'like', "%{$search}%")
+            foreach (preg_split('/\s+/', $search, -1, PREG_SPLIT_NO_EMPTY) as $term) {
+                $needle = "%{$term}%";
+
+                $query->where(fn ($invoiceQuery) => $invoiceQuery
+                    ->where('invoice_number', 'like', $needle)
+                    ->orWhere('reference_number', 'like', $needle)
                     ->orWhereHas('customer', fn ($customerQuery) => $customerQuery
-                        ->where('name', 'like', "%{$search}%"));
-            });
+                        ->where('name', 'like', $needle)
+                        ->orWhere('company_name', 'like', $needle)
+                        ->orWhere('contact_name', 'like', $needle)
+                        ->orWhere('email', 'like', $needle)));
+            }
         }
 
         return $query

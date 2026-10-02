@@ -11,12 +11,10 @@ import { paymentPlanApi } from '../services/api'
 import type {
   Invoice,
   InvoiceCurrency,
-  PaymentPlan,
   PaymentPlanSettings,
 } from '../types'
 import { formatPaymentPlanMoney } from '../utils/money'
 
-interface LinkedPaymentPlan extends Pick<PaymentPlan, 'id' | 'reference' | 'status' | 'financed_total'> {}
 interface InvoiceOption extends Invoice {
   label: string
 }
@@ -55,8 +53,6 @@ const form = reactive({
 
 const originalInvoice = ref<Invoice | null>(null)
 const selectedInvoice = ref<InvoiceOption | null>(null)
-const linkedPlans = ref<LinkedPaymentPlan[]>([])
-const linkedPlansLoading = ref(false)
 const manualInstallments = ref<Array<{ due_date: string; amount: string }>>([])
 const settings = ref<PaymentPlanSettings | null>(null)
 
@@ -140,8 +136,6 @@ async function searchEligibleInvoices(search: string): Promise<InvoiceOption[]> 
 }
 
 async function selectInvoice(invoice: Invoice | null): Promise<void> {
-  linkedPlans.value = []
-
   if (!invoice) {
     form.original_invoice_id = null
     originalInvoice.value = null
@@ -165,16 +159,6 @@ async function selectInvoice(invoice: Invoice | null): Promise<void> {
   )
   if (form.schedule_type === 'manual') {
     syncManualInstallments(settings.value?.auto_distribute_manual_installments === true)
-  }
-  linkedPlansLoading.value = true
-
-  try {
-    const response = await paymentPlanApi.byInvoice(invoice.id)
-    linkedPlans.value = response.data
-  } catch (loadError) {
-    console.error('Failed to load linked payment plans', loadError)
-  } finally {
-    linkedPlansLoading.value = false
   }
 }
 
@@ -374,8 +358,13 @@ function manualRowMaximum(index: number): number {
 }
 
 onMounted(async () => {
+  const settingsRequest = paymentPlanApi.getSettings()
+  const invoiceRequest = routeInvoiceId.value === null
+    ? null
+    : paymentPlanApi.getEligibleInvoice(routeInvoiceId.value)
+
   try {
-    settings.value = await paymentPlanApi.getSettings()
+    settings.value = await settingsRequest
     setPaymentPlanSettings(settings.value)
     form.schedule_type = settings.value.default_schedule_mode
     form.frequency = settings.value.default_frequency
@@ -390,12 +379,12 @@ onMounted(async () => {
     console.error('Failed to load Payment Plan settings', loadError)
   }
 
-  if (routeInvoiceId.value === null) {
+  if (invoiceRequest === null) {
     return
   }
 
   try {
-    await selectInvoice(await paymentPlanApi.getEligibleInvoice(routeInvoiceId.value))
+    await selectInvoice(await invoiceRequest)
   } catch (loadError: any) {
     error.value = loadError.response?.data?.message || 'The selected invoice cannot be used for a payment plan'
   }
@@ -487,36 +476,6 @@ watch(
             />
           </BaseInputGroup>
 
-          <div v-if="linkedPlansLoading" class="rounded-lg bg-surface-secondary p-4 text-sm text-muted">
-            Loading linked payment plans...
-          </div>
-          <div v-else-if="linkedPlans.length" class="divide-y divide-line-light rounded-lg border border-line-default">
-            <div
-              v-for="plan in linkedPlans"
-              :key="plan.id"
-              class="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
-            >
-              <div>
-                <router-link
-                    :to="`/admin/modules/payment-plan/${plan.id}`"
-                  class="font-medium text-primary-500 hover:text-primary-600"
-                >
-                  {{ plan.reference }}
-                </router-link>
-                <p class="mt-1 text-sm text-muted">
-                  {{ plan.status }} · <BaseFormatMoney :amount="plan.financed_total" /> financed
-                </p>
-              </div>
-              <BaseButton
-                tag="a"
-                    :href="`/admin/modules/payment-plan/${plan.id}`"
-                size="sm"
-                variant="primary-outline"
-              >
-                View
-              </BaseButton>
-            </div>
-          </div>
         </section>
 
         <section v-if="step === 2" class="space-y-4">

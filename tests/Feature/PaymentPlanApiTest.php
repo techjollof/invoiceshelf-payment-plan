@@ -10,6 +10,7 @@ use App\Domains\Contacts\Models\Customer;
 use App\Domains\Money\Models\Currency;
 use App\Domains\Sales\Models\Invoice;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Notification;
 use Laravel\Sanctum\Sanctum;
@@ -24,6 +25,7 @@ use Modules\PaymentPlan\Models\PaymentPlanInstallment;
 use Modules\PaymentPlan\Notifications\PaymentPlanEventNotification;
 use Modules\PaymentPlan\PaymentPlanServiceProvider;
 use Modules\PaymentPlan\Services\PaymentPlanNotificationService;
+use Modules\PaymentPlan\Services\PaymentPlanSettingsService;
 use Modules\PaymentPlan\Services\PaymentPlanService;
 use Silber\Bouncer\BouncerFacade;
 use Tests\TestCase;
@@ -353,6 +355,11 @@ class PaymentPlanApiTest extends TestCase
             'paid_status' => Invoice::STATUS_UNPAID,
             'type' => Invoice::TYPE_INVOICE,
         ]);
+        $this->customer->update([
+            'company_name' => 'Northwind Traders',
+            'contact_name' => 'Ada Lovelace',
+            'email' => 'billing@northwind.example',
+        ]);
 
         PaymentPlan::factory()->create([
             'company_id' => $this->company->id,
@@ -367,6 +374,18 @@ class PaymentPlanApiTest extends TestCase
             ->assertJsonPath('data.0.id', $eligibleInvoice->id)
             ->assertJsonPath('data.0.customer.name', $this->customer->name)
             ->assertJsonPath('data.0.currency.symbol', $this->currency->symbol);
+
+        foreach ([
+            'INV-ELIGIBLE-SEARCH',
+            'Northwind',
+            'Ada Lovelace',
+            'billing@northwind.example',
+        ] as $search) {
+            $this->withHeader('company', (string) $this->company->id)
+                ->getJson('/api/v1/payment-plans/eligible-invoices?search='.urlencode($search))
+                ->assertOk()
+                ->assertJsonPath('data.0.id', $eligibleInvoice->id);
+        }
 
         $this->withHeader('company', (string) $this->company->id)
             ->getJson("/api/v1/payment-plans/eligible-invoices/{$eligibleInvoice->id}")
@@ -1423,6 +1442,20 @@ class PaymentPlanApiTest extends TestCase
             ->assertJsonPath('data.default_frequency', 'monthly')
             ->assertJsonPath('data.maximum_installment_count', 36)
             ->assertJsonPath('data.default_generated_invoice_status', 'sent');
+    }
+
+    public function test_payment_plan_settings_are_loaded_with_one_company_settings_query(): void
+    {
+        $this->setUpTestData();
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+
+        app(PaymentPlanSettingsService::class)->all($this->company->id);
+
+        $companySettingQueries = collect(DB::getQueryLog())
+            ->filter(fn (array $query): bool => str_contains($query['query'], 'company_settings'));
+
+        $this->assertCount(1, $companySettingQueries);
     }
 
     public function test_company_owner_can_disable_manual_installment_auto_distribution(): void
