@@ -11,6 +11,9 @@ The module uses InvoiceShelf's existing invoices, payments, allocations, balance
 - Optional down payments and percentage or fixed interest.
 - Child or independent generated installment invoices.
 - Normal InvoiceShelf invoice numbers with separate Payment Plan references.
+- Idempotent installment generation with source-currency exchange-rate handling.
+- Draft-plan schedule tools: delete, merge, split, reschedule, and recalculate.
+- Activity history for plan, schedule, and invoice-generation changes.
 - Company-scoped settings, permissions, limits, and notification controls.
 - Manual, batch, and scheduled installment invoice generation.
 - Progress calculated from InvoiceShelf invoice balances and payments.
@@ -80,7 +83,8 @@ Run `pnpm build` when module frontend source or host frontend integration files 
 6. Select **Create Payment Plan** and choose an eligible invoice.
 7. Review the schedule and confirm the plan.
 8. Generate installment invoices manually, in batch, or through the scheduler.
-9. Record payments through the normal InvoiceShelf payment workflow.
+9. Manage draft schedules before financial activity begins.
+10. Record payments through the normal InvoiceShelf payment workflow.
 
 The standalone page is normally available at `/admin/modules/payment-plan`. The settings page is normally available at `/admin/settings/payment-plan`.
 
@@ -93,6 +97,42 @@ The default generated invoice relationship is **Child invoice of parent**. **Ind
 The module records the Payment Plan terms but does not record a down-payment transaction. Record the down payment against the source invoice and installment payments against generated invoices through InvoiceShelf.
 
 The frontend displays major currency units, while API and database monetary values use integer minor units. Percentage interest uses basis points: `10%` is submitted as `1000` and `100%` as `10000`.
+
+Generated installment invoices preserve the source invoice currency and exchange
+rate. Repeating a request for an installment that already has an invoice returns
+the existing invoice instead of creating a duplicate.
+
+## Draft Schedule Management
+
+Before an installment invoice or payment exists, authorized users can delete a
+draft plan or change its schedule by deleting, merging, splitting, rescheduling,
+or recalculating installments. These operations preserve the financed total and
+record an activity entry.
+
+Once financial activity exists, the module blocks changes that could invalidate
+the accounting record. Generated InvoiceShelf invoices and recorded payments are
+never deleted or rewritten by these schedule operations.
+
+## Permissions
+
+Assign the module abilities to company roles after enabling the module:
+
+- `payment-plan:view`
+- `payment-plan:create`
+- `payment-plan:update`
+- `payment-plan:cancel`
+- `payment-plan:delete`
+- `payment-plan:generate-invoice`
+
+Company settings require InvoiceShelf's separate `manage module settings`
+ability. A user's available actions also depend on the plan state and existing
+financial activity.
+
+## Automation
+
+The module registers a daily `payment-plan:generate-invoices` scheduled command.
+Keep the host Laravel scheduler running for automatic invoice generation and due
+reminders. Manual invoice generation remains available when automation is off.
 
 ## Documentation
 
