@@ -21,6 +21,7 @@ final class UpdatePaymentPlanSettingsRequest extends FormRequest
             'enable_payment_plans' => ['required', 'boolean'],
             'default_invoice_relationship' => ['required', Rule::in(['child', 'independent'])],
             'default_schedule_mode' => ['required', Rule::in(['automatic', 'manual'])],
+            'auto_distribute_manual_installments' => ['required', 'boolean'],
             'allowed_schedule_modes' => ['required', 'array', 'min:1'],
             'allowed_schedule_modes.*' => ['required', Rule::in(PaymentPlanSettingsService::SCHEDULE_MODES)],
             'allowed_invoice_relationship_modes' => ['required', 'array', 'min:1'],

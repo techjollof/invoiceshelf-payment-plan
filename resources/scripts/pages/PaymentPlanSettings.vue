@@ -13,6 +13,7 @@ const form = reactive<PaymentPlanSettings>({
   enable_payment_plans: true,
   default_invoice_relationship: 'child',
   default_schedule_mode: 'automatic',
+  auto_distribute_manual_installments: true,
   allowed_schedule_modes: ['automatic', 'manual'],
   allowed_invoice_relationship_modes: ['child', 'independent'],
   allowed_interest_types: ['none', 'percentage', 'fixed'],
@@ -242,6 +243,13 @@ onMounted(load)
             <BaseInput v-model="form.default_installment_count" type="number" min="1" :max="form.maximum_installment_count" />
           </BaseInputGroup>
         </BaseInputGrid>
+        <div class="mt-5 flex items-center justify-between rounded-lg border border-line-light p-4">
+          <div>
+            <div class="font-medium text-heading">Auto-distribute manual installments</div>
+            <div class="text-sm text-muted">Prefill manual schedules with equal amounts. Amounts remain editable.</div>
+          </div>
+          <BaseSwitch v-model="form.auto_distribute_manual_installments" />
+        </div>
       </BaseCard>
 
       <BaseCard>

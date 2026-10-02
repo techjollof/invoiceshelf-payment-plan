@@ -32,6 +32,7 @@ final class PaymentPlanSettingsService
         'enable_payment_plans' => true,
         'default_invoice_relationship' => 'child',
         'default_schedule_mode' => 'automatic',
+        'auto_distribute_manual_installments' => true,
         'allowed_schedule_modes' => self::SCHEDULE_MODES,
         'allowed_invoice_relationship_modes' => self::INVOICE_RELATIONSHIP_MODES,
         'allowed_interest_types' => self::INTEREST_TYPES,

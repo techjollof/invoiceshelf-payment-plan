@@ -338,6 +338,48 @@ class PaymentPlanApiTest extends TestCase
             ->assertJsonValidationErrors(['original_invoice_id']);
     }
 
+    public function test_eligible_invoices_endpoint_returns_only_searchable_eligible_invoices(): void
+    {
+        $this->setUpTestData();
+
+        $eligibleInvoice = Invoice::factory()->create([
+            'company_id' => $this->company->id,
+            'customer_id' => $this->customer->id,
+            'currency_id' => $this->currency->id,
+            'invoice_number' => 'INV-ELIGIBLE-SEARCH',
+            'total' => 100000,
+            'due_amount' => 100000,
+            'status' => Invoice::STATUS_SENT,
+            'paid_status' => Invoice::STATUS_UNPAID,
+            'type' => Invoice::TYPE_INVOICE,
+        ]);
+
+        PaymentPlan::factory()->create([
+            'company_id' => $this->company->id,
+            'original_invoice_id' => $this->invoice->id,
+            'customer_id' => $this->customer->id,
+        ]);
+
+        $this->withHeader('company', (string) $this->company->id)
+            ->getJson('/api/v1/payment-plans/eligible-invoices?search=ELIGIBLE-SEARCH&limit=20')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $eligibleInvoice->id)
+            ->assertJsonPath('data.0.customer.name', $this->customer->name)
+            ->assertJsonPath('data.0.currency.symbol', $this->currency->symbol);
+
+        $this->withHeader('company', (string) $this->company->id)
+            ->getJson("/api/v1/payment-plans/eligible-invoices/{$eligibleInvoice->id}")
+            ->assertOk()
+            ->assertJsonPath('data.id', $eligibleInvoice->id)
+            ->assertJsonPath('data.customer.name', $this->customer->name);
+
+        $this->withHeader('company', (string) $this->company->id)
+            ->getJson("/api/v1/payment-plans/eligible-invoices/{$this->invoice->id}")
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('original_invoice_id');
+    }
+
     public function test_generated_installment_invoice_cannot_be_used_as_payment_plan_parent(): void
     {
         $this->setUpTestData();
@@ -1284,11 +1326,32 @@ class PaymentPlanApiTest extends TestCase
             'customer_id' => $this->customer->id,
             'reference' => 'PP-LINKED',
         ]);
+        PaymentPlanInstallment::factory()->create([
+            'company_id' => $this->company->id,
+            'payment_plan_id' => $plan->id,
+            'invoice_id' => $this->invoice->id,
+        ]);
 
         $response = $this->withHeader('company', (string) $this->company->id)
             ->getJson("/api/v1/payment-plans/by-invoice/{$this->invoice->id}");
 
-        $response->assertStatus(200);
+        $response->assertStatus(200)
+            ->assertJsonStructure([
+                'data' => [[
+                    'id',
+                    'reference',
+                    'status',
+                    'financed_total',
+                    'invoice_generation_mode',
+                    'original_invoice' => ['id', 'invoice_number'],
+                    'actions' => ['view', 'edit'],
+                    'installment_progress' => ['paid', 'total'],
+                    'installments',
+                ]],
+            ])
+            ->assertJsonPath('data.0.original_invoice.id', $this->invoice->id)
+            ->assertJsonPath('data.0.installment_progress.total', 1)
+            ->assertJsonPath('data.0.installments.0.invoice_id', $this->invoice->id);
         $this->assertSame([$plan->id], array_column($response->json('data'), 'id'));
     }
 
@@ -1356,9 +1419,22 @@ class PaymentPlanApiTest extends TestCase
         $response->assertOk()
             ->assertJsonPath('data.default_invoice_relationship', 'child')
             ->assertJsonPath('data.default_schedule_mode', 'automatic')
+            ->assertJsonPath('data.auto_distribute_manual_installments', true)
             ->assertJsonPath('data.default_frequency', 'monthly')
             ->assertJsonPath('data.maximum_installment_count', 36)
             ->assertJsonPath('data.default_generated_invoice_status', 'sent');
+    }
+
+    public function test_company_owner_can_disable_manual_installment_auto_distribution(): void
+    {
+        $this->setUpTestData();
+        $settings = $this->settingsPayload();
+        $settings['auto_distribute_manual_installments'] = false;
+
+        $this->withHeader('company', (string) $this->company->id)
+            ->putJson('/api/v1/payment-plans/settings', $settings)
+            ->assertOk()
+            ->assertJsonPath('data.auto_distribute_manual_installments', false);
     }
 
     public function test_settings_reject_default_frequency_that_is_not_allowed(): void
@@ -1682,6 +1758,7 @@ class PaymentPlanApiTest extends TestCase
             'enable_payment_plans' => true,
             'default_invoice_relationship' => 'child',
             'default_schedule_mode' => 'automatic',
+            'auto_distribute_manual_installments' => true,
             'allowed_schedule_modes' => ['automatic', 'manual'],
             'allowed_invoice_relationship_modes' => ['child', 'independent'],
             'allowed_interest_types' => ['none', 'percentage', 'fixed'],

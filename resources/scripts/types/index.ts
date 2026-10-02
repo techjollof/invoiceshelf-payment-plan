@@ -104,6 +104,7 @@ export interface PaymentPlanSettings {
   enable_payment_plans: boolean
   default_invoice_relationship: 'child' | 'independent'
   default_schedule_mode: 'automatic' | 'manual'
+  auto_distribute_manual_installments: boolean
   allowed_schedule_modes: Array<'automatic' | 'manual'>
   allowed_invoice_relationship_modes: Array<'child' | 'independent'>
   allowed_interest_types: Array<'none' | 'percentage' | 'fixed'>
@@ -160,6 +161,18 @@ export interface PaymentPlanInstallment {
   outstanding_amount: number;
   is_overdue: boolean;
   is_generated: boolean;
+}
+
+export interface PaymentPlanInvoiceRelationship {
+  id: number
+  reference: string
+  status: PaymentPlan['status']
+  financed_total: number
+  invoice_generation_mode: PaymentPlan['invoice_generation_mode']
+  original_invoice: Pick<PaymentPlan['original_invoice'], 'id' | 'invoice_number'>
+  actions: Pick<PaymentPlan['actions'], 'view' | 'edit'>
+  installment_progress: PaymentPlan['installment_progress']
+  installments: Array<Pick<PaymentPlanInstallment, 'id' | 'invoice_id' | 'invoice_reference'>>
 }
 
 export interface PaymentPlanListParams {

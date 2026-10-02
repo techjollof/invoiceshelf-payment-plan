@@ -1,7 +1,9 @@
 import type { PaymentPlanHttpClient } from '../runtime'
 import { paymentPlanClient } from '../runtime'
 import type {
+  Invoice,
   PaymentPlan,
+  PaymentPlanInvoiceRelationship,
   PaymentPlanInstallment,
   PaymentPlanListParams,
   CreatePaymentPlanData,
@@ -11,12 +13,14 @@ import type {
 } from '../types';
 
 const BASE_PATH = '/api/v1/payment-plans';
+const byInvoiceCache = new Map<number, Promise<{ data: PaymentPlanInvoiceRelationship[]; meta?: any }>>()
 
 export const paymentPlanApi = {
   client: null as PaymentPlanHttpClient | null,
 
   setClient(client: PaymentPlanHttpClient): void {
     this.client = client
+    byInvoiceCache.clear()
   },
 
   async list(params: PaymentPlanListParams = {}): Promise<{ data: PaymentPlan[]; meta?: any }> {
@@ -39,17 +43,53 @@ export const paymentPlanApi = {
     return response.data.data;
   },
 
-  async byInvoice(invoiceId: number): Promise<{ data: PaymentPlan[]; meta?: any }> {
+  async byInvoice(invoiceId: number): Promise<{ data: PaymentPlanInvoiceRelationship[]; meta?: any }> {
+    const cached = byInvoiceCache.get(invoiceId)
+
+    if (cached) {
+      return cached
+    }
+
     const client = this.client ?? paymentPlanClient()
-    const response = await client.get<{ data: PaymentPlan[]; meta?: any }>(
+    const request = client.get<{ data: PaymentPlanInvoiceRelationship[]; meta?: any }>(
       `${BASE_PATH}/by-invoice/${invoiceId}`,
-    );
-    return response.data;
+    ).then((response) => response.data)
+      .catch((error: unknown) => {
+        byInvoiceCache.delete(invoiceId)
+        throw error
+      })
+
+    byInvoiceCache.set(invoiceId, request)
+
+    return request
+  },
+
+  async searchEligibleInvoices(
+    search = '',
+    limit = 20,
+  ): Promise<{ data: Invoice[] }> {
+    const client = this.client ?? paymentPlanClient()
+    const response = await client.get<{ data: Invoice[] }>(
+      `${BASE_PATH}/eligible-invoices`,
+      { params: { search, limit } },
+    )
+
+    return response.data
+  },
+
+  async getEligibleInvoice(invoiceId: number): Promise<Invoice> {
+    const client = this.client ?? paymentPlanClient()
+    const response = await client.get<{ data: Invoice }>(
+      `${BASE_PATH}/eligible-invoices/${invoiceId}`,
+    )
+
+    return response.data.data
   },
 
   async create(data: CreatePaymentPlanData): Promise<PaymentPlan> {
     const client = this.client ?? paymentPlanClient()
     const response = await client.post<{ data: PaymentPlan }>(BASE_PATH, data);
+    byInvoiceCache.delete(data.original_invoice_id)
     return response.data.data;
   },
 
