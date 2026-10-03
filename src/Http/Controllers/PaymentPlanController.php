@@ -7,6 +7,7 @@ namespace Modules\PaymentPlan\Http\Controllers;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Routing\Controller;
 use Modules\PaymentPlan\Actions\CancelPaymentPlan;
 use Modules\PaymentPlan\Actions\ConfirmPaymentPlan;
@@ -16,10 +17,13 @@ use Modules\PaymentPlan\DTOs\PaymentPlanData;
 use Modules\PaymentPlan\Http\Requests\ConfirmPaymentPlanRequest;
 use Modules\PaymentPlan\Http\Requests\StorePaymentPlanRequest;
 use Modules\PaymentPlan\Http\Requests\UpdatePaymentPlanRequest;
+use Modules\PaymentPlan\Http\Resources\EligiblePaymentPlanInvoiceResource;
 use Modules\PaymentPlan\Http\Resources\PaymentPlanCollection;
+use Modules\PaymentPlan\Http\Resources\PaymentPlanInvoiceRelationshipResource;
 use Modules\PaymentPlan\Http\Resources\PaymentPlanResource;
 use Modules\PaymentPlan\Models\PaymentPlan;
 use Modules\PaymentPlan\Services\PaymentPlanService;
+use Modules\PaymentPlan\Services\PaymentPlanEligibilityService;
 use Modules\PaymentPlan\Services\PaymentPlanSettingsService;
 
 class PaymentPlanController extends Controller
@@ -33,6 +37,7 @@ class PaymentPlanController extends Controller
         private readonly PaymentPlanService $paymentPlanService,
         private readonly CustomerReader $customerReader,
         private readonly PaymentPlanSettingsService $settings,
+        private readonly PaymentPlanEligibilityService $eligibility,
     ) {}
 
     public function index(Request $request): PaymentPlanCollection
@@ -185,7 +190,7 @@ class PaymentPlanController extends Controller
         );
     }
 
-    public function byInvoice(int $invoiceId): PaymentPlanCollection
+    public function byInvoice(int $invoiceId): AnonymousResourceCollection
     {
         $this->authorize('viewAny', PaymentPlan::class);
 
@@ -198,7 +203,29 @@ class PaymentPlanController extends Controller
             ->orderByDesc('created_at')
             ->get();
 
-        return new PaymentPlanCollection($plans);
+        return PaymentPlanInvoiceRelationshipResource::collection($plans);
+    }
+
+    public function eligibleInvoices(Request $request): AnonymousResourceCollection
+    {
+        $this->authorize('create', PaymentPlan::class);
+
+        $invoices = $this->eligibility->searchEligibleInvoices(
+            (int) $request->header('company'),
+            trim((string) $request->query('search', '')),
+            min(50, max(1, (int) $request->query('limit', 20))),
+        );
+
+        return EligiblePaymentPlanInvoiceResource::collection($invoices);
+    }
+
+    public function eligibleInvoice(Request $request, int $invoiceId): EligiblePaymentPlanInvoiceResource
+    {
+        $this->authorize('create', PaymentPlan::class);
+
+        return new EligiblePaymentPlanInvoiceResource(
+            $this->eligibility->getEligibleInvoice((int) $request->header('company'), $invoiceId),
+        );
     }
 
     public function confirm(ConfirmPaymentPlanRequest $request, PaymentPlan $paymentPlan): PaymentPlanResource

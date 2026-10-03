@@ -3,7 +3,11 @@ import { computed, ref, watch } from 'vue'
 import type { InvoiceDetailContext } from '../host'
 import { paymentPlanApi } from '../services/api'
 import { paymentPlanSettings } from '../runtime'
-import type { Invoice, InvoiceCurrency, PaymentPlan, PaymentPlanInstallment } from '../types'
+import type {
+  Invoice,
+  InvoiceCurrency,
+  PaymentPlanInvoiceRelationship,
+} from '../types'
 
 const props = defineProps<{
   context: InvoiceDetailContext
@@ -13,7 +17,7 @@ const props = defineProps<{
 const invoice = computed<Invoice | null>(() =>
   props.context.invoice() as unknown as Invoice | null,
 )
-const linkedPlans = ref<PaymentPlan[]>([])
+const linkedPlans = ref<PaymentPlanInvoiceRelationship[]>([])
 const relationshipLoaded = ref(false)
 
 const canStartPaymentPlan = computed<boolean>(() => {
@@ -55,7 +59,9 @@ async function loadLinkedPlans(invoiceId: number): Promise<void> {
   }
 }
 
-function installmentForInvoice(plan: PaymentPlan): PaymentPlanInstallment | undefined {
+function installmentForInvoice(
+  plan: PaymentPlanInvoiceRelationship,
+): PaymentPlanInvoiceRelationship['installments'][number] | undefined {
   return plan.installments.find((installment) => installment.invoice_id === invoice.value?.id)
 }
 

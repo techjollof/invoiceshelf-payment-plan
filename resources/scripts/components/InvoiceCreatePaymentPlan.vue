@@ -210,7 +210,7 @@ watch(
   () => [state.scheduleType, state.installmentCount] as const,
   ([scheduleType]) => {
     if (scheduleType === 'manual') {
-      syncManualInstallments()
+      syncManualInstallments(false, paymentPlanSettings()?.auto_distribute_manual_installments === true)
     }
   },
 )
@@ -226,7 +226,7 @@ watch(
 
 watch(financedTotal, () => {
   if (state.scheduleType === 'manual') {
-    syncManualInstallments()
+    syncManualInstallments(false, paymentPlanSettings()?.auto_distribute_manual_installments === true)
   }
 })
 
@@ -264,7 +264,7 @@ onBeforeUnmount(resetInvoiceCreatePaymentPlanState)
 <template>
   <section
     v-if="canCreate && (showToggle || state.enabled)"
-    class="mx-6 mt-5 rounded-xl border border-line-default bg-surface p-4"
+    class="mt-5 rounded-xl border border-line-default bg-surface p-4"
   >
     <div class="flex flex-wrap items-start justify-between gap-3">
       <div>

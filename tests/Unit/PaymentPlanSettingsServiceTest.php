@@ -37,6 +37,7 @@ class PaymentPlanSettingsServiceTest extends TestCase
         $this->assertTrue($settings['enable_payment_plans']);
         $this->assertSame('child', $settings['default_invoice_relationship']);
         $this->assertSame('automatic', $settings['default_schedule_mode']);
+        $this->assertTrue($settings['auto_distribute_manual_installments']);
         $this->assertSame(PaymentPlanSettingsService::SCHEDULE_MODES, $settings['allowed_schedule_modes']);
         $this->assertSame(
             PaymentPlanSettingsService::INVOICE_RELATIONSHIP_MODES,
@@ -65,6 +66,13 @@ class PaymentPlanSettingsServiceTest extends TestCase
 
         $this->assertSame('weekly', $this->service->get(1, 'default_frequency'));
         $this->assertSame('quarterly', $this->service->get(2, 'default_frequency'));
+    }
+
+    public function test_manual_installment_distribution_preference_can_be_disabled(): void
+    {
+        $this->service->update(1, ['auto_distribute_manual_installments' => false]);
+
+        $this->assertFalse($this->service->get(1, 'auto_distribute_manual_installments'));
     }
 
     public function test_invalid_saved_frequency_falls_back_to_first_allowed_frequency(): void

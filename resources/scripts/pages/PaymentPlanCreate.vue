@@ -6,18 +6,18 @@ import {
   paymentPlanRouter,
   setPaymentPlanSettings,
 } from '../runtime'
-import { invoiceApi } from '../services/invoices'
 import { usePaymentPlanStore } from '../stores/payment-plan'
 import { paymentPlanApi } from '../services/api'
 import type {
   Invoice,
   InvoiceCurrency,
-  PaymentPlan,
   PaymentPlanSettings,
 } from '../types'
 import { formatPaymentPlanMoney } from '../utils/money'
 
-interface LinkedPaymentPlan extends Pick<PaymentPlan, 'id' | 'reference' | 'status' | 'financed_total'> {}
+interface InvoiceOption extends Invoice {
+  label: string
+}
 
 type Frequency = 'weekly' | 'biweekly' | 'monthly' | 'quarterly'
 type InvoiceGenerationMode = 'child' | 'independent'
@@ -25,6 +25,11 @@ type InvoiceGenerationMode = 'child' | 'independent'
 const router = paymentPlanRouter()
 const route = computed(() => paymentPlanRoute())
 const store = usePaymentPlanStore()
+const routeInvoiceId = computed(() => {
+  const invoiceId = Number(route.value.query.invoice)
+
+  return Number.isInteger(invoiceId) && invoiceId > 0 ? invoiceId : null
+})
 
 const loading = ref(false)
 const error = ref<string | null>(null)
@@ -47,21 +52,9 @@ const form = reactive({
 })
 
 const originalInvoice = ref<Invoice | null>(null)
-const invoices = ref<Invoice[]>([])
-const linkedPlans = ref<LinkedPaymentPlan[]>([])
-const linkedPlansLoading = ref(false)
+const selectedInvoice = ref<InvoiceOption | null>(null)
 const manualInstallments = ref<Array<{ due_date: string; amount: string }>>([])
 const settings = ref<PaymentPlanSettings | null>(null)
-
-const invoiceOptions = computed(() =>
-  invoices.value.map((invoice) => ({
-    id: invoice.id,
-    label: `${invoice.invoice_number} - ${invoice.customer?.name || 'Customer'} - ${formatMoney(
-      invoice.due_amount,
-      invoice.currency ?? invoice.customer?.currency,
-    )} outstanding`,
-  })),
-)
 
 const allFrequencyOptions: Array<{ id: Frequency; label: string }> = [
   { id: 'weekly', label: 'Weekly' },
@@ -118,59 +111,44 @@ const manualScheduleTotal = computed(() =>
 )
 const manualRemainingBalance = computed(() => financedTotal.value - manualScheduleTotal.value)
 
-async function loadInvoices(): Promise<void> {
-  try {
-    const response = await invoiceApi.list()
-    const plansResponse = await paymentPlanApi.list({ limit: 'all' })
-    const usedInvoiceIds = new Set<number>()
-
-    plansResponse.data.forEach((plan) => {
-      if (typeof plan.original_invoice?.id === 'number') {
-        usedInvoiceIds.add(plan.original_invoice.id)
-      }
-
-      plan.installments.forEach((installment) => {
-        if (typeof installment.invoice_id === 'number') {
-          usedInvoiceIds.add(installment.invoice_id)
-        }
-      })
-    })
-
-    const allowedStatuses = settings.value?.allowed_parent_invoice_statuses
-      ?? ['SENT', 'VIEWED', 'PARTIALLY_PAID']
-
-    invoices.value = response.data.filter(
-      (invoice: Invoice) =>
-        invoice.type === 'INVOICE'
-        && invoice.due_amount > 0
-        && (invoice.paid_status === 'UNPAID' || invoice.paid_status === 'PARTIALLY_PAID')
-        && (
-          allowedStatuses.includes(invoice.status as 'SENT' | 'VIEWED' | 'PARTIALLY_PAID')
-          || allowedStatuses.includes(invoice.paid_status as 'SENT' | 'VIEWED' | 'PARTIALLY_PAID')
-        ),
-    ).filter((invoice: Invoice) => !usedInvoiceIds.has(invoice.id))
-      .filter((invoice: Invoice) => invoice.related_invoice_id == null)
-
-    const invoiceId = Number(route.value.query.invoice)
-    if (invoiceId && invoices.value.some((invoice) => invoice.id === invoiceId)) {
-      form.original_invoice_id = invoiceId
-      await onInvoiceChange()
-    }
-  } catch (loadError) {
-    console.error('Failed to load invoices', loadError)
-  }
+function invoiceLabel(invoice: Invoice): string {
+  return `${invoice.invoice_number} - ${invoice.customer?.name || 'Customer'} - ${formatMoney(
+    invoice.due_amount,
+    invoice.currency ?? invoice.customer?.currency,
+  )} outstanding`
 }
 
-async function onInvoiceChange(): Promise<void> {
-  const invoice = invoices.value.find((item) => item.id === form.original_invoice_id)
-  linkedPlans.value = []
+async function searchEligibleInvoices(search: string): Promise<InvoiceOption[]> {
+  const response = await paymentPlanApi.searchEligibleInvoices(search)
+  const options = response.data.map((invoice) => ({
+    ...invoice,
+    label: invoiceLabel(invoice),
+  }))
 
+  if (originalInvoice.value && !options.some((invoice) => invoice.id === originalInvoice.value?.id)) {
+    options.unshift({
+      ...originalInvoice.value,
+      label: invoiceLabel(originalInvoice.value),
+    })
+  }
+
+  return options
+}
+
+async function selectInvoice(invoice: Invoice | null): Promise<void> {
   if (!invoice) {
+    form.original_invoice_id = null
     originalInvoice.value = null
+    selectedInvoice.value = null
     return
   }
 
+  form.original_invoice_id = invoice.id
   originalInvoice.value = invoice
+  selectedInvoice.value = {
+    ...invoice,
+    label: invoiceLabel(invoice),
+  }
   form.original_amount = invoice.total
   form.reference = ''
   form.down_payment_amount = String(minimumDownPayment.value / 100)
@@ -179,15 +157,8 @@ async function onInvoiceChange(): Promise<void> {
     invoice.invoice_date,
     invoice.due_date,
   )
-  linkedPlansLoading.value = true
-
-  try {
-    const response = await paymentPlanApi.byInvoice(invoice.id)
-    linkedPlans.value = response.data
-  } catch (loadError) {
-    console.error('Failed to load linked payment plans', loadError)
-  } finally {
-    linkedPlansLoading.value = false
+  if (form.schedule_type === 'manual') {
+    syncManualInstallments(settings.value?.auto_distribute_manual_installments === true)
   }
 }
 
@@ -339,6 +310,46 @@ function getManualDueDate(index: number): string {
   return formatDateInput(date)
 }
 
+function distributeManualInstallments(): void {
+  const count = installmentCount.value
+  if (count === 0) {
+    return
+  }
+
+  const baseAmount = Math.floor(financedTotal.value / count)
+  let allocated = 0
+
+  manualInstallments.value.forEach((installment, index) => {
+    const amount = index === count - 1
+      ? financedTotal.value - allocated
+      : baseAmount
+
+    installment.amount = String(amount / 100)
+    allocated += amount
+  })
+}
+
+function syncManualInstallments(distribute = false): void {
+  const count = installmentCount.value
+
+  while (manualInstallments.value.length < count) {
+    manualInstallments.value.push({
+      due_date: getManualDueDate(manualInstallments.value.length),
+      amount: '0',
+    })
+  }
+
+  manualInstallments.value.splice(count)
+
+  if (distribute) {
+    distributeManualInstallments()
+  }
+}
+
+async function onInvoiceSelect(_value: unknown, option?: unknown): Promise<void> {
+  await selectInvoice(option as Invoice)
+}
+
 function manualRowMaximum(index: number): number {
   const currentAmount = toMinor(manualInstallments.value[index]?.amount || 0)
   const otherRowsTotal = manualScheduleTotal.value - currentAmount
@@ -347,8 +358,13 @@ function manualRowMaximum(index: number): number {
 }
 
 onMounted(async () => {
+  const settingsRequest = paymentPlanApi.getSettings()
+  const invoiceRequest = routeInvoiceId.value === null
+    ? null
+    : paymentPlanApi.getEligibleInvoice(routeInvoiceId.value)
+
   try {
-    settings.value = await paymentPlanApi.getSettings()
+    settings.value = await settingsRequest
     setPaymentPlanSettings(settings.value)
     form.schedule_type = settings.value.default_schedule_mode
     form.frequency = settings.value.default_frequency
@@ -363,28 +379,35 @@ onMounted(async () => {
     console.error('Failed to load Payment Plan settings', loadError)
   }
 
-  void loadInvoices()
+  if (invoiceRequest === null) {
+    return
+  }
+
+  try {
+    await selectInvoice(await invoiceRequest)
+  } catch (loadError: any) {
+    error.value = loadError.response?.data?.message || 'The selected invoice cannot be used for a payment plan'
+  }
 })
 
 watch(
-  () => [form.schedule_type, form.installment_count] as const,
-  ([scheduleType, count]) => {
-    if (scheduleType !== 'manual') {
+  () => form.schedule_type,
+  (scheduleType, previousScheduleType) => {
+    if (scheduleType !== 'manual' || previousScheduleType === 'manual') {
       return
     }
 
-    const next = toCount(count)
-
-    while (manualInstallments.value.length < next) {
-      manualInstallments.value.push({
-        due_date: getManualDueDate(manualInstallments.value.length),
-        amount: '0',
-      })
-    }
-
-    manualInstallments.value.splice(next)
+    syncManualInstallments(settings.value?.auto_distribute_manual_installments === true)
   },
-  { immediate: true },
+)
+
+watch(
+  () => form.installment_count,
+  () => {
+    if (form.schedule_type === 'manual') {
+      syncManualInstallments(settings.value?.auto_distribute_manual_installments === true)
+    }
+  },
 )
 </script>
 
@@ -435,46 +458,24 @@ watch(
           </div>
 
           <BaseInputGroup label="Invoice" required>
-            <BaseSelectInput
-              v-model="form.original_invoice_id"
-              :options="invoiceOptions"
+            <BaseMultiselect
+              v-model="selectedInvoice"
               value-prop="id"
-              label-key="label"
+              track-by="label"
+              label="label"
+              object
+              :filter-results="false"
+              :delay="300"
+              :resolve-on-load="routeInvoiceId === null"
+              searchable
+              :options="searchEligibleInvoices"
               placeholder="Select an invoice"
-              @update:model-value="onInvoiceChange"
+              @select="onInvoiceSelect"
+              @deselect="selectInvoice(null)"
+              @clear="selectInvoice(null)"
             />
           </BaseInputGroup>
 
-          <div v-if="linkedPlansLoading" class="rounded-lg bg-surface-secondary p-4 text-sm text-muted">
-            Loading linked payment plans...
-          </div>
-          <div v-else-if="linkedPlans.length" class="divide-y divide-line-light rounded-lg border border-line-default">
-            <div
-              v-for="plan in linkedPlans"
-              :key="plan.id"
-              class="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
-            >
-              <div>
-                <router-link
-                    :to="`/admin/modules/payment-plan/${plan.id}`"
-                  class="font-medium text-primary-500 hover:text-primary-600"
-                >
-                  {{ plan.reference }}
-                </router-link>
-                <p class="mt-1 text-sm text-muted">
-                  {{ plan.status }} · <BaseFormatMoney :amount="plan.financed_total" /> financed
-                </p>
-              </div>
-              <BaseButton
-                tag="a"
-                    :href="`/admin/modules/payment-plan/${plan.id}`"
-                size="sm"
-                variant="primary-outline"
-              >
-                View
-              </BaseButton>
-            </div>
-          </div>
         </section>
 
         <section v-if="step === 2" class="space-y-4">

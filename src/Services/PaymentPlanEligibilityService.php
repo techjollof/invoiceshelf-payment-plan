@@ -41,6 +41,19 @@ final class PaymentPlanEligibilityService
     }
 
     /**
+     * @return list<array<string, mixed>>
+     */
+    public function searchEligibleInvoices(int $companyId, string $search, int $limit): array
+    {
+        return $this->invoiceReader->searchEligibleInvoices(
+            $companyId,
+            $this->settings->get($companyId, 'allowed_parent_invoice_statuses'),
+            $search,
+            $limit,
+        );
+    }
+
+    /**
      * @param  array<string, mixed>  $invoice
      */
     public function ineligibilityReason(int $companyId, int $invoiceId, array $invoice): ?string

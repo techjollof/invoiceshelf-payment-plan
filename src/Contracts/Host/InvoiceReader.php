@@ -38,4 +38,15 @@ interface InvoiceReader
      * @return array<int, array<string, mixed>>
      */
     public function getInvoicesByIds(int $companyId, array $invoiceIds): array;
+
+    /**
+     * @param  list<string>  $allowedStatuses
+     * @return list<array<string, mixed>>
+     */
+    public function searchEligibleInvoices(
+        int $companyId,
+        array $allowedStatuses,
+        string $search,
+        int $limit,
+    ): array;
 }
