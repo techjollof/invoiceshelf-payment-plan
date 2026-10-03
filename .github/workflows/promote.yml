@@ -16,10 +16,15 @@ jobs:
 
     steps:
       - name: Check promotion source
+        env:
+          REF_NAME: ${{ github.ref_name }}
         run: |
-          case "${{ github.ref_name }}" in
-            main|staging|dev)
-              echo "::error::Run this workflow from a feature branch."
+          case "$REF_NAME" in
+            feature/*)
+              echo "Promoting $REF_NAME to dev."
+              ;;
+            *)
+              echo "::error::Run this workflow from a feature/* branch (got: $REF_NAME)."
               exit 1
               ;;
           esac
