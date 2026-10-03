@@ -49,6 +49,8 @@ class PaymentPlanSettingsServiceTest extends TestCase
         $this->assertSame(0, $settings['overdue_grace_period_days']);
         $this->assertFalse($settings['enable_overdue_penalties']);
         $this->assertSame('per_installment', $settings['overdue_penalty_scope']);
+        $this->assertSame('installment_total', $settings['overdue_penalty_basis']);
+        $this->assertSame(0.0, $settings['overdue_penalty_max_amount']);
         $this->assertFalse($settings['notify_before_installment_due']);
         $this->assertFalse($settings['show_payment_plans_in_customer_portal']);
     }

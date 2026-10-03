@@ -8,7 +8,7 @@ use Modules\PaymentPlan\Http\Controllers\PaymentPlanSettingsController;
 use Modules\PaymentPlan\Models\PaymentPlan;
 use Modules\PaymentPlan\Models\PaymentPlanInstallment;
 
-Route::bind('paymentPlan', fn ($value) => PaymentPlan::whereCompany()->findOrFail($value));
+Route::bind('paymentPlan', fn ($value) => PaymentPlan::query()->findOrFail($value));
 Route::bind('installment', fn ($value) => PaymentPlanInstallment::query()
     ->where('company_id', request()->header('company'))
     ->findOrFail($value));
@@ -33,6 +33,7 @@ Route::middleware(['api', 'auth:sanctum', 'company', 'bouncer'])
             ->name('payment-plans.reconciliation-report');
 
         Route::apiResource('payment-plans', PaymentPlanController::class)
+            ->parameters(['payment-plans' => 'paymentPlan'])
             ->only(['index', 'store', 'show', 'update', 'destroy']);
 
         Route::post('payment-plans/{paymentPlan}/confirm', [PaymentPlanController::class, 'confirm'])

@@ -31,6 +31,8 @@ class PaymentPlanFactory extends Factory
             'overdue_penalty_type' => PaymentPlan::OVERDUE_PENALTY_NONE,
             'overdue_penalty_rate' => 0,
             'overdue_penalty_amount' => 0,
+            'overdue_penalty_max_amount' => 0,
+            'overdue_penalty_basis' => PaymentPlan::OVERDUE_PENALTY_BASIS_INSTALLMENT_TOTAL,
             'overdue_penalty_scope' => PaymentPlan::OVERDUE_PENALTY_PER_INSTALLMENT,
             'overdue_grace_period_days' => 0,
             'installment_count' => $this->faker->numberBetween(1, 60),

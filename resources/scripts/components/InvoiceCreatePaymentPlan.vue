@@ -297,7 +297,7 @@ onBeforeUnmount(resetInvoiceCreatePaymentPlanState)
       </div>
 
       <div class="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-        <BaseInputGroup label="Down payment">
+        <BaseInputGroup label="Additional down payment">
           <BaseInput
             v-model="state.downPaymentAmount"
             type="number"

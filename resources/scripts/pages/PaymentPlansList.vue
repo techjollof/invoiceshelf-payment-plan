@@ -5,8 +5,6 @@ import { usePaymentPlanStore } from '../stores/payment-plan'
 import type { PaymentPlan } from '../types'
 
 interface PaymentPlanRow extends PaymentPlan {
-  paid_amount: number
-  outstanding_amount: number
   customer_name: string
   invoice_number: string
 }
@@ -50,8 +48,6 @@ const plans = computed<PaymentPlanRow[]>(() => {
     })
     .map((plan) => ({
       ...plan,
-      paid_amount: plan.financial_progress.paid,
-      outstanding_amount: plan.financial_progress.outstanding,
       customer_name: plan.customer.name,
       invoice_number: plan.original_invoice.invoice_number,
     }))
@@ -72,13 +68,10 @@ const columns = [
     tdClass: 'font-medium text-heading',
   },
   { key: 'customer_name', label: 'Customer' },
-  { key: 'invoice_number', label: 'Original invoice' },
-  { key: 'financed_total', label: 'Financed total', tdClass: 'text-right' },
-  { key: 'paid_amount', label: 'Paid', tdClass: 'text-right' },
-  { key: 'outstanding_amount', label: 'Outstanding', tdClass: 'text-right' },
-  { key: 'progress', label: 'Progress', sortable: false },
+  { key: 'invoice_number', label: 'Source invoice' },
+  { key: 'financial_summary', label: 'Financing' },
+  { key: 'installment_summary', label: 'Installments' },
   { key: 'status_badge', label: 'Status', sortable: false },
-  { key: 'created_at', label: 'Created', tdClass: 'text-right', sortable: false },
   {
     key: 'actions',
     label: '',
@@ -87,13 +80,15 @@ const columns = [
   },
 ]
 
-function formatDate(dateString: string | null): string {
-  if (!dateString) return '-'
-  return new Date(dateString).toLocaleDateString()
-}
-
 function statusLabel(status: string): string {
-  return status.charAt(0).toUpperCase() + status.slice(1)
+  return {
+    draft: 'Draft',
+    active: 'Active',
+    partially_paid: 'Partially paid',
+    expired: 'Expired',
+    completed: 'Completed',
+    cancelled: 'Cancelled',
+  }[status] ?? status
 }
 
 function statusClass(status: string): string {
@@ -260,21 +255,31 @@ onMounted(() => {
         </router-link>
       </template>
 
-      <template #cell-financed_total="{ row }">
-        <BaseFormatMoney :amount="row.data.financed_total" />
+      <template #cell-financial_summary="{ row }">
+        <div class="min-w-36">
+          <BaseFormatMoney
+            :amount="row.data.financed_total"
+            class="font-medium text-heading"
+          />
+          <p class="mt-1 text-xs text-muted">Financed total</p>
+          <p v-if="row.data.already_paid_amount > 0" class="mt-1 text-xs text-muted">
+            Source paid:
+            <BaseFormatMoney :amount="row.data.already_paid_amount" />
+          </p>
+          <p v-if="row.data.down_payment_amount > 0" class="text-xs text-muted">
+            Extra down payment:
+            <BaseFormatMoney :amount="row.data.down_payment_amount" />
+          </p>
+        </div>
       </template>
 
-      <template #cell-paid_amount="{ row }">
-        <BaseFormatMoney :amount="row.data.paid_amount" />
-      </template>
-
-      <template #cell-outstanding_amount="{ row }">
-        <BaseFormatMoney :amount="row.data.outstanding_amount" />
-      </template>
-
-      <template #cell-progress="{ row }">
-        <div class="min-w-32">
-          <div class="h-2 overflow-hidden rounded-full bg-line-default">
+      <template #cell-installment_summary="{ row }">
+        <div class="min-w-36 text-sm">
+          <p class="font-medium text-heading">
+            {{ row.data.installment_progress.paid }} /
+            {{ row.data.installment_progress.total }} paid
+          </p>
+          <div class="mt-2 h-2 overflow-hidden rounded-full bg-line-default">
             <div
               class="h-full bg-primary-500 transition-all"
               :style="{
@@ -289,9 +294,13 @@ onMounted(() => {
               }"
             />
           </div>
-          <p class="mt-1 text-xs text-subtle">
-            {{ row.data.installment_progress.paid }} /
-            {{ row.data.installment_progress.total }}
+          <p class="mt-1 text-xs text-muted">
+            Paid:
+            <BaseFormatMoney :amount="row.data.financial_progress.paid" />
+          </p>
+          <p class="text-xs text-muted">
+            Balance:
+            <BaseFormatMoney :amount="row.data.financial_progress.outstanding" />
           </p>
         </div>
       </template>
@@ -312,10 +321,6 @@ onMounted(() => {
         >
           {{ statusLabel(row.data.state) }}
         </span>
-      </template>
-
-      <template #cell-created_at="{ row }">
-        {{ formatDate(row.data.created_at) }}
       </template>
 
       <template #cell-actions="{ row }">

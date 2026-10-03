@@ -94,6 +94,9 @@ const installmentCount = computed(() => toCount(form.installment_count))
 const downPaymentAmountMinor = computed(() => toMinor(form.down_payment_amount))
 const alreadyPaidAmount = computed(() => Math.max(0, form.original_amount - (originalInvoice.value?.due_amount ?? 0)))
 const hasRecordedPayment = computed(() => alreadyPaidAmount.value > 0)
+const invoiceCurrency = computed(
+  () => originalInvoice.value?.currency ?? originalInvoice.value?.customer?.currency ?? null,
+)
 const financedBalance = computed(() => originalInvoice.value?.due_amount ?? 0)
 const interestAmount = computed(() => {
   if (form.interest_type === 'percentage') {
@@ -148,12 +151,9 @@ async function selectInvoice(invoice: Invoice | null): Promise<void> {
   }
   form.original_amount = invoice.total
   form.reference = ''
-  form.down_payment_amount = String(
-    (invoice.already_paid_amount ?? Math.max(0, invoice.total - invoice.due_amount)) / 100
-  )
-  if ((invoice.already_paid_amount ?? Math.max(0, invoice.total - invoice.due_amount)) === 0) {
-    form.down_payment_amount = String(minimumDownPayment.value / 100)
-  }
+  const recordedPayment = invoice.already_paid_amount
+    ?? Math.max(0, invoice.total - invoice.due_amount)
+  form.down_payment_amount = String(recordedPayment > 0 ? 0 : minimumDownPayment.value / 100)
   form.first_due_date = calculateFirstDueDate(
     settings.value,
     invoice.invoice_date,
@@ -171,9 +171,8 @@ function validateStep1(): boolean {
 function validateStep2(): boolean {
   const downPaymentAmount = toMinor(form.down_payment_amount)
 
-  if (hasRecordedPayment.value) return true
-
-  return downPaymentAmount >= minimumDownPayment.value
+  return alreadyPaidAmount.value + downPaymentAmount >= minimumDownPayment.value
+    && downPaymentAmount >= 0
     && downPaymentAmount <= financedBalance.value
 }
 
@@ -207,7 +206,7 @@ function validateStep4(): boolean {
       (installment) => installment.due_date && toMinor(installment.amount) > 0,
     ) &&
     manualScheduleTotal.value === financedTotal.value
-    && (!hasRecordedPayment.value || downPaymentAmountMinor.value === 0
+    && (downPaymentAmountMinor.value === 0
       || toMinor(manualInstallments.value[0]?.amount || 0) === downPaymentAmountMinor.value)
   )
 }
@@ -318,7 +317,7 @@ function distributeManualInstallments(): void {
     return
   }
 
-  const initialPayment = hasRecordedPayment.value ? 0 : downPaymentAmountMinor.value
+  const initialPayment = downPaymentAmountMinor.value
   const remainingCount = initialPayment > 0 ? count - 1 : count
   const remainingAmount = financedTotal.value - initialPayment
   const baseAmount = remainingCount > 0 ? Math.floor(remainingAmount / remainingCount) : 0
@@ -417,10 +416,19 @@ watch(
     }
   },
 )
+
+watch(
+  financedTotal,
+  () => {
+    if (form.schedule_type === 'manual') {
+      syncManualInstallments(settings.value?.auto_distribute_manual_installments === true)
+    }
+  },
+)
 </script>
 
 <template>
-  <BasePage>
+  <BasePage class="mx-auto w-full max-w-5xl">
     <BasePageHeader title="Create Payment Plan">
       <BaseBreadcrumb>
         <BaseBreadcrumbItem title="Home" to="/admin/dashboard" />
@@ -496,26 +504,32 @@ watch(
             <BaseInputGroup label="Original amount">
               <BaseInput :model-value="formatMoney(form.original_amount)" disabled />
             </BaseInputGroup>
-            <BaseInputGroup :label="hasRecordedPayment ? 'Already paid on source invoice' : 'Initial payment due'" :required="!hasRecordedPayment">
+            <BaseInputGroup label="Already paid on source invoice">
+              <BaseInput :model-value="formatMoney(alreadyPaidAmount)" disabled />
+            </BaseInputGroup>
+            <BaseInputGroup label="Additional down payment" :required="!hasRecordedPayment || minimumDownPayment > alreadyPaidAmount">
               <BaseInput
                 v-model="form.down_payment_amount"
                 type="number"
                 min="0"
                 :max="financedBalance / 100"
                 step="0.01"
-                :disabled="hasRecordedPayment"
               />
             </BaseInputGroup>
           </BaseInputGrid>
 
           <div class="grid gap-3 rounded-lg bg-surface-secondary p-4 text-sm sm:grid-cols-2">
             <div class="flex items-center justify-between gap-3">
-              <span class="text-body">Already paid</span>
-              <BaseFormatMoney :amount="alreadyPaidAmount" class="font-semibold text-heading" />
+              <span class="text-body">Already paid on source invoice</span>
+              <BaseFormatMoney :amount="alreadyPaidAmount" :currency="invoiceCurrency" class="font-semibold text-heading" />
+            </div>
+            <div class="flex items-center justify-between gap-3">
+              <span class="text-body">Additional down payment</span>
+              <BaseFormatMoney :amount="downPaymentAmountMinor" :currency="invoiceCurrency" class="font-semibold text-heading" />
             </div>
             <div class="flex items-center justify-between gap-3">
               <span class="text-body">Outstanding to finance</span>
-              <BaseFormatMoney :amount="financedBalance" class="font-semibold text-heading" />
+              <BaseFormatMoney :amount="financedBalance" :currency="invoiceCurrency" class="font-semibold text-heading" />
             </div>
           </div>
         </section>
@@ -562,15 +576,15 @@ watch(
           <div class="space-y-2 rounded-lg bg-surface-secondary p-4 text-sm">
             <div class="flex justify-between">
               <span class="text-body">Principal</span>
-              <BaseFormatMoney :amount="financedBalance" class="font-semibold text-heading" />
+              <BaseFormatMoney :amount="financedBalance" :currency="invoiceCurrency" class="font-semibold text-heading" />
             </div>
             <div class="flex justify-between">
               <span class="text-body">Interest</span>
-              <BaseFormatMoney :amount="interestAmount" class="font-semibold text-heading" />
+              <BaseFormatMoney :amount="interestAmount" :currency="invoiceCurrency" class="font-semibold text-heading" />
             </div>
             <div class="flex justify-between border-t border-line-default pt-2">
               <span class="font-medium text-heading">Plan total</span>
-              <BaseFormatMoney :amount="financedTotal" class="font-semibold text-primary-500" />
+              <BaseFormatMoney :amount="financedTotal" :currency="invoiceCurrency" class="font-semibold text-primary-500" />
             </div>
           </div>
         </section>
@@ -612,6 +626,7 @@ watch(
               Approximate installment:
               <BaseFormatMoney
                 :amount="installmentCount > 0 ? Math.round(financedTotal / installmentCount) : 0"
+                :currency="invoiceCurrency"
                 class="font-semibold text-heading"
               />
               <span> (the final installment absorbs rounding)</span>
@@ -677,16 +692,17 @@ watch(
             <div class="space-y-2 rounded-lg bg-surface-secondary p-4 text-sm">
               <div class="flex justify-between">
                 <span class="text-body">Manual schedule total</span>
-                <BaseFormatMoney :amount="manualScheduleTotal" class="font-semibold text-heading" />
+                <BaseFormatMoney :amount="manualScheduleTotal" :currency="invoiceCurrency" class="font-semibold text-heading" />
               </div>
               <div class="flex justify-between">
                 <span class="text-body">Financed total</span>
-                <BaseFormatMoney :amount="financedTotal" class="font-semibold text-heading" />
+                <BaseFormatMoney :amount="financedTotal" :currency="invoiceCurrency" class="font-semibold text-heading" />
               </div>
               <div class="flex justify-between">
                 <span class="text-body">Remaining balance</span>
                 <BaseFormatMoney
                   :amount="Math.max(0, manualRemainingBalance)"
+                  :currency="invoiceCurrency"
                   class="font-semibold"
                   :class="manualRemainingBalance < 0 ? 'text-alert-error-text' : 'text-heading'"
                 />
@@ -718,19 +734,27 @@ watch(
             </div>
             <div class="flex justify-between gap-4 px-4 py-3 text-sm">
               <dt class="text-muted">Original amount</dt>
-              <dd class="font-medium text-heading"><BaseFormatMoney :amount="form.original_amount" /></dd>
+              <dd class="font-medium text-heading"><BaseFormatMoney :amount="form.original_amount" :currency="invoiceCurrency" /></dd>
             </div>
             <div class="flex justify-between gap-4 px-4 py-3 text-sm">
-              <dt class="text-muted">{{ hasRecordedPayment ? 'Already paid' : 'Initial payment due' }}</dt>
-              <dd class="font-medium text-heading"><BaseFormatMoney :amount="downPaymentAmountMinor" /></dd>
+              <dt class="text-muted">Already paid on source invoice</dt>
+              <dd class="font-medium text-heading"><BaseFormatMoney :amount="alreadyPaidAmount" :currency="invoiceCurrency" /></dd>
+            </div>
+            <div class="flex justify-between gap-4 px-4 py-3 text-sm">
+              <dt class="text-muted">Additional down payment</dt>
+              <dd class="font-medium text-heading"><BaseFormatMoney :amount="downPaymentAmountMinor" :currency="invoiceCurrency" /></dd>
             </div>
             <div class="flex justify-between gap-4 px-4 py-3 text-sm">
               <dt class="text-muted">Outstanding to finance</dt>
-              <dd class="font-medium text-heading"><BaseFormatMoney :amount="financedBalance" /></dd>
+              <dd class="font-medium text-heading"><BaseFormatMoney :amount="financedBalance" :currency="invoiceCurrency" /></dd>
+            </div>
+            <div class="flex justify-between gap-4 px-4 py-3 text-sm">
+              <dt class="text-muted">Interest</dt>
+              <dd class="font-medium text-heading"><BaseFormatMoney :amount="interestAmount" :currency="invoiceCurrency" /></dd>
             </div>
             <div class="flex justify-between gap-4 border-t border-line-default px-4 py-3 text-sm">
               <dt class="font-medium text-body">Financed total</dt>
-              <dd class="font-semibold text-primary-500"><BaseFormatMoney :amount="financedTotal" /></dd>
+              <dd class="font-semibold text-primary-500"><BaseFormatMoney :amount="financedTotal" :currency="invoiceCurrency" /></dd>
             </div>
             <div class="flex justify-between gap-4 px-4 py-3 text-sm">
               <dt class="text-muted">Installments</dt>

@@ -81,20 +81,18 @@ class StorePaymentPlanRequest extends FormRequest
                 (int) ($invoice['currency_precision'] ?? 2),
             );
 
-            if ($alreadyPaidAmount > 0 && $alreadyPaidAmount < $minimumPayment) {
-                $validator->errors()->add('down_payment_amount', 'Existing source invoice payments are below the company minimum initial payment.');
+            $totalInitialPayment = $alreadyPaidAmount + $initialPayment;
+
+            if ($totalInitialPayment < $minimumPayment) {
+                $validator->errors()->add('down_payment_amount', 'The source payments and additional down payment are below the company minimum initial payment.');
             }
 
-            if ($alreadyPaidAmount === 0 && $initialPayment > $outstandingAmount) {
-                $validator->errors()->add('down_payment_amount', 'Initial payment cannot exceed outstanding amount.');
+            if ($initialPayment > $outstandingAmount) {
+                $validator->errors()->add('down_payment_amount', 'Additional down payment cannot exceed outstanding amount.');
             }
 
-            if ($alreadyPaidAmount === 0 && $settings['require_down_payment'] && $initialPayment <= 0) {
-                $validator->errors()->add('down_payment_amount', 'An initial payment is required for this company.');
-            }
-
-            if ($alreadyPaidAmount === 0 && $initialPayment < $minimumPayment) {
-                $validator->errors()->add('down_payment_amount', 'Initial payment is below the company minimum.');
+            if ($settings['require_down_payment'] && $totalInitialPayment <= 0) {
+                $validator->errors()->add('down_payment_amount', 'A down payment is required for this company.');
             }
 
             if (
@@ -121,7 +119,7 @@ class StorePaymentPlanRequest extends FormRequest
                     $validator->errors()->add('first_due_date', 'First due date is required for automatic schedules.');
                 }
 
-                if ($alreadyPaidAmount === 0 && $initialPayment > 0) {
+                if ($initialPayment > 0) {
                     if ($initialPayment === $financedTotal && $installmentCount !== 1) {
                         $validator->errors()->add('installment_count', 'A full initial payment requires one installment.');
                     }
@@ -144,9 +142,9 @@ class StorePaymentPlanRequest extends FormRequest
                     $validator->errors()->add('installments', 'Manual schedule total must equal the financed total.');
                 }
 
-                if ($alreadyPaidAmount === 0 && $initialPayment > 0
+                if ($initialPayment > 0
                     && (int) ($installments[0]['amount'] ?? 0) !== $initialPayment) {
-                    $validator->errors()->add('installments', 'The first manual installment must equal the initial payment due.');
+                    $validator->errors()->add('installments', 'The first manual installment must equal the additional down payment.');
                 }
             }
         });

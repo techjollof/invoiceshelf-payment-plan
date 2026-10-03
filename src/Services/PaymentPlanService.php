@@ -65,18 +65,15 @@ class PaymentPlanService
             $originalAmount = (int) $originalInvoice['total'];
             $outstandingAmount = (int) $originalInvoice['due_amount'];
             $alreadyPaidAmount = max(0, $originalAmount - $outstandingAmount);
-            $downPaymentAmount = $alreadyPaidAmount > 0
-                ? $alreadyPaidAmount
-                : $data->downPaymentAmount;
+            $downPaymentAmount = $data->downPaymentAmount;
             $this->validateCompanyGuardrails(
                 $data,
                 $originalAmount,
                 $outstandingAmount,
-                $alreadyPaidAmount > 0,
             );
             $financedAmount = $outstandingAmount;
 
-            if ($alreadyPaidAmount === 0 && $downPaymentAmount > $outstandingAmount) {
+            if ($downPaymentAmount > $outstandingAmount) {
                 throw new \InvalidArgumentException('Initial payment cannot exceed outstanding amount');
             }
             $this->interestService->validateInterest(
@@ -103,13 +100,13 @@ class PaymentPlanService
                     $installmentCount,
                     $data->frequency,
                     $firstDueDateInput,
-                    $alreadyPaidAmount === 0 ? $downPaymentAmount : 0,
+                    $downPaymentAmount,
                 );
             } elseif ($data->scheduleType === PaymentPlan::SCHEDULE_MANUAL && $financedTotal > 0) {
                 $this->scheduleService->validateManualSchedule($data->installments, $financedTotal);
                 $this->assertManualInitialPayment(
                     $data->installments,
-                    $alreadyPaidAmount === 0 ? $downPaymentAmount : 0,
+                    $downPaymentAmount,
                 );
                 $schedule = $data->installments;
             }
@@ -142,7 +139,12 @@ class PaymentPlanService
                     $data->companyId,
                     (int) ($originalInvoice['currency_precision'] ?? 2),
                 ),
+                'overdue_penalty_max_amount' => $this->settings->overduePenaltyMaxAmount(
+                    $data->companyId,
+                    (int) ($originalInvoice['currency_precision'] ?? 2),
+                ),
                 'overdue_penalty_scope' => (string) $this->settings->get($data->companyId, 'overdue_penalty_scope'),
+                'overdue_penalty_basis' => (string) $this->settings->get($data->companyId, 'overdue_penalty_basis'),
                 'overdue_grace_period_days' => (int) $this->settings->get($data->companyId, 'overdue_grace_period_days'),
                 'schedule_type' => $data->scheduleType,
                 'invoice_generation_mode' => $data->invoiceGenerationMode,
@@ -403,9 +405,7 @@ class PaymentPlanService
                 (int) $plan->installment_count,
                 (string) $plan->frequency,
                 $plan->first_due_date?->format('Y-m-d') ?? now()->toDateString(),
-                (int) $plan->already_paid_amount === 0
-                    ? (int) $plan->down_payment_amount
-                    : 0,
+                (int) $plan->down_payment_amount,
             );
 
             $plan->installments()->delete();
@@ -461,7 +461,7 @@ class PaymentPlanService
             $schedule,
             $this->planPrincipalAmount($plan),
             (int) $plan->interest_amount,
-            (int) $plan->already_paid_amount === 0 ? (int) $plan->down_payment_amount : 0,
+            (int) $plan->down_payment_amount,
         );
 
         foreach ($schedule as $index => $installmentData) {
@@ -502,10 +502,6 @@ class PaymentPlanService
 
             $this->assertSourceInvoiceSnapshotIsCurrent($plan, $originalInvoice);
 
-            if ($data->downPaymentAmount !== (int) $plan->down_payment_amount) {
-                throw new \InvalidArgumentException('Initial payment can only be set when the plan is created');
-            }
-
             $originalAmount = (int) $plan->original_amount;
             $financedAmount = (int) $plan->plan_principal_amount;
             $this->interestService->validateInterest(
@@ -529,6 +525,7 @@ class PaymentPlanService
             $plan->interest_amount = $interestAmount;
             $plan->financed_amount = $financedAmount;
             $plan->financed_total = $financedTotal;
+            $plan->down_payment_amount = $data->downPaymentAmount;
             $plan->schedule_type = $data->scheduleType;
             $plan->invoice_generation_mode = $data->invoiceGenerationMode;
             $plan->installment_count = $installmentCount;
@@ -541,15 +538,13 @@ class PaymentPlanService
                     $installmentCount,
                     $data->frequency,
                     $data->firstDueDate,
-                    (int) $plan->already_paid_amount === 0
-                        ? (int) $plan->down_payment_amount
-                        : 0,
+                    (int) $plan->down_payment_amount,
                 );
             } elseif ($data->scheduleType === PaymentPlan::SCHEDULE_MANUAL && $financedTotal > 0) {
                 $this->scheduleService->validateManualSchedule($data->installments, $financedTotal);
                 $this->assertManualInitialPayment(
                     $data->installments,
-                    (int) $plan->already_paid_amount === 0 ? (int) $plan->down_payment_amount : 0,
+                    (int) $plan->down_payment_amount,
                 );
                 $schedule = $data->installments;
             }
@@ -768,7 +763,7 @@ class PaymentPlanService
             ])->all(),
             $this->planPrincipalAmount($plan),
             (int) $plan->interest_amount,
-            (int) $plan->already_paid_amount === 0 ? (int) $plan->down_payment_amount : 0,
+            (int) $plan->down_payment_amount,
         );
 
         foreach ($installments as $index => $installment) {
@@ -822,9 +817,6 @@ class PaymentPlanService
         $plan->already_paid_amount = $alreadyPaidAmount;
         $plan->outstanding_amount = $currentDueAmount;
         $plan->plan_principal_amount = $currentDueAmount;
-        $plan->down_payment_amount = $alreadyPaidAmount > 0
-            ? $alreadyPaidAmount
-            : (int) $plan->down_payment_amount;
         $plan->financed_amount = $currentDueAmount;
         $plan->interest_amount = $interestAmount;
         $plan->financed_total = $financedTotal;
@@ -838,7 +830,7 @@ class PaymentPlanService
                     (int) $plan->installment_count,
                     (string) $plan->frequency,
                     $plan->first_due_date?->format('Y-m-d') ?? now()->toDateString(),
-                    $alreadyPaidAmount === 0 ? (int) $plan->down_payment_amount : 0,
+                    (int) $plan->down_payment_amount,
                 )
                 : [];
 
@@ -965,7 +957,6 @@ class PaymentPlanService
         PaymentPlanData $data,
         int $originalAmount,
         int $outstandingAmount,
-        bool $hasRecordedPayment,
         ?PaymentPlan $existingPlan = null,
     ): void {
         $settings = $this->settings->all($data->companyId);
@@ -990,24 +981,18 @@ class PaymentPlanService
         $frequencyChanged = $existingPlan === null
             || $data->frequency !== $existingPlan->frequency;
 
-        $effectiveDownPayment = $hasRecordedPayment
-            ? $originalAmount - $outstandingAmount
-            : $data->downPaymentAmount;
+        $effectiveDownPayment = ($originalAmount - $outstandingAmount) + $data->downPaymentAmount;
 
-        if ($hasRecordedPayment && $effectiveDownPayment < $minimumDownPayment) {
-            throw new \InvalidArgumentException('Existing source invoice payments are below the company minimum down payment.');
+        if ($effectiveDownPayment < $minimumDownPayment) {
+            throw new \InvalidArgumentException('The source payments and additional down payment are below the company minimum down payment.');
         }
 
-        if ($downPaymentChanged && ! $hasRecordedPayment && $settings['require_down_payment'] && $data->downPaymentAmount <= 0) {
+        if ($downPaymentChanged && $settings['require_down_payment'] && $effectiveDownPayment <= 0) {
             throw new \InvalidArgumentException('A down payment is required for this company.');
         }
 
-        if ($downPaymentChanged && ! $hasRecordedPayment && $data->downPaymentAmount < $minimumDownPayment) {
-            throw new \InvalidArgumentException('Down payment is below the company minimum.');
-        }
-
-        if (! $hasRecordedPayment && $data->downPaymentAmount > $outstandingAmount) {
-            throw new \InvalidArgumentException('Initial payment cannot exceed outstanding amount.');
+        if ($data->downPaymentAmount > $outstandingAmount) {
+            throw new \InvalidArgumentException('Additional down payment cannot exceed outstanding amount.');
         }
 
         if ($interestChanged && ! in_array($data->interestType, $settings['allowed_interest_types'], true)) {
@@ -1075,7 +1060,7 @@ class PaymentPlanService
         }
 
         if ((int) ($installments[0]['amount'] ?? 0) !== $initialPaymentAmount) {
-            throw new \InvalidArgumentException('The first manual installment must equal the initial payment due.');
+            throw new \InvalidArgumentException('The first manual installment must equal the additional down payment.');
         }
     }
 

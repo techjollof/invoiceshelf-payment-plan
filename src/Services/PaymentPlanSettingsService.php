@@ -25,6 +25,8 @@ final class PaymentPlanSettingsService
 
     public const OVERDUE_PENALTY_SCOPES = ['per_installment', 'remaining_balance'];
 
+    public const OVERDUE_PENALTY_BASES = ['installment_total', 'principal_only'];
+
     public const NOTIFICATION_RECIPIENTS = ['customer', 'company_users'];
 
     public const NOTIFICATION_CHANNELS = ['email', 'in_app'];
@@ -67,7 +69,9 @@ final class PaymentPlanSettingsService
         'overdue_penalty_type' => 'percentage',
         'overdue_penalty_percentage' => 0.0,
         'overdue_penalty_amount' => 0.0,
+        'overdue_penalty_max_amount' => 0.0,
         'overdue_penalty_scope' => 'per_installment',
+        'overdue_penalty_basis' => 'installment_total',
         'notify_before_installment_due' => false,
         'notify_before_installment_due_days' => 3,
         'notify_before_installment_due_recipients' => ['customer'],
@@ -169,6 +173,10 @@ final class PaymentPlanSettingsService
             $values['overdue_penalty_scope'] = 'per_installment';
         }
 
+        if (! in_array($values['overdue_penalty_basis'], self::OVERDUE_PENALTY_BASES, true)) {
+            $values['overdue_penalty_basis'] = 'installment_total';
+        }
+
         $values['default_installment_count'] = min(
             max(1, $values['default_installment_count']),
             max(1, $values['maximum_installment_count']),
@@ -222,6 +230,14 @@ final class PaymentPlanSettingsService
     {
         return max(0, (int) round(
             (float) $this->get($companyId, 'overdue_penalty_amount')
+            * (10 ** max(0, $currencyPrecision)),
+        ));
+    }
+
+    public function overduePenaltyMaxAmount(int $companyId, int $currencyPrecision = 2): int
+    {
+        return max(0, (int) round(
+            (float) $this->get($companyId, 'overdue_penalty_max_amount')
             * (10 ** max(0, $currencyPrecision)),
         ));
     }

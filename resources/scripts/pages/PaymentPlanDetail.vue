@@ -2,7 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { paymentPlanRoute, paymentPlanRouter } from '../runtime'
 import { usePaymentPlanStore } from '../stores/payment-plan'
-import type { PaymentPlanInstallment } from '../types'
+import type { PaymentPlanCharge, PaymentPlanInstallment } from '../types'
 
 const store = usePaymentPlanStore()
 
@@ -11,6 +11,8 @@ const plan = computed(() => store.currentPlan)
 const progress = computed(() => store.progress)
 const loading = computed(() => store.loading)
 const installments = computed(() => plan.value?.installments || [])
+const charges = computed(() => plan.value?.charges || [])
+const planCharges = computed(() => charges.value.filter((charge) => charge.installment_id === null))
 const actions = computed(() => plan.value?.actions)
 const selectedInstallmentIds = ref<number[]>([])
 const showMergeModal = ref(false)
@@ -69,6 +71,7 @@ const installmentColumns = [
   { key: 'outstanding_amount', label: 'Outstanding' },
   { key: 'invoice_number', label: 'Invoice' },
   { key: 'invoice_reference', label: 'Reference' },
+  { key: 'charges', label: 'Charges' },
   { key: 'actions', label: '', sortable: false, tdClass: 'text-right' },
 ]
 
@@ -95,6 +98,12 @@ function statusClass(status: string): string {
   }
 
   return classes[status] ?? 'bg-surface-muted text-muted'
+}
+
+function chargeStatusClass(charge: PaymentPlanCharge): string {
+  return charge.outstanding_amount > 0
+    ? 'text-alert-error-text'
+    : 'text-alert-success-text'
 }
 
 function activityLabel(action: string): string {
@@ -398,13 +407,17 @@ onMounted(() => {
             <template #header>
               <h2 class="text-base font-semibold text-heading">Financial summary</h2>
             </template>
-            <div class="grid grid-cols-2 gap-5 md:grid-cols-4">
+            <div class="grid grid-cols-2 gap-5 md:grid-cols-5">
               <div>
                 <p class="text-sm text-muted">Original amount</p>
                 <BaseFormatMoney :amount="plan.original_amount" class="mt-1 block text-xl font-semibold text-heading" />
               </div>
               <div>
-                <p class="text-sm text-muted">Down payment</p>
+                <p class="text-sm text-muted">Already paid on source invoice</p>
+                <BaseFormatMoney :amount="plan.already_paid_amount" class="mt-1 block text-xl font-semibold text-heading" />
+              </div>
+              <div>
+                <p class="text-sm text-muted">Additional down payment</p>
                 <BaseFormatMoney :amount="plan.down_payment_amount" class="mt-1 block text-xl font-semibold text-heading" />
               </div>
               <div>
@@ -538,6 +551,27 @@ onMounted(() => {
                 <span v-else class="text-muted">-</span>
               </template>
 
+              <template #cell-charges="{ row }">
+                <div v-if="row.data.charges.length" class="space-y-1">
+                  <div v-for="charge in row.data.charges" :key="charge.id" class="text-sm">
+                    <router-link
+                      :to="`/admin/invoices/${charge.invoice_id}/view`"
+                      class="font-medium text-primary-500 hover:text-primary-600"
+                    >
+                      {{ charge.label }}
+                    </router-link>
+                    <div :class="['text-xs', chargeStatusClass(charge)]">
+                      <BaseFormatMoney :amount="charge.amount" />
+                      <span v-if="charge.outstanding_amount > 0">
+                        · <BaseFormatMoney :amount="charge.outstanding_amount" /> outstanding
+                      </span>
+                      <span v-else> · Paid</span>
+                    </div>
+                  </div>
+                </div>
+                <span v-else class="text-muted">-</span>
+              </template>
+
               <template #cell-actions="{ row }">
                 <BaseButton
                   v-if="actions?.generate_invoice && !row.data.is_generated"
@@ -572,6 +606,29 @@ onMounted(() => {
                 <span v-else-if="row.data.is_generated" class="text-sm text-muted">Generated</span>
               </template>
             </BaseTable>
+          </BaseCard>
+
+          <BaseCard v-if="planCharges.length" class="h-fit">
+            <template #header>
+              <h2 class="text-base font-semibold text-heading">Plan-level charges</h2>
+            </template>
+            <div class="space-y-3">
+              <div v-for="charge in planCharges" :key="charge.id" class="text-sm">
+                <router-link
+                  :to="`/admin/invoices/${charge.invoice_id}/view`"
+                  class="font-medium text-primary-500 hover:text-primary-600"
+                >
+                  {{ charge.label }}
+                </router-link>
+                <div :class="['text-xs', chargeStatusClass(charge)]">
+                  <BaseFormatMoney :amount="charge.amount" />
+                  <span v-if="charge.outstanding_amount > 0">
+                    · <BaseFormatMoney :amount="charge.outstanding_amount" /> outstanding
+                  </span>
+                  <span v-else> · Paid</span>
+                </div>
+              </div>
+            </div>
           </BaseCard>
         </div>
 

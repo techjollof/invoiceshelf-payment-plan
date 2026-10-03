@@ -73,9 +73,23 @@ class UpdatePaymentPlanRequest extends FormRequest
                 return;
             }
 
-            if ($this->has('down_payment_amount')
-                && (int) $this->input('down_payment_amount') !== (int) $paymentPlan->down_payment_amount) {
-                $validator->errors()->add('down_payment_amount', 'Initial payment can only be set when the plan is created.');
+            $downPaymentAmount = (int) $this->input(
+                'down_payment_amount',
+                $paymentPlan->down_payment_amount,
+            );
+            $minimumDownPayment = app(PaymentPlanSettingsService::class)->minimumDownPayment(
+                (int) $this->header('company'),
+                (int) $paymentPlan->original_amount,
+                (int) ($invoice['currency_precision'] ?? 2),
+            );
+            $totalInitialPayment = (int) $paymentPlan->already_paid_amount + $downPaymentAmount;
+
+            if ($downPaymentAmount > (int) $paymentPlan->outstanding_amount) {
+                $validator->errors()->add('down_payment_amount', 'Additional down payment cannot exceed outstanding amount.');
+            }
+
+            if ($totalInitialPayment < $minimumDownPayment) {
+                $validator->errors()->add('down_payment_amount', 'The source payments and additional down payment are below the company minimum initial payment.');
             }
 
             $interestType = $this->input('interest_type', $paymentPlan->interest_type);
@@ -97,11 +111,10 @@ class UpdatePaymentPlanRequest extends FormRequest
                 }
 
                 if (
-                    (int) $paymentPlan->already_paid_amount === 0
-                    && (int) $paymentPlan->down_payment_amount > 0
-                    && (int) ($installments[0]['amount'] ?? 0) !== (int) $paymentPlan->down_payment_amount
+                    $downPaymentAmount > 0
+                    && (int) ($installments[0]['amount'] ?? 0) !== $downPaymentAmount
                 ) {
-                    $validator->errors()->add('installments', 'The first manual installment must equal the initial payment due.');
+                    $validator->errors()->add('installments', 'The first manual installment must equal the additional down payment.');
                 }
             }
 
@@ -114,10 +127,9 @@ class UpdatePaymentPlanRequest extends FormRequest
             }
 
             if ($scheduleType === PaymentPlan::SCHEDULE_AUTOMATIC
-                && (int) $paymentPlan->already_paid_amount === 0
-                && (int) $paymentPlan->down_payment_amount > 0) {
-                if ((int) $paymentPlan->down_payment_amount < $financedTotal && $installmentCount === 1) {
-                    $validator->errors()->add('installment_count', 'A partial initial payment requires additional installments.');
+                && $downPaymentAmount > 0) {
+                if ($downPaymentAmount < $financedTotal && $installmentCount === 1) {
+                    $validator->errors()->add('installment_count', 'A partial additional down payment requires additional installments.');
                 }
             }
         });

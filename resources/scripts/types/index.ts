@@ -17,6 +17,8 @@ export interface PaymentPlan {
     due_amount: number;
   };
   original_amount: number;
+  already_paid_amount: number;
+  outstanding_amount: number;
   down_payment_amount: number;
   financed_amount: number;
   interest_type: 'none' | 'percentage' | 'fixed';
@@ -70,6 +72,23 @@ export interface PaymentPlan {
     total: number;
   };
   installments: PaymentPlanInstallment[];
+  charges: PaymentPlanCharge[];
+}
+
+export interface PaymentPlanCharge {
+  id: number;
+  type: 'overdue_penalty' | string;
+  label: string;
+  installment_id: number | null;
+  invoice_id: number;
+  invoice_number: string | null;
+  reference_number: string | null;
+  amount: number;
+  paid_amount: number;
+  outstanding_amount: number;
+  paid_status: string | null;
+  assessed_on: string | null;
+  download_url?: string | null;
 }
 
 export interface InvoiceCurrency {
@@ -131,6 +150,13 @@ export interface PaymentPlanSettings {
   show_payment_plan_panel_on_invoice_detail: boolean
   show_create_payment_plan_on_invoice_create: boolean
   overdue_grace_period_days: number
+  enable_overdue_penalties: boolean
+  overdue_penalty_type: 'percentage' | 'fixed'
+  overdue_penalty_percentage: number
+  overdue_penalty_amount: number
+  overdue_penalty_max_amount: number
+  overdue_penalty_scope: 'per_installment' | 'remaining_balance'
+  overdue_penalty_basis: 'installment_total' | 'principal_only'
   notify_before_installment_due: boolean
   notify_before_installment_due_days: number
   notify_before_installment_due_recipients: Array<'customer' | 'company_users'>
@@ -161,6 +187,7 @@ export interface PaymentPlanInstallment {
   outstanding_amount: number;
   is_overdue: boolean;
   is_generated: boolean;
+  charges: PaymentPlanCharge[];
 }
 
 export interface PaymentPlanInvoiceRelationship {

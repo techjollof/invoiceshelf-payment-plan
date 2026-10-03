@@ -23,6 +23,8 @@ const plan = ref<PaymentPlan | null>(null)
 const loading = ref(false)
 const error = ref<string | null>(null)
 const settings = ref<PaymentPlanSettings | null>(null)
+const hydrating = ref(true)
+const manualScheduleAutoManaged = ref(true)
 
 const form = reactive({
   reference: '',
@@ -38,8 +40,8 @@ const form = reactive({
 })
 
 const manualInstallments = ref<Array<{ due_date: string; amount: string }>>([])
-const originalAmountMajor = computed(() => form.original_amount / 100)
 const installmentCount = computed(() => toCount(form.installment_count))
+const alreadyPaidAmount = computed(() => plan.value?.already_paid_amount ?? 0)
 const downPaymentAmountMinor = computed(() => toMinor(form.down_payment_amount))
 const financedBalance = computed(() => plan.value?.plan_principal_amount ?? 0)
 const interestAmount = computed(() => {
@@ -54,6 +56,12 @@ const manualScheduleTotal = computed(() =>
   manualInstallments.value.reduce((total, installment) => total + toMinor(installment.amount), 0),
 )
 const manualRemainingBalance = computed(() => financedTotal.value - manualScheduleTotal.value)
+const automaticInstallmentAmount = computed(() => {
+  const remainingCount = installmentCount.value - (downPaymentAmountMinor.value > 0 ? 1 : 0)
+  const remainingAmount = financedTotal.value - downPaymentAmountMinor.value
+
+  return remainingCount > 0 ? Math.round(remainingAmount / remainingCount) : 0
+})
 
 const allFrequencyOptions: Array<{ id: Frequency; label: string }> = [
   { id: 'weekly', label: 'Weekly' },
@@ -110,10 +118,12 @@ async function loadPlan(): Promise<void> {
         due_date: installment.due_date,
         amount: String(installment.amount / 100),
       }))
+      manualScheduleAutoManaged.value = true
     }
   } catch (loadError: any) {
     error.value = loadError.response?.data?.message || 'Failed to load payment plan'
   } finally {
+    hydrating.value = false
     loading.value = false
   }
 }
@@ -173,6 +183,61 @@ function manualRowMaximum(index: number): number {
   return Math.max(0, financedTotal.value - otherRowsTotal) / 100
 }
 
+function distributeManualInstallments(): void {
+  const count = installmentCount.value
+  if (count === 0) {
+    return
+  }
+
+  const initialPayment = Math.min(downPaymentAmountMinor.value, financedTotal.value)
+  const remainingCount = initialPayment > 0 ? count - 1 : count
+  const remainingAmount = financedTotal.value - initialPayment
+  const baseAmount = remainingCount > 0 ? Math.floor(remainingAmount / remainingCount) : 0
+  let allocated = initialPayment
+
+  manualInstallments.value.forEach((installment, index) => {
+    const amount = index === 0 && initialPayment > 0
+      ? initialPayment
+      : index === count - 1
+        ? financedTotal.value - allocated
+        : baseAmount
+
+    installment.amount = String(amount / 100)
+    if (!(index === 0 && initialPayment > 0)) {
+      allocated += amount
+    }
+  })
+}
+
+function syncManualInstallments(distribute = false, resetDates = false): void {
+  const count = installmentCount.value
+
+  while (manualInstallments.value.length < count) {
+    manualInstallments.value.push({
+      due_date: getManualDueDate(manualInstallments.value.length),
+      amount: '0',
+    })
+  }
+
+  manualInstallments.value.splice(count)
+
+  if (resetDates) {
+    manualInstallments.value.forEach((installment, index) => {
+      installment.due_date = getManualDueDate(index)
+    })
+  }
+
+  if (distribute) {
+    distributeManualInstallments()
+  }
+}
+
+function markManualScheduleCustom(): void {
+  if (!hydrating.value) {
+    manualScheduleAutoManaged.value = false
+  }
+}
+
 async function submit(): Promise<void> {
   if (!plan.value) return
 
@@ -223,26 +288,47 @@ onMounted(async () => {
 watch(
   () => [form.schedule_type, form.installment_count] as const,
   ([scheduleType, count]) => {
-    if (scheduleType !== 'manual') {
+    if (hydrating.value || scheduleType !== 'manual') {
       return
     }
 
-    const next = toCount(count)
+    manualScheduleAutoManaged.value = true
+    form.installment_count = toCount(count)
+    syncManualInstallments(true, true)
+  },
+)
 
-    while (manualInstallments.value.length < next) {
-      manualInstallments.value.push({
-        due_date: getManualDueDate(manualInstallments.value.length),
-        amount: '0',
-      })
+watch(
+  () => [form.frequency, form.first_due_date] as const,
+  () => {
+    if (hydrating.value || form.schedule_type !== 'manual') {
+      return
     }
 
-    manualInstallments.value.splice(next)
+    syncManualInstallments(manualScheduleAutoManaged.value, true)
+  },
+)
+
+watch(
+  () => [
+    form.down_payment_amount,
+    form.interest_type,
+    form.interest_rate,
+    form.interest_amount,
+    financedTotal.value,
+  ],
+  () => {
+    if (hydrating.value || form.schedule_type !== 'manual' || !manualScheduleAutoManaged.value) {
+      return
+    }
+
+    syncManualInstallments(true)
   },
 )
 </script>
 
 <template>
-  <BasePage class="mx-auto max-w-7xl">
+  <BasePage class="mx-auto w-full max-w-5xl">
     <BasePageHeader title="Edit Payment Plan">
       <BaseBreadcrumb>
         <BaseBreadcrumbItem title="Home" to="/admin/dashboard" />
@@ -277,19 +363,21 @@ watch(
           <BaseInputGroup label="Original amount">
             <BaseInput :model-value="formatMoney(form.original_amount)" disabled />
           </BaseInputGroup>
-        <BaseInputGroup :label="sourceCollection ? 'Initial payment due / already paid' : 'Down payment'" required>
-          <BaseInput
+          <BaseInputGroup label="Already paid on source invoice">
+            <BaseInput :model-value="formatMoney(alreadyPaidAmount)" disabled />
+          </BaseInputGroup>
+          <BaseInputGroup label="Additional down payment" required>
+            <BaseInput
               v-model="form.down_payment_amount"
               type="number"
               min="0"
-            :max="originalAmountMajor"
-            step="0.01"
-            :disabled="sourceCollection"
+              :max="financedBalance / 100"
+              step="0.01"
             />
           </BaseInputGroup>
         </BaseInputGrid>
 
-        <section v-if="plan.actions.edit && !sourceCollection" class="space-y-4 border-t border-line-default pt-6">
+        <section v-if="plan.actions.edit" class="space-y-4 border-t border-line-default pt-6">
           <h3 class="text-base font-semibold text-heading">Interest</h3>
           <BaseRadio v-if="interestTypeOptions.includes('none')" id="edit-interest-none" v-model="form.interest_type" name="interest" value="none" label="None" />
           <div class="flex flex-wrap items-end gap-3">
@@ -355,6 +443,33 @@ watch(
                 <BaseInput v-model="form.first_due_date" type="date" />
               </BaseInputGroup>
             </BaseInputGrid>
+
+            <div class="grid gap-3 rounded-lg bg-surface-secondary p-4 text-sm sm:grid-cols-2">
+              <div class="flex items-center justify-between gap-3">
+                <span class="text-body">Principal</span>
+                <BaseFormatMoney :amount="financedBalance" :currency="paymentPlanCurrency()" class="font-semibold text-heading" />
+              </div>
+              <div class="flex items-center justify-between gap-3">
+                <span class="text-body">Already paid on source invoice</span>
+                <BaseFormatMoney :amount="alreadyPaidAmount" :currency="paymentPlanCurrency()" class="font-semibold text-heading" />
+              </div>
+              <div class="flex items-center justify-between gap-3">
+                <span class="text-body">Additional down payment</span>
+                <BaseFormatMoney :amount="downPaymentAmountMinor" :currency="paymentPlanCurrency()" class="font-semibold text-heading" />
+              </div>
+              <div class="flex items-center justify-between gap-3">
+                <span class="text-body">Interest</span>
+                <BaseFormatMoney :amount="interestAmount" :currency="paymentPlanCurrency()" class="font-semibold text-heading" />
+              </div>
+              <div class="flex items-center justify-between gap-3 sm:col-span-2">
+                <span class="font-medium text-heading">Financed total</span>
+                <BaseFormatMoney :amount="financedTotal" :currency="paymentPlanCurrency()" class="font-semibold text-primary-500" />
+              </div>
+              <div class="flex items-center justify-between gap-3 sm:col-span-2">
+                <span class="text-body">Approximate installment</span>
+                <BaseFormatMoney :amount="automaticInstallmentAmount" :currency="paymentPlanCurrency()" class="font-semibold text-heading" />
+              </div>
+            </div>
           </div>
 
           <BaseRadio
@@ -406,6 +521,7 @@ watch(
                         min="0.01"
                         :max="manualRowMaximum(index)"
                         step="0.01"
+                        @update:model-value="markManualScheduleCustom"
                       />
                     </td>
                   </tr>
@@ -416,16 +532,17 @@ watch(
             <div class="space-y-2 rounded-lg bg-surface-secondary p-4 text-sm">
               <div class="flex justify-between">
                 <span class="text-body">Manual schedule total</span>
-                <BaseFormatMoney :amount="manualScheduleTotal" class="font-semibold text-heading" />
+                <BaseFormatMoney :amount="manualScheduleTotal" :currency="paymentPlanCurrency()" class="font-semibold text-heading" />
               </div>
               <div class="flex justify-between">
                 <span class="text-body">Financed total</span>
-                <BaseFormatMoney :amount="financedTotal" class="font-semibold text-heading" />
+                <BaseFormatMoney :amount="financedTotal" :currency="paymentPlanCurrency()" class="font-semibold text-heading" />
               </div>
               <div class="flex justify-between">
                 <span class="text-body">Remaining balance</span>
                 <BaseFormatMoney
                   :amount="Math.max(0, manualRemainingBalance)"
+                  :currency="paymentPlanCurrency()"
                   class="font-semibold"
                   :class="manualRemainingBalance < 0 ? 'text-alert-error-text' : 'text-heading'"
                 />

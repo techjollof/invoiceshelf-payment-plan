@@ -32,6 +32,7 @@ class PaymentPlan extends Model
         'overdue_penalty_enabled' => 'boolean',
         'overdue_penalty_rate' => 'integer',
         'overdue_penalty_amount' => 'integer',
+        'overdue_penalty_max_amount' => 'integer',
         'overdue_grace_period_days' => 'integer',
         'installment_count' => 'integer',
         'first_due_date' => 'date',
@@ -63,6 +64,10 @@ class PaymentPlan extends Model
     public const OVERDUE_PENALTY_PER_INSTALLMENT = 'per_installment';
 
     public const OVERDUE_PENALTY_REMAINING_BALANCE = 'remaining_balance';
+
+    public const OVERDUE_PENALTY_BASIS_INSTALLMENT_TOTAL = 'installment_total';
+
+    public const OVERDUE_PENALTY_BASIS_PRINCIPAL_ONLY = 'principal_only';
 
     public const SCHEDULE_AUTOMATIC = 'automatic';
 

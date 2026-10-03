@@ -43,6 +43,7 @@ class PaymentPlanResource extends JsonResource
         $installmentProgress = $balanceService->calculateInstallmentProgress($plan);
         $installmentStatuses = collect($balanceService->getInstallmentStatuses($plan))
             ->keyBy('id');
+        $charges = collect(app(PaymentPlanChargeService::class)->charges($plan));
         $activities = $isListResponse
             ? collect()
             : $plan->activities()
@@ -80,7 +81,9 @@ class PaymentPlanResource extends JsonResource
                 'type' => $plan->overdue_penalty_type,
                 'rate' => $plan->overdue_penalty_rate,
                 'amount' => $plan->overdue_penalty_amount,
+                'max_amount' => $plan->overdue_penalty_max_amount,
                 'scope' => $plan->overdue_penalty_scope,
+                'basis' => $plan->overdue_penalty_basis,
                 'grace_period_days' => $plan->overdue_grace_period_days,
             ],
             'schedule_type' => $plan->schedule_type,
@@ -115,23 +118,46 @@ class PaymentPlanResource extends JsonResource
                 'paid' => $installmentProgress['paid'],
                 'total' => $installmentProgress['total'],
             ],
-            'installments' => $plan->installments->map(function ($installment) use ($installmentStatuses) {
-                return $installmentStatuses->get($installment->id);
+            'installments' => $plan->installments->map(function ($installment) use ($installmentStatuses, $charges) {
+                $status = $installmentStatuses->get($installment->id);
+                $status['charges'] = $charges
+                    ->filter(fn (array $charge): bool => (int) $charge['charge']->payment_plan_installment_id === (int) $installment->id)
+                    ->map(fn (array $charge): array => $this->serializeCharge($charge))
+                    ->values()
+                    ->all();
+
+                return $status;
             })->values(),
-            'charges' => collect(app(PaymentPlanChargeService::class)->outstandingCharges($plan))
-                ->map(fn (array $charge): array => [
-                    'id' => (int) $charge['charge']->id,
-                    'type' => $charge['charge']->type,
-                    'installment_id' => $charge['charge']->payment_plan_installment_id === null
-                        ? null
-                        : (int) $charge['charge']->payment_plan_installment_id,
-                    'invoice_id' => (int) $charge['charge']->invoice_id,
-                    'invoice_number' => $charge['invoice']['invoice_number'],
-                    'amount' => (int) $charge['charge']->amount,
-                    'outstanding_amount' => (int) $charge['outstanding_amount'],
-                    'assessed_on' => $charge['charge']->assessed_on?->format('Y-m-d'),
-                ])
+            'charges' => $charges
+                ->map(fn (array $charge): array => $this->serializeCharge($charge))
                 ->values(),
+        ];
+    }
+
+    /**
+     * @param  array{charge:\Modules\PaymentPlan\Models\PaymentPlanCharge, invoice:array<string, mixed>, paid_amount:int, outstanding_amount:int}  $charge
+     * @return array<string, mixed>
+     */
+    private function serializeCharge(array $charge): array
+    {
+        $model = $charge['charge'];
+        $installmentId = $model->payment_plan_installment_id;
+
+        return [
+            'id' => (int) $model->id,
+            'type' => $model->type,
+            'label' => $installmentId === null
+                ? 'Overdue payment penalty on remaining balance'
+                : 'Overdue payment penalty for installment '.$model->installment?->installment_number,
+            'installment_id' => $installmentId === null ? null : (int) $installmentId,
+            'invoice_id' => (int) $model->invoice_id,
+            'invoice_number' => $charge['invoice']['invoice_number'],
+            'reference_number' => $charge['invoice']['reference_number'] ?? null,
+            'amount' => (int) $model->amount,
+            'paid_amount' => (int) $charge['paid_amount'],
+            'outstanding_amount' => (int) $charge['outstanding_amount'],
+            'paid_status' => $charge['invoice']['paid_status'] ?? null,
+            'assessed_on' => $model->assessed_on?->format('Y-m-d'),
         ];
     }
 }

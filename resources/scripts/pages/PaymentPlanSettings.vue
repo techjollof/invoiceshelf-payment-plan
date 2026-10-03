@@ -44,7 +44,9 @@ const form = reactive<PaymentPlanSettings>({
   overdue_penalty_type: 'percentage',
   overdue_penalty_percentage: 0,
   overdue_penalty_amount: 0,
+  overdue_penalty_max_amount: 0,
   overdue_penalty_scope: 'per_installment',
+  overdue_penalty_basis: 'installment_total',
   notify_before_installment_due: false,
   notify_before_installment_due_days: 3,
   notify_before_installment_due_recipients: ['customer'],
@@ -261,7 +263,9 @@ onMounted(load)
               <BaseInputGroup label="Penalty type"><BaseSelectInput v-model="form.overdue_penalty_type" :options="[{ id: 'percentage', label: 'Percentage' }, { id: 'fixed', label: 'Fixed amount' }]" value-prop="id" label-key="label" /></BaseInputGroup>
               <BaseInputGroup v-if="form.overdue_penalty_type === 'percentage'" label="Penalty percentage"><BaseInput v-model="form.overdue_penalty_percentage" type="number" min="0" max="100" step="0.01" /></BaseInputGroup>
               <BaseInputGroup v-else label="Penalty amount"><BaseInput v-model="form.overdue_penalty_amount" type="number" min="0" step="0.01" /></BaseInputGroup>
+              <BaseInputGroup label="Maximum penalty amount (0 = no limit)"><BaseInput v-model="form.overdue_penalty_max_amount" type="number" min="0" step="0.01" /></BaseInputGroup>
               <BaseInputGroup label="Apply penalty to"><BaseSelectInput v-model="form.overdue_penalty_scope" :options="[{ id: 'per_installment', label: 'Each overdue installment' }, { id: 'remaining_balance', label: 'Remaining plan balance' }]" value-prop="id" label-key="label" /></BaseInputGroup>
+              <BaseInputGroup label="Calculate penalty from"><BaseSelectInput v-model="form.overdue_penalty_basis" :options="[{ id: 'installment_total', label: 'Outstanding amount including interest' }, { id: 'principal_only', label: 'Outstanding principal only' }]" value-prop="id" label-key="label" /></BaseInputGroup>
             </BaseInputGrid>
           </div>
         </div>

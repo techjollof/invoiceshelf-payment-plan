@@ -132,7 +132,7 @@ final class InvoiceCreatorAdapter implements InvoiceCreator
                 'notes' => null,
             ],
             items: [[
-                'name' => $data['description'],
+                'name' => $data['item_name'] ?? $data['description'],
                 'description' => $data['description'],
                 'quantity' => 1,
                 'price' => $amount,
@@ -146,6 +146,7 @@ final class InvoiceCreatorAdapter implements InvoiceCreator
         return [
             'id' => (int) $invoice->id,
             'invoice_number' => $invoice->invoice_number,
+            'reference_number' => $invoice->reference_number,
             'total' => (int) $invoice->total,
             'due_amount' => (int) $invoice->due_amount,
         ];

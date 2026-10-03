@@ -66,7 +66,7 @@ final class PaymentPlanAccountingTest extends TestCase
             'payment-plan:delete',
             'payment-plan:generate-invoice',
             'payment-plan:reconcile',
-        ]);
+        ], null);
 
         Sanctum::actingAs($this->user, ['*']);
     }
@@ -97,6 +97,59 @@ final class PaymentPlanAccountingTest extends TestCase
         $this->assertSame(1186122, (int) $plan->installments()->sum('principal_amount'));
         $this->assertSame(118612, (int) $plan->installments()->sum('interest_amount'));
         $this->assertSame(0, $plan->charges()->count());
+    }
+
+    public function test_additional_down_payment_is_separate_from_source_invoice_payments(): void
+    {
+        $invoice = $this->invoice([
+            'total' => 1000000,
+            'due_amount' => 700000,
+            'paid_status' => Invoice::STATUS_PARTIALLY_PAID,
+        ]);
+
+        $plan = $this->createPlan($invoice, [
+            'down_payment_amount' => 100000,
+            'installment_count' => 3,
+        ]);
+
+        $this->assertSame(300000, (int) $plan->already_paid_amount);
+        $this->assertSame(100000, (int) $plan->down_payment_amount);
+        $this->assertSame(700000, (int) $plan->outstanding_amount);
+        $this->assertSame(100000, (int) $plan->fresh()->installments()->firstOrFail()->amount);
+    }
+
+    public function test_draft_additional_down_payment_can_be_changed_without_changing_source_payment_history(): void
+    {
+        $invoice = $this->invoice([
+            'total' => 1000000,
+            'due_amount' => 700000,
+            'paid_status' => Invoice::STATUS_PARTIALLY_PAID,
+        ]);
+        $plan = $this->createPlan($invoice, [
+            'down_payment_amount' => 100000,
+            'installment_count' => 3,
+        ]);
+        BouncerFacade::scope()->to($this->company->id);
+        $this->assertTrue(BouncerFacade::can('payment-plan:update'));
+        $this->withHeader('company', (string) $this->company->id)
+            ->putJson("/api/v1/payment-plans/{$plan->id}", [
+                'down_payment_amount' => 200000,
+                'interest_type' => PaymentPlan::INTEREST_NONE,
+                'interest_rate' => 0,
+                'interest_amount' => 0,
+                'schedule_type' => PaymentPlan::SCHEDULE_AUTOMATIC,
+                'installment_count' => 3,
+                'frequency' => 'monthly',
+                'first_due_date' => now()->addMonth()->toDateString(),
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.already_paid_amount', 300000)
+            ->assertJsonPath('data.down_payment_amount', 200000);
+
+        $plan->refresh();
+        $this->assertSame(300000, (int) $plan->already_paid_amount);
+        $this->assertSame(200000, (int) $plan->down_payment_amount);
+        $this->assertSame(200000, (int) $plan->installments()->orderBy('installment_number')->firstOrFail()->amount);
     }
 
     public function test_normal_invoiceshelf_payments_settle_generated_installment_invoices(): void
@@ -150,6 +203,25 @@ final class PaymentPlanAccountingTest extends TestCase
             ->firstOrFail();
 
         $this->assertSame(50000, (int) $charge->amount);
+        $penaltyInvoice = Invoice::findOrFail($charge->invoice_id);
+        $this->assertStringContainsString('LATE-FEE', (string) $penaltyInvoice->reference_number);
+        $this->assertSame(
+            'Payment Plan Overdue Penalty - Installment 1',
+            (string) $penaltyInvoice->items()->firstOrFail()->name,
+        );
+        $this->assertStringContainsString(
+            'Overdue payment penalty',
+            (string) $penaltyInvoice->items()->firstOrFail()->description,
+        );
+        $this->assertSame($plan->original_invoice_id, $penaltyInvoice->related_invoice_id);
+
+        $this->withHeader('company', (string) $this->company->id)
+            ->getJson("/api/v1/payment-plans/{$plan->id}")
+            ->assertOk()
+            ->assertJsonPath('data.charges.0.label', 'Overdue payment penalty for installment 1')
+            ->assertJsonPath('data.charges.0.invoice_id', $penaltyInvoice->id)
+            ->assertJsonPath('data.installments.0.charges.0.invoice_id', $penaltyInvoice->id);
+
         $this->assertSame(1, PaymentPlanCharge::query()
             ->where('payment_plan_id', $plan->id)
             ->where('type', PaymentPlanCharge::TYPE_OVERDUE_PENALTY)
@@ -185,6 +257,36 @@ final class PaymentPlanAccountingTest extends TestCase
         $this->payInvoice(Invoice::findOrFail($penalty->invoice_id));
         app(PaymentPlanService::class)->checkAndUpdateCompletion($plan->fresh());
         $this->assertSame(PaymentPlan::STATUS_COMPLETED, $plan->fresh()->status);
+    }
+
+    public function test_overdue_penalty_can_use_principal_only_and_respects_the_cap(): void
+    {
+        $this->updateSettings([
+            'enable_overdue_penalties' => true,
+            'overdue_penalty_type' => 'percentage',
+            'overdue_penalty_percentage' => 10,
+            'overdue_penalty_max_amount' => 300,
+            'overdue_penalty_basis' => PaymentPlan::OVERDUE_PENALTY_BASIS_PRINCIPAL_ONLY,
+            'overdue_penalty_scope' => PaymentPlan::OVERDUE_PENALTY_PER_INSTALLMENT,
+            'overdue_grace_period_days' => 0,
+        ]);
+
+        $plan = $this->createPlan($this->invoice(), [
+            'interest_type' => PaymentPlan::INTEREST_PERCENTAGE,
+            'interest_rate' => 2000,
+            'installment_count' => 1,
+            'first_due_date' => now()->subDay()->toDateString(),
+        ]);
+        $this->confirmPlan($plan);
+        $installment = $plan->fresh()->installments()->firstOrFail();
+        $this->generateInstallmentInvoice($plan, $installment);
+
+        app(PaymentPlanChargeService::class)->assessOverduePenalties($plan->fresh());
+
+        $charge = PaymentPlanCharge::query()->where('payment_plan_id', $plan->id)->firstOrFail();
+        $this->assertSame(500000, (int) $charge->basis_amount);
+        $this->assertSame(30000, (int) $charge->amount);
+        $this->assertSame(30000, (int) Invoice::findOrFail($charge->invoice_id)->total);
     }
 
     public function test_draft_reconciliation_rebuilds_an_unissued_schedule_after_a_source_payment(): void

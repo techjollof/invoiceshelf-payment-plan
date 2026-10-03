@@ -94,9 +94,14 @@ final class PaymentPlanSettingsSchema
                         ]),
                         self::number('overdue_penalty_percentage', 'Overdue penalty percentage', $defaults, ['required', 'numeric', 'min:0', 'max:100']),
                         self::number('overdue_penalty_amount', 'Overdue penalty amount', $defaults, ['required', 'numeric', 'min:0']),
-                        self::select('overdue_penalty_scope', 'Overdue penalty basis', $defaults, [
+                        self::number('overdue_penalty_max_amount', 'Maximum overdue penalty amount (0 = no limit)', $defaults, ['required', 'numeric', 'min:0']),
+                        self::select('overdue_penalty_scope', 'Apply penalty to', $defaults, [
                             'per_installment' => 'Each overdue installment',
                             'remaining_balance' => 'Remaining plan balance',
+                        ]),
+                        self::select('overdue_penalty_basis', 'Calculate penalty from', $defaults, [
+                            'installment_total' => 'Outstanding amount including interest',
+                            'principal_only' => 'Outstanding principal only',
                         ]),
                     ],
                 ],
