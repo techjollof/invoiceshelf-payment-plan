@@ -2,11 +2,6 @@ name: Promote Feature to Dev
 
 on:
   workflow_dispatch:
-    inputs:
-      source_branch:
-        description: "Feature branch to promote to dev (e.g. feature/my-change)"
-        required: true
-        type: string
 
 permissions:
   contents: read
@@ -20,36 +15,22 @@ jobs:
       name: development-promotion
 
     steps:
-      - name: Validate inputs
+      - name: Check promotion source
         env:
-          WORKFLOW_REF: ${{ github.ref_name }}
-          SOURCE_BRANCH: ${{ inputs.source_branch }}
-          GH_TOKEN: ${{ github.token }}
-          REPOSITORY: ${{ github.repository }}
+          SOURCE_BRANCH: ${{ github.ref_name }}
         run: |
-          if [ "$WORKFLOW_REF" != "main" ]; then
-            echo "::error::Run this workflow from main (got: $WORKFLOW_REF)."
-            exit 1
-          fi
-
           case "$SOURCE_BRANCH" in
-            feature/*) ;;
-            *)
-              echo "::error::source_branch must match feature/* (got: $SOURCE_BRANCH)."
+            main|staging|dev)
+              echo "::error::Select a feature branch in 'Use workflow from' (got: $SOURCE_BRANCH)."
               exit 1
               ;;
           esac
-
-          if ! gh api "repos/$REPOSITORY/branches/$SOURCE_BRANCH" --silent; then
-            echo "::error::Branch $SOURCE_BRANCH does not exist."
-            exit 1
-          fi
 
       - name: Open or reuse promotion pull request
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
-          SOURCE_BRANCH: ${{ inputs.source_branch }}
+          SOURCE_BRANCH: ${{ github.ref_name }}
           TARGET_BRANCH: dev
         run: |
           existing_pr="$(gh pr list \
