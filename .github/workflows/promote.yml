@@ -1,42 +1,35 @@
-name: Promote Payment Plan
+name: Promote Feature to Dev
 
 on:
   workflow_dispatch:
-    inputs:
-      target:
-        description: Promotion destination
-        required: true
-        type: choice
-        options:
-          - staging
-          - main
 
 permissions:
   contents: read
   pull-requests: write
 
 jobs:
-  promote-to-staging:
-    name: Open dev to staging promotion PR
-    if: inputs.target == 'staging'
+  promote-to-dev:
+    name: Open feature to dev promotion PR
     runs-on: ubuntu-latest
     environment:
-      name: staging-promotion
+      name: development-promotion
 
     steps:
       - name: Check promotion source
         run: |
-          test "${{ github.ref_name }}" = "dev" || {
-            echo "::error::Run staging promotion from the dev branch."
-            exit 1
-          }
+          case "${{ github.ref_name }}" in
+            main|staging|dev)
+              echo "::error::Run this workflow from a feature branch."
+              exit 1
+              ;;
+          esac
 
       - name: Open or reuse promotion pull request
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
-          SOURCE_BRANCH: dev
-          TARGET_BRANCH: staging
+          SOURCE_BRANCH: ${{ github.ref_name }}
+          TARGET_BRANCH: dev
         run: |
           existing_pr="$(gh pr list \
             --repo "$REPOSITORY" \
@@ -47,7 +40,13 @@ jobs:
             --jq '.[0].number')"
 
           if [ -n "$existing_pr" ]; then
-            echo "Promotion pull request already exists: #$existing_pr"
+            echo "Feature promotion pull request already exists: #$existing_pr"
+            exit 0
+          fi
+
+          ahead_by="$(gh api "repos/$REPOSITORY/compare/$TARGET_BRANCH...$SOURCE_BRANCH" --jq '.ahead_by')"
+          if [ "$ahead_by" = "0" ]; then
+            echo "No commits to promote from $SOURCE_BRANCH to $TARGET_BRANCH."
             exit 0
           fi
 
@@ -55,72 +54,17 @@ jobs:
             --repo "$REPOSITORY" \
             --base "$TARGET_BRANCH" \
             --head "$SOURCE_BRANCH" \
-            --title "Promote dev to staging" \
-            --body-file - <<'EOF'
-          ## Staging promotion
+            --title "Promote $SOURCE_BRANCH to dev" \
+            --body-file - <<EOF
+          ## Development promotion
 
-          This pull request promotes the validated `dev` branch to `staging`.
-
-          Before merging:
-
-          - Confirm the required CI checks are green.
-          - Review the generated change summary.
-          - Deploy and verify the staging environment after merge.
-
-          This pull request is intentionally not merged automatically.
-          EOF
-
-  promote-to-main:
-    name: Open staging to main promotion PR
-    if: inputs.target == 'main'
-    runs-on: ubuntu-latest
-    environment:
-      name: production-promotion
-
-    steps:
-      - name: Check promotion source
-        run: |
-          test "${{ github.ref_name }}" = "staging" || {
-            echo "::error::Run production promotion from the staging branch."
-            exit 1
-          }
-
-      - name: Open or reuse promotion pull request
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPOSITORY: ${{ github.repository }}
-          SOURCE_BRANCH: staging
-          TARGET_BRANCH: main
-        run: |
-          existing_pr="$(gh pr list \
-            --repo "$REPOSITORY" \
-            --base "$TARGET_BRANCH" \
-            --head "$SOURCE_BRANCH" \
-            --state open \
-            --json number \
-            --jq '.[0].number')"
-
-          if [ -n "$existing_pr" ]; then
-            echo "Promotion pull request already exists: #$existing_pr"
-            exit 0
-          fi
-
-          gh pr create \
-            --repo "$REPOSITORY" \
-            --base "$TARGET_BRANCH" \
-            --head "$SOURCE_BRANCH" \
-            --title "Promote staging to main" \
-            --body-file - <<'EOF'
-          ## Production promotion
-
-          This pull request promotes the verified `staging` branch to `main`.
+          This pull request promotes \`$SOURCE_BRANCH\` to \`dev\`.
 
           Before merging:
 
-          - Confirm the required CI checks are green.
-          - Confirm staging verification is complete.
-          - Confirm the release version and migration notes are ready.
-          - Confirm the production deployment plan.
+          - Confirm the feature branch CI checks are green.
+          - Review the implementation and migration changes.
+          - Verify any required module build output is included.
 
           This pull request is intentionally not merged automatically.
           EOF
