@@ -29,7 +29,6 @@ const settings = ref<PaymentPlanSettings | null>(null)
 
 export type PaymentPlanFrequency = 'weekly' | 'biweekly' | 'monthly' | 'quarterly'
 export type PaymentPlanInterestType = 'none' | 'percentage' | 'fixed'
-export type PaymentPlanInvoiceGenerationMode = 'child' | 'independent'
 export type PaymentPlanScheduleType = 'automatic' | 'manual'
 
 export const invoiceCreatePaymentPlanState = reactive({
@@ -43,7 +42,6 @@ export const invoiceCreatePaymentPlanState = reactive({
   frequency: 'monthly' as PaymentPlanFrequency,
   firstDueDate: getDefaultFirstDueDate(),
   firstDueDateTouched: false,
-  invoiceGenerationMode: 'child' as PaymentPlanInvoiceGenerationMode,
   manualInstallments: [] as Array<{ dueDate: string; amount: string }>,
 })
 
@@ -68,7 +66,6 @@ export function resetInvoiceCreatePaymentPlanState(
     frequency: settings.value?.default_frequency ?? 'monthly',
     firstDueDate,
     firstDueDateTouched: false,
-    invoiceGenerationMode: settings.value?.default_invoice_relationship ?? 'child',
     manualInstallments: [],
   })
 }

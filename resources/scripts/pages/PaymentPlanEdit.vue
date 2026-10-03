@@ -13,7 +13,6 @@ import type { PaymentPlan, PaymentPlanSettings } from '../types'
 import { formatPaymentPlanMoney } from '../utils/money'
 
 type Frequency = 'weekly' | 'biweekly' | 'monthly' | 'quarterly'
-type InvoiceGenerationMode = 'child' | 'independent'
 
 const route = computed(() => paymentPlanRoute())
 const router = paymentPlanRouter()
@@ -36,14 +35,13 @@ const form = reactive({
   installment_count: 12,
   frequency: 'monthly' as Frequency,
   first_due_date: getDefaultFirstDueDate(),
-  invoice_generation_mode: 'child' as InvoiceGenerationMode,
 })
 
 const manualInstallments = ref<Array<{ due_date: string; amount: string }>>([])
 const originalAmountMajor = computed(() => form.original_amount / 100)
 const installmentCount = computed(() => toCount(form.installment_count))
 const downPaymentAmountMinor = computed(() => toMinor(form.down_payment_amount))
-const financedBalance = computed(() => form.original_amount - downPaymentAmountMinor.value)
+const financedBalance = computed(() => plan.value?.plan_principal_amount ?? 0)
 const interestAmount = computed(() => {
   if (form.interest_type === 'percentage') {
     return Math.round((financedBalance.value * parsePercentage(form.interest_rate)) / 100)
@@ -72,9 +70,6 @@ const frequencyOptions = computed(() => {
 })
 const scheduleModeOptions = computed(
   () => settings.value?.allowed_schedule_modes ?? ['automatic', 'manual'],
-)
-const relationshipModeOptions = computed(
-  () => settings.value?.allowed_invoice_relationship_modes ?? ['child', 'independent'],
 )
 const interestTypeOptions = computed(
   () => settings.value?.allowed_interest_types ?? ['none', 'percentage', 'fixed'],
@@ -111,7 +106,6 @@ async function loadPlan(): Promise<void> {
       form.installment_count = currentPlan.installment_count
       form.frequency = (currentPlan.frequency as typeof form.frequency) || 'monthly'
       form.first_due_date = currentPlan.first_due_date || getDefaultFirstDueDate()
-      form.invoice_generation_mode = currentPlan.invoice_generation_mode || 'child'
       manualInstallments.value = (currentPlan.installments || []).map((installment) => ({
         due_date: installment.due_date,
         amount: String(installment.amount / 100),
@@ -206,7 +200,6 @@ async function submit(): Promise<void> {
           amount: toMinor(installment.amount),
         }))
         : undefined,
-      invoice_generation_mode: form.invoice_generation_mode,
     })
     router.push(`/admin/modules/payment-plan/${planId.value}`)
   } catch (submitError: any) {
@@ -284,18 +277,19 @@ watch(
           <BaseInputGroup label="Original amount">
             <BaseInput :model-value="formatMoney(form.original_amount)" disabled />
           </BaseInputGroup>
-          <BaseInputGroup label="Down payment" required>
-            <BaseInput
+        <BaseInputGroup :label="sourceCollection ? 'Initial payment due / already paid' : 'Down payment'" required>
+          <BaseInput
               v-model="form.down_payment_amount"
               type="number"
               min="0"
-              :max="originalAmountMajor"
-              step="0.01"
+            :max="originalAmountMajor"
+            step="0.01"
+            :disabled="sourceCollection"
             />
           </BaseInputGroup>
         </BaseInputGrid>
 
-        <section v-if="plan.actions.edit" class="space-y-4 border-t border-line-default pt-6">
+        <section v-if="plan.actions.edit && !sourceCollection" class="space-y-4 border-t border-line-default pt-6">
           <h3 class="text-base font-semibold text-heading">Interest</h3>
           <BaseRadio v-if="interestTypeOptions.includes('none')" id="edit-interest-none" v-model="form.interest_type" name="interest" value="none" label="None" />
           <div class="flex flex-wrap items-end gap-3">
@@ -446,25 +440,6 @@ watch(
           </div>
         </section>
 
-        <section v-if="plan.actions.edit" class="space-y-3 border-t border-line-default pt-6">
-          <h3 class="text-base font-semibold text-heading">Generated invoice relationship</h3>
-          <BaseRadio
-            v-if="relationshipModeOptions.includes('child')"
-            id="edit-invoice-generation-child"
-            v-model="form.invoice_generation_mode"
-            name="invoice-generation-mode"
-            value="child"
-            label="Child invoice of parent"
-          />
-          <BaseRadio
-            v-if="relationshipModeOptions.includes('independent')"
-            id="edit-invoice-generation-independent"
-            v-model="form.invoice_generation_mode"
-            name="invoice-generation-mode"
-            value="independent"
-            label="Independent invoice"
-          />
-        </section>
       </div>
 
       <template #footer>

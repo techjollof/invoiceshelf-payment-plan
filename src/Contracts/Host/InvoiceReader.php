@@ -34,6 +34,14 @@ interface InvoiceReader
     public function getInvoice(int $companyId, int $invoiceId): ?array;
 
     /**
+     * Read the invoice while retaining its row lock for the surrounding
+     * transaction.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function getInvoiceForUpdate(int $companyId, int $invoiceId): ?array;
+
+    /**
      * @param  list<int>  $invoiceIds
      * @return array<int, array<string, mixed>>
      */

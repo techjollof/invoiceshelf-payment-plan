@@ -29,6 +29,8 @@ Route::middleware(['api', 'auth:sanctum', 'company', 'bouncer'])
         Route::get('payment-plans/eligible-invoices/{invoiceId}', [PaymentPlanController::class, 'eligibleInvoice'])
             ->whereNumber('invoiceId')
             ->name('payment-plans.eligible-invoices.show');
+        Route::get('payment-plans/reconciliation-report', [PaymentPlanController::class, 'reconciliationReport'])
+            ->name('payment-plans.reconciliation-report');
 
         Route::apiResource('payment-plans', PaymentPlanController::class)
             ->only(['index', 'store', 'show', 'update', 'destroy']);
@@ -62,9 +64,11 @@ Route::middleware(['api', 'auth:sanctum', 'company', 'bouncer'])
 
         Route::post('payment-plans/{paymentPlan}/installments/{installment}/generate-invoice', [PaymentPlanInstallmentController::class, 'generate'])
             ->name('payment-plans.installments.generate');
-
         Route::post('payment-plans/{paymentPlan}/installments/generate-batch', [PaymentPlanInstallmentController::class, 'generateBatch'])
             ->name('payment-plans.installments.generate-batch');
+        Route::post('payment-plans/{paymentPlan}/reconcile', [PaymentPlanInstallmentController::class, 'reconcile'])
+            ->name('payment-plans.reconcile');
+
     });
 
 Route::middleware(['api', 'auth:customer', 'customer-portal'])

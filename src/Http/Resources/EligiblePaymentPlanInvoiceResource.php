@@ -22,6 +22,7 @@ class EligiblePaymentPlanInvoiceResource extends JsonResource
             'due_date' => $invoice['due_date'],
             'total' => (int) $invoice['total'],
             'due_amount' => (int) $invoice['due_amount'],
+            'already_paid_amount' => max(0, (int) $invoice['total'] - (int) $invoice['due_amount']),
             'status' => $invoice['status'],
             'paid_status' => $invoice['paid_status'],
             'type' => $invoice['type'],

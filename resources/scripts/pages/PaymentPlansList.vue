@@ -122,11 +122,6 @@ async function confirmPlan(plan: PaymentPlan): Promise<void> {
   await loadPlans(store.pagination.current_page)
 }
 
-async function generateInvoices(plan: PaymentPlan): Promise<void> {
-  await store.generateBatchInvoices(plan.id)
-  await loadPlans(store.pagination.current_page)
-}
-
 async function cancelPlan(plan: PaymentPlan): Promise<void> {
   if (!window.confirm(`Cancel ${plan.reference}?`)) {
     return
@@ -303,6 +298,13 @@ onMounted(() => {
 
       <template #cell-status_badge="{ row }">
         <span
+          v-if="row.data.reconciliation.requires_review"
+          class="inline-flex items-center rounded-full bg-alert-warning-bg px-2.5 py-0.5 text-xs font-medium text-alert-warning-text"
+        >
+          Review required
+        </span>
+        <span
+          v-else
           :class="[
             'inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium',
             statusClass(row.data.state),
@@ -352,17 +354,6 @@ onMounted(() => {
               class="h-5 w-5 me-3 text-subtle group-hover:text-muted"
             />
             Confirm Plan
-          </BaseDropdownItem>
-
-          <BaseDropdownItem
-            v-if="row.data.actions.generate_invoice"
-            @click="generateInvoices(row.data)"
-          >
-            <BaseIcon
-              name="DocumentPlusIcon"
-              class="h-5 w-5 me-3 text-subtle group-hover:text-muted"
-            />
-            Generate Invoices
           </BaseDropdownItem>
 
           <BaseDropdownItem

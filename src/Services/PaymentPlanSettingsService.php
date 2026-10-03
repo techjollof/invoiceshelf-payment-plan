@@ -21,6 +21,10 @@ final class PaymentPlanSettingsService
 
     public const INTEREST_TYPES = ['none', 'percentage', 'fixed'];
 
+    public const OVERDUE_PENALTY_TYPES = ['none', 'percentage', 'fixed'];
+
+    public const OVERDUE_PENALTY_SCOPES = ['per_installment', 'remaining_balance'];
+
     public const NOTIFICATION_RECIPIENTS = ['customer', 'company_users'];
 
     public const NOTIFICATION_CHANNELS = ['email', 'in_app'];
@@ -35,12 +39,12 @@ final class PaymentPlanSettingsService
         'auto_distribute_manual_installments' => true,
         'allowed_schedule_modes' => self::SCHEDULE_MODES,
         'allowed_invoice_relationship_modes' => self::INVOICE_RELATIONSHIP_MODES,
-        'allowed_interest_types' => self::INTEREST_TYPES,
         'allowed_frequencies' => self::FREQUENCIES,
         'default_frequency' => 'monthly',
         'default_installment_count' => 12,
         'default_first_due_date_rule' => 'invoice_due_date',
         'default_first_due_date_days' => 0,
+        'allowed_interest_types' => self::INTEREST_TYPES,
         'default_interest_type' => 'none',
         'maximum_interest_percentage' => 100.0,
         'require_down_payment' => false,
@@ -59,6 +63,11 @@ final class PaymentPlanSettingsService
         'show_payment_plan_panel_on_invoice_detail' => true,
         'show_create_payment_plan_on_invoice_create' => true,
         'overdue_grace_period_days' => 0,
+        'enable_overdue_penalties' => false,
+        'overdue_penalty_type' => 'percentage',
+        'overdue_penalty_percentage' => 0.0,
+        'overdue_penalty_amount' => 0.0,
+        'overdue_penalty_scope' => 'per_installment',
         'notify_before_installment_due' => false,
         'notify_before_installment_due_days' => 3,
         'notify_before_installment_due_recipients' => ['customer'],
@@ -93,25 +102,20 @@ final class PaymentPlanSettingsService
      */
     public function all(int $companyId): array
     {
+        $storedSettings = $this->settings->allCompany($companyId);
         $values = [];
 
         foreach (self::DEFAULTS as $key => $default) {
             $values[$key] = $this->cast(
                 $default,
-                $this->settings->getCompany($companyId, self::PREFIX.$key, $default),
+                $storedSettings[self::PREFIX.$key] ?? $default,
             );
         }
 
-        $allowed = array_values(array_intersect(
-            self::FREQUENCIES,
+        $values['allowed_frequencies'] = $this->allowed(
             $values['allowed_frequencies'],
-        ));
-        $values['allowed_frequencies'] = $allowed === [] ? self::FREQUENCIES : $allowed;
-
-        if (! in_array($values['default_frequency'], $values['allowed_frequencies'], true)) {
-            $values['default_frequency'] = $values['allowed_frequencies'][0];
-        }
-
+            self::FREQUENCIES,
+        );
         $values['allowed_schedule_modes'] = $this->allowed(
             $values['allowed_schedule_modes'],
             self::SCHEDULE_MODES,
@@ -141,22 +145,28 @@ final class PaymentPlanSettingsService
             self::NOTIFICATION_CHANNELS,
         );
 
+        if (! in_array($values['default_frequency'], $values['allowed_frequencies'], true)) {
+            $values['default_frequency'] = $values['allowed_frequencies'][0];
+        }
+
         if (! in_array($values['default_schedule_mode'], $values['allowed_schedule_modes'], true)) {
             $values['default_schedule_mode'] = $values['allowed_schedule_modes'][0];
         }
 
-        if (
-            ! in_array(
-                $values['default_invoice_relationship'],
-                $values['allowed_invoice_relationship_modes'],
-                true,
-            )
-        ) {
+        if (! in_array($values['default_invoice_relationship'], $values['allowed_invoice_relationship_modes'], true)) {
             $values['default_invoice_relationship'] = $values['allowed_invoice_relationship_modes'][0];
         }
 
         if (! in_array($values['default_interest_type'], $values['allowed_interest_types'], true)) {
             $values['default_interest_type'] = $values['allowed_interest_types'][0];
+        }
+
+        if (! in_array($values['overdue_penalty_type'], self::OVERDUE_PENALTY_TYPES, true)) {
+            $values['overdue_penalty_type'] = 'percentage';
+        }
+
+        if (! in_array($values['overdue_penalty_scope'], self::OVERDUE_PENALTY_SCOPES, true)) {
+            $values['overdue_penalty_scope'] = 'per_installment';
         }
 
         $values['default_installment_count'] = min(
@@ -206,6 +216,14 @@ final class PaymentPlanSettingsService
         }
 
         return min($invoiceTotal, (int) round($value * (10 ** max(0, $currencyPrecision))));
+    }
+
+    public function overduePenaltyAmount(int $companyId, int $currencyPrecision = 2): int
+    {
+        return max(0, (int) round(
+            (float) $this->get($companyId, 'overdue_penalty_amount')
+            * (10 ** max(0, $currencyPrecision)),
+        ));
     }
 
     /**

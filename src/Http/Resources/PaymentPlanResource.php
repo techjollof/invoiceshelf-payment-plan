@@ -11,6 +11,8 @@ use Modules\PaymentPlan\Contracts\Host\InvoiceReader;
 use Modules\PaymentPlan\Models\PaymentPlan;
 use Modules\PaymentPlan\Services\PaymentPlanActionService;
 use Modules\PaymentPlan\Services\PaymentPlanBalanceService;
+use Modules\PaymentPlan\Services\PaymentPlanChargeService;
+use Modules\PaymentPlan\Services\PaymentPlanReconciliationService;
 use Modules\PaymentPlan\Services\PaymentPlanService;
 
 class PaymentPlanResource extends JsonResource
@@ -26,13 +28,22 @@ class PaymentPlanResource extends JsonResource
         $paymentPlanService = app(PaymentPlanService::class);
         $actionService = app(PaymentPlanActionService::class);
         $user = $request->user();
+        $isListResponse = $request->routeIs('payment-plans.index', 'payment-plans.by-invoice');
         $customer = $customerReader->getCustomer($companyId, (int) $plan->customer_id);
         $originalInvoice = $invoiceReader->getInvoice($companyId, (int) $plan->original_invoice_id);
+        $reconciliation = $isListResponse
+            ? [
+                'requires_review' => $plan->requiresReconciliationReview(),
+                'reason' => $plan->reconciliation_reason,
+                'expected_source_due_amount' => null,
+                'current_source_due_amount' => null,
+            ]
+            : app(PaymentPlanReconciliationService::class)->status($plan, $originalInvoice);
         $progress = $balanceService->calculateFinancialProgress($plan);
         $installmentProgress = $balanceService->calculateInstallmentProgress($plan);
         $installmentStatuses = collect($balanceService->getInstallmentStatuses($plan))
             ->keyBy('id');
-        $activities = $request->routeIs('payment-plans.index', 'payment-plans.by-invoice')
+        $activities = $isListResponse
             ? collect()
             : $plan->activities()
                 ->latest('id')
@@ -54,14 +65,27 @@ class PaymentPlanResource extends JsonResource
             'customer' => $customer,
             'original_invoice' => $originalInvoice,
             'original_amount' => $plan->original_amount,
+            'already_paid_amount' => $plan->already_paid_amount,
+            'outstanding_amount' => $plan->outstanding_amount,
+            'plan_principal_amount' => $plan->plan_principal_amount,
+            'source_currency_id' => $plan->source_currency_id,
             'down_payment_amount' => $plan->down_payment_amount,
             'financed_amount' => $plan->financed_amount,
             'interest_type' => $plan->interest_type,
             'interest_rate' => $plan->interest_rate,
             'interest_amount' => $plan->interest_amount,
             'financed_total' => $plan->financed_total,
+            'overdue_penalty' => [
+                'enabled' => (bool) $plan->overdue_penalty_enabled,
+                'type' => $plan->overdue_penalty_type,
+                'rate' => $plan->overdue_penalty_rate,
+                'amount' => $plan->overdue_penalty_amount,
+                'scope' => $plan->overdue_penalty_scope,
+                'grace_period_days' => $plan->overdue_grace_period_days,
+            ],
             'schedule_type' => $plan->schedule_type,
             'invoice_generation_mode' => $plan->invoice_generation_mode,
+            'reconciliation' => $reconciliation,
             'installment_count' => $plan->installment_count,
             'frequency' => $plan->frequency,
             'first_due_date' => $plan->first_due_date?->format('Y-m-d'),
@@ -76,7 +100,11 @@ class PaymentPlanResource extends JsonResource
             'can_cancel' => $user?->can('cancel', $plan) ?? false,
             'can_delete' => $user?->can('delete', $plan) ?? false,
             'can_generate_invoice' => $user?->can('generateInvoice', $plan) ?? false,
-            'actions' => $actionService->actionsFor($plan, $user),
+            'actions' => $actionService->actionsFor(
+                $plan,
+                $user,
+                (bool) $reconciliation['requires_review'],
+            ),
             'activities' => $activities,
             'financial_progress' => [
                 'paid' => $progress['paid'],
@@ -90,6 +118,20 @@ class PaymentPlanResource extends JsonResource
             'installments' => $plan->installments->map(function ($installment) use ($installmentStatuses) {
                 return $installmentStatuses->get($installment->id);
             })->values(),
+            'charges' => collect(app(PaymentPlanChargeService::class)->outstandingCharges($plan))
+                ->map(fn (array $charge): array => [
+                    'id' => (int) $charge['charge']->id,
+                    'type' => $charge['charge']->type,
+                    'installment_id' => $charge['charge']->payment_plan_installment_id === null
+                        ? null
+                        : (int) $charge['charge']->payment_plan_installment_id,
+                    'invoice_id' => (int) $charge['charge']->invoice_id,
+                    'invoice_number' => $charge['invoice']['invoice_number'],
+                    'amount' => (int) $charge['charge']->amount,
+                    'outstanding_amount' => (int) $charge['outstanding_amount'],
+                    'assessed_on' => $charge['charge']->assessed_on?->format('Y-m-d'),
+                ])
+                ->values(),
         ];
     }
 }

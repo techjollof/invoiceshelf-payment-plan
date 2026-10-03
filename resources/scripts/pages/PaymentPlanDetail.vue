@@ -569,13 +569,6 @@ onMounted(() => {
                     Delete
                   </BaseButton>
                 </div>
-                <router-link
-                  v-else-if="actions?.record_payment && row.data.is_generated && row.data.outstanding_amount > 0"
-                  :to="`/admin/payments/${row.data.invoice_id}/create`"
-                  class="text-sm font-medium text-primary-600 hover:text-primary-700"
-                >
-                  Record payment
-                </router-link>
                 <span v-else-if="row.data.is_generated" class="text-sm text-muted">Generated</span>
               </template>
             </BaseTable>

@@ -20,7 +20,6 @@ interface InvoiceOption extends Invoice {
 }
 
 type Frequency = 'weekly' | 'biweekly' | 'monthly' | 'quarterly'
-type InvoiceGenerationMode = 'child' | 'independent'
 
 const router = paymentPlanRouter()
 const route = computed(() => paymentPlanRoute())
@@ -48,7 +47,6 @@ const form = reactive({
   installment_count: 12,
   frequency: 'monthly' as Frequency,
   first_due_date: getDefaultFirstDueDate(),
-  invoice_generation_mode: 'child' as InvoiceGenerationMode,
 })
 
 const originalInvoice = ref<Invoice | null>(null)
@@ -72,17 +70,14 @@ const frequencyOptions = computed(() => {
 const scheduleModeOptions = computed(
   () => settings.value?.allowed_schedule_modes ?? ['automatic', 'manual'],
 )
-const relationshipModeOptions = computed(
-  () => settings.value?.allowed_invoice_relationship_modes ?? ['child', 'independent'],
+const maximumInstallmentCount = computed(
+  () => settings.value?.maximum_installment_count ?? 36,
 )
 const interestTypeOptions = computed(
   () => settings.value?.allowed_interest_types ?? ['none', 'percentage', 'fixed'],
 )
 const maximumInterestPercentage = computed(
   () => settings.value?.maximum_interest_percentage ?? 100,
-)
-const maximumInstallmentCount = computed(
-  () => settings.value?.maximum_installment_count ?? 36,
 )
 const minimumDownPayment = computed(() => {
   const currentSettings = settings.value
@@ -95,14 +90,16 @@ const minimumDownPayment = computed(() => {
   return Math.round(currentSettings.minimum_down_payment_value * 100)
 })
 
-const originalAmountMajor = computed(() => form.original_amount / 100)
 const installmentCount = computed(() => toCount(form.installment_count))
 const downPaymentAmountMinor = computed(() => toMinor(form.down_payment_amount))
-const financedBalance = computed(() => form.original_amount - downPaymentAmountMinor.value)
+const alreadyPaidAmount = computed(() => Math.max(0, form.original_amount - (originalInvoice.value?.due_amount ?? 0)))
+const hasRecordedPayment = computed(() => alreadyPaidAmount.value > 0)
+const financedBalance = computed(() => originalInvoice.value?.due_amount ?? 0)
 const interestAmount = computed(() => {
   if (form.interest_type === 'percentage') {
-    return Math.round((financedBalance.value * parsePercentage(form.interest_rate)) / 100)
+    return Math.round(financedBalance.value * Number(form.interest_rate || 0) / 100)
   }
+
   return form.interest_type === 'fixed' ? toMinor(form.interest_amount) : 0
 })
 const financedTotal = computed(() => financedBalance.value + interestAmount.value)
@@ -151,7 +148,12 @@ async function selectInvoice(invoice: Invoice | null): Promise<void> {
   }
   form.original_amount = invoice.total
   form.reference = ''
-  form.down_payment_amount = String(minimumDownPayment.value / 100)
+  form.down_payment_amount = String(
+    (invoice.already_paid_amount ?? Math.max(0, invoice.total - invoice.due_amount)) / 100
+  )
+  if ((invoice.already_paid_amount ?? Math.max(0, invoice.total - invoice.due_amount)) === 0) {
+    form.down_payment_amount = String(minimumDownPayment.value / 100)
+  }
   form.first_due_date = calculateFirstDueDate(
     settings.value,
     invoice.invoice_date,
@@ -169,20 +171,20 @@ function validateStep1(): boolean {
 function validateStep2(): boolean {
   const downPaymentAmount = toMinor(form.down_payment_amount)
 
+  if (hasRecordedPayment.value) return true
+
   return downPaymentAmount >= minimumDownPayment.value
-    && downPaymentAmount <= form.original_amount
+    && downPaymentAmount <= financedBalance.value
 }
 
 function validateStep3(): boolean {
+  if (!interestTypeOptions.value.includes(form.interest_type)) return false
   if (form.interest_type === 'percentage') {
-    const rate = parsePercentage(form.interest_rate)
+    return Number(form.interest_rate) >= 0
+      && Number(form.interest_rate) <= maximumInterestPercentage.value
+  }
 
-    return rate >= 0 && rate <= maximumInterestPercentage.value
-  }
-  if (form.interest_type === 'fixed') {
-    return toMinor(form.interest_amount) >= 0
-  }
-  return true
+  return form.interest_type !== 'fixed' || toMinor(form.interest_amount) >= 0
 }
 
 function validateStep4(): boolean {
@@ -192,6 +194,9 @@ function validateStep4(): boolean {
     return installmentCount.value > 0
       && installmentCount.value <= maximumInstallmentCount.value
       && !!form.first_due_date
+      && (downPaymentAmountMinor.value === 0
+        || (downPaymentAmountMinor.value === financedTotal.value && installmentCount.value === 1)
+        || (downPaymentAmountMinor.value < financedTotal.value && installmentCount.value > 1))
   }
 
   return (
@@ -202,6 +207,8 @@ function validateStep4(): boolean {
       (installment) => installment.due_date && toMinor(installment.amount) > 0,
     ) &&
     manualScheduleTotal.value === financedTotal.value
+    && (!hasRecordedPayment.value || downPaymentAmountMinor.value === 0
+      || toMinor(manualInstallments.value[0]?.amount || 0) === downPaymentAmountMinor.value)
   )
 }
 
@@ -235,7 +242,9 @@ async function submit(): Promise<void> {
       original_invoice_id: form.original_invoice_id!,
       down_payment_amount: toMinor(form.down_payment_amount),
       interest_type: form.interest_type,
-      interest_rate: form.interest_type === 'percentage' ? Math.round(parsePercentage(form.interest_rate) * 100) : 0,
+      interest_rate: form.interest_type === 'percentage'
+        ? Math.round(Number(form.interest_rate || 0) * 100)
+        : 0,
       interest_amount: form.interest_type === 'fixed' ? toMinor(form.interest_amount) : 0,
       schedule_type: form.schedule_type,
       installment_count: installmentCount.value,
@@ -247,7 +256,6 @@ async function submit(): Promise<void> {
           amount: toMinor(installment.amount),
         }))
         : undefined,
-      invoice_generation_mode: form.invoice_generation_mode,
     }
 
     const plan = await store.createPlan(data)
@@ -263,12 +271,6 @@ function toMinor(amount: string | number): number {
   const parsed = Number(String(amount || 0).replace(/,/g, ''))
 
   return Number.isFinite(parsed) ? Math.round(parsed * 100) : 0
-}
-
-function parsePercentage(rate: string | number): number {
-  const parsed = Number(String(rate || 0).replace(/,/g, ''))
-
-  return Number.isFinite(parsed) ? parsed : 0
 }
 
 function toCount(value: string | number): number {
@@ -316,16 +318,23 @@ function distributeManualInstallments(): void {
     return
   }
 
-  const baseAmount = Math.floor(financedTotal.value / count)
-  let allocated = 0
+  const initialPayment = hasRecordedPayment.value ? 0 : downPaymentAmountMinor.value
+  const remainingCount = initialPayment > 0 ? count - 1 : count
+  const remainingAmount = financedTotal.value - initialPayment
+  const baseAmount = remainingCount > 0 ? Math.floor(remainingAmount / remainingCount) : 0
+  let allocated = initialPayment
 
   manualInstallments.value.forEach((installment, index) => {
-    const amount = index === count - 1
-      ? financedTotal.value - allocated
-      : baseAmount
+    const amount = index === 0 && initialPayment > 0
+      ? initialPayment
+      : index === count - 1
+        ? financedTotal.value - allocated
+        : baseAmount
 
     installment.amount = String(amount / 100)
-    allocated += amount
+    if (!(index === 0 && initialPayment > 0)) {
+      allocated += amount
+    }
   })
 }
 
@@ -369,7 +378,6 @@ onMounted(async () => {
     form.schedule_type = settings.value.default_schedule_mode
     form.frequency = settings.value.default_frequency
     form.interest_type = settings.value.default_interest_type
-    form.invoice_generation_mode = settings.value.default_invoice_relationship
     form.installment_count = Math.min(
       settings.value.default_installment_count,
       settings.value.maximum_installment_count,
@@ -480,81 +488,88 @@ watch(
 
         <section v-if="step === 2" class="space-y-4">
           <div>
-            <h3 class="text-base font-semibold text-heading">Configure down payment</h3>
-            <p class="mt-1 text-sm text-muted">Enter the initial amount paid against the original invoice.</p>
+            <h3 class="text-base font-semibold text-heading">Source invoice balance</h3>
+            <p class="mt-1 text-sm text-muted">Payment plan installments settle the selected source invoice directly.</p>
           </div>
 
           <BaseInputGrid>
             <BaseInputGroup label="Original amount">
               <BaseInput :model-value="formatMoney(form.original_amount)" disabled />
             </BaseInputGroup>
-            <BaseInputGroup label="Down payment" required>
+            <BaseInputGroup :label="hasRecordedPayment ? 'Already paid on source invoice' : 'Initial payment due'" :required="!hasRecordedPayment">
               <BaseInput
                 v-model="form.down_payment_amount"
                 type="number"
                 min="0"
-                :max="originalAmountMajor"
+                :max="financedBalance / 100"
                 step="0.01"
+                :disabled="hasRecordedPayment"
               />
             </BaseInputGroup>
           </BaseInputGrid>
 
-          <div class="flex items-center justify-between rounded-lg bg-surface-secondary p-4">
-            <span class="text-sm text-body">Financed balance</span>
-            <BaseFormatMoney :amount="financedBalance" class="font-semibold text-heading" />
+          <div class="grid gap-3 rounded-lg bg-surface-secondary p-4 text-sm sm:grid-cols-2">
+            <div class="flex items-center justify-between gap-3">
+              <span class="text-body">Already paid</span>
+              <BaseFormatMoney :amount="alreadyPaidAmount" class="font-semibold text-heading" />
+            </div>
+            <div class="flex items-center justify-between gap-3">
+              <span class="text-body">Outstanding to finance</span>
+              <BaseFormatMoney :amount="financedBalance" class="font-semibold text-heading" />
+            </div>
           </div>
         </section>
 
         <section v-if="step === 3" class="space-y-4">
           <div>
-            <h3 class="text-base font-semibold text-heading">Configure interest</h3>
-            <p class="mt-1 text-sm text-muted">Choose how interest applies to the financed balance.</p>
+            <h3 class="text-base font-semibold text-heading">Interest</h3>
+            <p class="mt-1 text-sm text-muted">Principal is allocated to the source invoice. Interest is recorded as a linked payment-plan charge.</p>
           </div>
 
-          <div class="space-y-4">
-            <BaseRadio v-if="interestTypeOptions.includes('none')" id="interest-none" v-model="form.interest_type" name="interest" value="none" label="None" />
-            <div class="flex flex-wrap items-end gap-3">
-              <BaseRadio
-                v-if="interestTypeOptions.includes('percentage')"
-                id="interest-percentage"
-                v-model="form.interest_type"
-                name="interest"
-                value="percentage"
-                label="Percentage"
-              />
-              <BaseInputGroup v-if="form.interest_type === 'percentage'" label="Rate (%)">
-                <BaseInput
-                  v-model="form.interest_rate"
-                  type="number"
-                  min="0"
-                  :max="maximumInterestPercentage"
-                  step="0.01"
-                  inline-addon="%"
-                />
-              </BaseInputGroup>
-            </div>
-            <div class="flex flex-wrap items-end gap-3">
-              <BaseRadio
-                v-if="interestTypeOptions.includes('fixed')"
-                id="interest-fixed"
-                v-model="form.interest_type"
-                name="interest"
-                value="fixed"
-                label="Fixed amount"
-              />
-              <BaseInputGroup v-if="form.interest_type === 'fixed'" label="Interest amount">
-                <BaseInput v-model="form.interest_amount" type="number" min="0" step="0.01" />
-              </BaseInputGroup>
-            </div>
+          <div class="space-y-3">
+            <BaseRadio
+              v-if="interestTypeOptions.includes('none')"
+              id="interest-none"
+              v-model="form.interest_type"
+              name="interest"
+              value="none"
+              label="No interest"
+            />
+            <BaseRadio
+              v-if="interestTypeOptions.includes('percentage')"
+              id="interest-percentage"
+              v-model="form.interest_type"
+              name="interest"
+              value="percentage"
+              label="Percentage"
+            />
+            <BaseInputGroup v-if="form.interest_type === 'percentage'" label="Interest rate (%)">
+              <BaseInput v-model="form.interest_rate" type="number" min="0" :max="maximumInterestPercentage" step="0.01" />
+            </BaseInputGroup>
+            <BaseRadio
+              v-if="interestTypeOptions.includes('fixed')"
+              id="interest-fixed"
+              v-model="form.interest_type"
+              name="interest"
+              value="fixed"
+              label="Fixed amount"
+            />
+            <BaseInputGroup v-if="form.interest_type === 'fixed'" label="Interest amount">
+              <BaseInput v-model="form.interest_amount" type="number" min="0" step="0.01" />
+            </BaseInputGroup>
           </div>
 
-          <div class="space-y-2 rounded-lg bg-surface-secondary p-4">
-            <div class="flex justify-between text-sm">
-              <span class="text-body">Interest amount</span>
+          <div class="space-y-2 rounded-lg bg-surface-secondary p-4 text-sm">
+            <div class="flex justify-between">
+              <span class="text-body">Principal</span>
+              <BaseFormatMoney :amount="financedBalance" class="font-semibold text-heading" />
+            </div>
+            <div class="flex justify-between">
+              <span class="text-body">Interest</span>
               <BaseFormatMoney :amount="interestAmount" class="font-semibold text-heading" />
             </div>
-            <div class="flex justify-between text-sm">
-              <span class="text-body">Financed total</span>
+            <div class="flex justify-between border-t border-line-default pt-2">
+              <span class="font-medium text-heading">Plan total</span>
               <BaseFormatMoney :amount="financedTotal" class="font-semibold text-primary-500" />
             </div>
           </div>
@@ -686,28 +701,6 @@ watch(
           </div>
         </section>
 
-        <section v-if="step === 4" class="space-y-3 border-t border-line-default pt-6">
-          <h3 class="text-base font-semibold text-heading">Generated invoice relationship</h3>
-          <BaseRadio
-            v-if="relationshipModeOptions.includes('child')"
-            id="invoice-generation-child"
-            v-model="form.invoice_generation_mode"
-            name="invoice-generation-mode"
-            value="child"
-            label="Child invoice of parent"
-          />
-          <p class="ml-7 text-sm text-muted">Recommended. Links each generated invoice to the selected parent through the Payment Plan.</p>
-          <BaseRadio
-            v-if="relationshipModeOptions.includes('independent')"
-            id="invoice-generation-independent"
-            v-model="form.invoice_generation_mode"
-            name="invoice-generation-mode"
-            value="independent"
-            label="Independent invoice"
-          />
-          <p class="ml-7 text-sm text-muted">Creates a standalone invoice without a parent invoice link.</p>
-        </section>
-
         <section v-if="step === 5" class="space-y-4">
           <div>
             <h3 class="text-base font-semibold text-heading">Preview and confirm</h3>
@@ -728,12 +721,12 @@ watch(
               <dd class="font-medium text-heading"><BaseFormatMoney :amount="form.original_amount" /></dd>
             </div>
             <div class="flex justify-between gap-4 px-4 py-3 text-sm">
-              <dt class="text-muted">Down payment</dt>
+              <dt class="text-muted">{{ hasRecordedPayment ? 'Already paid' : 'Initial payment due' }}</dt>
               <dd class="font-medium text-heading"><BaseFormatMoney :amount="downPaymentAmountMinor" /></dd>
             </div>
             <div class="flex justify-between gap-4 px-4 py-3 text-sm">
-              <dt class="text-muted">Interest</dt>
-              <dd class="font-medium text-heading"><BaseFormatMoney :amount="interestAmount" /></dd>
+              <dt class="text-muted">Outstanding to finance</dt>
+              <dd class="font-medium text-heading"><BaseFormatMoney :amount="financedBalance" /></dd>
             </div>
             <div class="flex justify-between gap-4 border-t border-line-default px-4 py-3 text-sm">
               <dt class="font-medium text-body">Financed total</dt>

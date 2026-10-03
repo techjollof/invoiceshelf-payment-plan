@@ -142,6 +142,7 @@ final class CustomerPortalPaymentPlanController extends Controller
         if ($showBreakdown) {
             $data['breakdown'] = [
                 'original_amount' => (int) $plan->original_amount,
+                'already_paid_amount' => (int) $plan->already_paid_amount,
                 'down_payment_amount' => (int) $plan->down_payment_amount,
                 'financed_amount' => (int) $plan->financed_amount,
                 'interest_type' => $plan->interest_type,

@@ -50,7 +50,7 @@ export interface PaymentPlan {
     reschedule_installments: boolean;
     recalculate_schedule: boolean;
     generate_invoice: boolean;
-    record_payment: boolean;
+    reconcile: boolean;
     view_history: boolean;
   };
   activities: Array<{

@@ -66,9 +66,6 @@ const interestOptions = computed(() => {
 const scheduleModeOptions = computed(
   () => paymentPlanSettings()?.allowed_schedule_modes ?? ['automatic', 'manual'],
 )
-const relationshipModeOptions = computed(
-  () => paymentPlanSettings()?.allowed_invoice_relationship_modes ?? ['child', 'independent'],
-)
 
 const canCreate = computed<boolean>(() =>
   !props.context.isEdit()
@@ -487,30 +484,7 @@ onBeforeUnmount(resetInvoiceCreatePaymentPlanState)
         </div>
       </div>
 
-      <div class="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
-        <div class="rounded-lg border border-line-light p-4">
-          <h3 class="text-sm font-semibold text-heading">Generated invoice relationship</h3>
-          <div class="mt-3 flex flex-wrap gap-x-5 gap-y-3">
-            <BaseRadio
-              v-if="relationshipModeOptions.includes('child')"
-              id="invoice-create-generation-child"
-              v-model="state.invoiceGenerationMode"
-              name="invoice-create-generation-mode"
-              value="child"
-              label="Child invoice of parent"
-            />
-            <BaseRadio
-              v-if="relationshipModeOptions.includes('independent')"
-              id="invoice-create-generation-independent"
-              v-model="state.invoiceGenerationMode"
-              name="invoice-create-generation-mode"
-              value="independent"
-              label="Independent invoice"
-            />
-          </div>
-        </div>
-
-        <div class="grid gap-2 text-sm sm:grid-cols-3">
+      <div class="grid gap-2 text-sm sm:grid-cols-3">
           <div class="rounded-lg border border-line-light bg-surface-secondary p-3">
             <div class="text-subtle">Financed amount</div>
             <div class="font-semibold text-heading">{{ formatMoney(financedAmount) }}</div>
@@ -531,7 +505,6 @@ onBeforeUnmount(resetInvoiceCreatePaymentPlanState)
               }}
             </div>
           </div>
-        </div>
       </div>
     </div>
   </section>
