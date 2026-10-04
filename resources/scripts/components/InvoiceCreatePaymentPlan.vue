@@ -31,6 +31,7 @@ const allFrequencyOptions: Array<{ id: PaymentPlanFrequency; label: string }> = 
   { id: 'biweekly', label: 'Bi-weekly' },
   { id: 'monthly', label: 'Monthly' },
   { id: 'quarterly', label: 'Quarterly' },
+  { id: 'days', label: 'Every N days' },
 ]
 const frequencyOptions = computed(() => {
   const allowed = paymentPlanSettings()?.allowed_frequencies
@@ -38,6 +39,17 @@ const frequencyOptions = computed(() => {
   return allowed?.length
     ? allFrequencyOptions.filter((option) => allowed.includes(option.id))
     : allFrequencyOptions
+})
+const invoiceRelationshipOptions = computed(() => {
+  const allowed = paymentPlanSettings()?.allowed_invoice_relationship_modes
+  const options = [
+    { id: 'child' as const, label: 'Child invoice of parent' },
+    { id: 'independent' as const, label: 'Independent invoice' },
+  ]
+
+  return allowed?.length
+    ? options.filter((option) => allowed.includes(option.id))
+    : options
 })
 const maximumInterestPercentage = computed(
   () => paymentPlanSettings()?.maximum_interest_percentage ?? 100,
@@ -155,6 +167,9 @@ function manualDueDate(index: number): string {
   if (state.frequency === 'biweekly') date.setDate(date.getDate() + index * 14)
   if (state.frequency === 'monthly') date.setMonth(date.getMonth() + index)
   if (state.frequency === 'quarterly') date.setMonth(date.getMonth() + index * 3)
+  if (state.frequency === 'days') {
+    date.setDate(date.getDate() + index * Math.max(1, Number(state.frequencyIntervalDays) || 1))
+  }
 
   return formatDateInput(date)
 }
@@ -227,7 +242,7 @@ watch(
 )
 
 watch(
-  () => [state.frequency, state.firstDueDate] as const,
+  () => [state.frequency, state.frequencyIntervalDays, state.firstDueDate] as const,
   () => {
     if (state.scheduleType === 'manual') {
       syncManualInstallments(true, false)
@@ -376,10 +391,21 @@ onBeforeUnmount(resetInvoiceCreatePaymentPlanState)
           </div>
         </div>
 
+        <div class="mt-4 max-w-md">
+          <BaseInputGroup label="Invoice relationship">
+            <BaseSelectInput
+              v-model="state.invoiceGenerationMode"
+              :options="invoiceRelationshipOptions"
+              value-prop="id"
+              label-key="label"
+            />
+          </BaseInputGroup>
+        </div>
+
         <div class="mt-4">
           <div
             v-if="state.scheduleType === 'automatic'"
-            class="grid gap-3 md:grid-cols-3"
+            class="grid gap-3 md:grid-cols-4"
           >
             <BaseInputGroup label="Installments">
               <BaseInput
@@ -398,6 +424,15 @@ onBeforeUnmount(resetInvoiceCreatePaymentPlanState)
                 label-key="label"
               />
             </BaseInputGroup>
+            <BaseInputGroup v-if="state.frequency === 'days'" label="Days between installments" required>
+              <BaseInput
+                v-model="state.frequencyIntervalDays"
+                type="number"
+                min="1"
+                max="3650"
+                step="1"
+              />
+            </BaseInputGroup>
             <BaseInputGroup label="First due date">
               <BaseInput
                 v-model="state.firstDueDate"
@@ -411,7 +446,7 @@ onBeforeUnmount(resetInvoiceCreatePaymentPlanState)
             v-if="state.scheduleType === 'manual'"
             class="space-y-3"
           >
-            <div class="grid gap-3 md:grid-cols-3">
+            <div class="grid gap-3 md:grid-cols-4">
               <BaseInputGroup label="Installments">
                 <BaseInput
                   v-model="state.installmentCount"
@@ -427,6 +462,15 @@ onBeforeUnmount(resetInvoiceCreatePaymentPlanState)
                   :options="frequencyOptions"
                   value-prop="id"
                   label-key="label"
+                />
+              </BaseInputGroup>
+              <BaseInputGroup v-if="state.frequency === 'days'" label="Days between installments" required>
+                <BaseInput
+                  v-model="state.frequencyIntervalDays"
+                  type="number"
+                  min="1"
+                  max="3650"
+                  step="1"
                 />
               </BaseInputGroup>
               <BaseInputGroup label="First due date">

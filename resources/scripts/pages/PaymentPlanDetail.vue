@@ -102,6 +102,16 @@ function statusLabel(status: string): string {
   return status.replace('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase())
 }
 
+function frequencyLabel(): string {
+  if (!plan.value?.frequency) return '-'
+
+  if (plan.value.frequency === 'days') {
+    return `Every ${plan.value.frequency_interval_days ?? 30} days`
+  }
+
+  return statusLabel(plan.value.frequency)
+}
+
 function statusClass(status: string): string {
   const classes: Record<string, string> = {
     draft: 'bg-surface-muted text-muted',
@@ -686,7 +696,7 @@ onMounted(() => {
             </div>
             <div v-if="plan.frequency" class="flex justify-between gap-4 py-3 text-sm">
               <dt class="text-muted">Frequency</dt>
-              <dd class="capitalize text-body">{{ plan.frequency }}</dd>
+              <dd class="text-body">{{ frequencyLabel() }}</dd>
             </div>
             <div class="flex justify-between gap-4 py-3 text-sm">
               <dt class="text-muted">Invoice relationship</dt>

@@ -91,11 +91,18 @@ export function registerPaymentPlanInvoiceExtensions(
               )
               : 0,
             schedule_type: invoiceCreatePaymentPlanState.scheduleType,
+            invoice_generation_mode: invoiceCreatePaymentPlanState.invoiceGenerationMode,
             installment_count: Math.max(
               1,
               Math.trunc(Number(invoiceCreatePaymentPlanState.installmentCount) || 1),
             ),
             frequency: invoiceCreatePaymentPlanState.frequency,
+            frequency_interval_days: invoiceCreatePaymentPlanState.frequency === 'days'
+              ? Math.max(
+                1,
+                Math.trunc(Number(invoiceCreatePaymentPlanState.frequencyIntervalDays) || 1),
+              )
+              : undefined,
             first_due_date: invoiceCreatePaymentPlanState.scheduleType === 'manual'
               ? invoiceCreatePaymentPlanState.manualInstallments[0]?.dueDate
                 ?? invoiceCreatePaymentPlanState.firstDueDate

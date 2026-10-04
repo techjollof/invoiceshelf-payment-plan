@@ -126,6 +126,9 @@ class PaymentPlanController extends Controller
             invoiceGenerationMode: $data['invoice_generation_mode'] ?? $settings['default_invoice_relationship'],
             installmentCount: $data['installment_count'] ?? $settings['default_installment_count'],
             frequency: $data['frequency'] ?? $settings['default_frequency'],
+            frequencyIntervalDays: isset($data['frequency_interval_days'])
+                ? (int) $data['frequency_interval_days']
+                : (int) $settings['default_frequency_interval_days'],
             firstDueDate: $data['first_due_date'] ?? null,
             lastDueDate: null,
             installments: $data['installments'] ?? [],
@@ -182,6 +185,9 @@ class PaymentPlanController extends Controller
             invoiceGenerationMode: $data['invoice_generation_mode'] ?? $paymentPlan->invoice_generation_mode,
             installmentCount: $data['installment_count'] ?? $paymentPlan->installment_count,
             frequency: $data['frequency'] ?? $paymentPlan->frequency,
+            frequencyIntervalDays: array_key_exists('frequency_interval_days', $data)
+                ? (int) $data['frequency_interval_days']
+                : $paymentPlan->frequency_interval_days,
             firstDueDate: $data['first_due_date'] ?? $paymentPlan->first_due_date?->format('Y-m-d'),
             lastDueDate: $paymentPlan->last_due_date?->format('Y-m-d'),
             installments: $installments,

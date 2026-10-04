@@ -38,6 +38,12 @@ final class PaymentPlanSettingsSchema
                         )),
                         self::switch('auto_distribute_manual_installments', 'Auto-distribute manual installments', $defaults),
                         self::select('default_frequency', 'Default frequency', $defaults, self::frequencyOptions()),
+                        self::number(
+                            'default_frequency_interval_days',
+                            'Default days between installments',
+                            $defaults,
+                            ['required', 'integer', 'min:1', 'max:3650'],
+                        ),
                         self::number('default_installment_count', 'Default installment count', $defaults, ['required', 'integer', 'min:1', 'max:1000']),
                         self::select('default_first_due_date_rule', 'First due date', $defaults, [
                             'today' => 'Today',
@@ -265,6 +271,7 @@ final class PaymentPlanSettingsSchema
             'biweekly' => 'Bi-weekly',
             'monthly' => 'Monthly',
             'quarterly' => 'Quarterly',
+            'days' => 'Every N days',
         ];
     }
 

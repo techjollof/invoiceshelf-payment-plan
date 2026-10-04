@@ -170,6 +170,57 @@ class PaymentPlanApiTest extends TestCase
         $this->assertCount(30, $plan->installments);
     }
 
+    public function test_create_payment_plan_with_every_n_days_frequency(): void
+    {
+        $this->setUpTestData();
+        $response = $this->withHeader('company', (string) $this->company->id)
+            ->postJson('/api/v1/payment-plans', [
+                'original_invoice_id' => $this->invoice->id,
+                'down_payment_amount' => 0,
+                'interest_type' => 'none',
+                'interest_rate' => 0,
+                'schedule_type' => 'automatic',
+                'installment_count' => 3,
+                'frequency' => 'days',
+                'frequency_interval_days' => 10,
+                'first_due_date' => '2026-10-01',
+            ]);
+
+        $response->assertCreated()
+            ->assertJsonPath('data.frequency', 'days')
+            ->assertJsonPath('data.frequency_interval_days', 10);
+
+        $plan = PaymentPlan::query()
+            ->with(['installments' => fn ($query) => $query->orderBy('installment_number')])
+            ->findOrFail($response->json('data.id'));
+
+        $this->assertSame(
+            ['2026-10-01', '2026-10-11', '2026-10-21'],
+            $plan->installments->pluck('due_date')->map(
+                static fn ($date): string => $date->format('Y-m-d'),
+            )->all(),
+        );
+    }
+
+    public function test_days_frequency_requires_an_interval(): void
+    {
+        $this->setUpTestData();
+
+        $this->withHeader('company', (string) $this->company->id)
+            ->postJson('/api/v1/payment-plans', [
+                'original_invoice_id' => $this->invoice->id,
+                'down_payment_amount' => 0,
+                'interest_type' => 'none',
+                'interest_rate' => 0,
+                'schedule_type' => 'automatic',
+                'installment_count' => 3,
+                'frequency' => 'days',
+                'first_due_date' => '2026-10-01',
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('frequency_interval_days');
+    }
+
     public function test_create_payment_plan_with_fixed_interest(): void
     {
         $this->setUpTestData();
@@ -1448,6 +1499,8 @@ class PaymentPlanApiTest extends TestCase
             ->assertJsonPath('data.default_schedule_mode', 'automatic')
             ->assertJsonPath('data.auto_distribute_manual_installments', true)
             ->assertJsonPath('data.default_frequency', 'monthly')
+            ->assertJsonPath('data.default_frequency_interval_days', 30)
+            ->assertJsonPath('data.allowed_frequencies', ['weekly', 'biweekly', 'monthly', 'quarterly', 'days'])
             ->assertJsonPath('data.maximum_installment_count', 36)
             ->assertJsonPath('data.allowed_parent_invoice_statuses', ['SENT', 'VIEWED', 'PARTIALLY_PAID'])
             ->assertJsonPath('data.default_generated_invoice_status', 'sent')
@@ -1651,6 +1704,7 @@ class PaymentPlanApiTest extends TestCase
             scheduleType: $plan->schedule_type,
             installmentCount: $plan->installment_count,
             frequency: $plan->frequency,
+            frequencyIntervalDays: $plan->frequency_interval_days,
             firstDueDate: $plan->first_due_date->format('Y-m-d'),
             lastDueDate: $plan->last_due_date->format('Y-m-d'),
             invoiceGenerationMode: PaymentPlan::INVOICE_GENERATION_INDEPENDENT,
@@ -1938,8 +1992,9 @@ class PaymentPlanApiTest extends TestCase
             'allowed_schedule_modes' => ['automatic', 'manual'],
             'allowed_invoice_relationship_modes' => ['child', 'independent'],
             'allowed_interest_types' => ['none', 'percentage', 'fixed'],
-            'allowed_frequencies' => ['weekly', 'biweekly', 'monthly', 'quarterly'],
+            'allowed_frequencies' => ['weekly', 'biweekly', 'monthly', 'quarterly', 'days'],
             'default_frequency' => 'monthly',
+            'default_frequency_interval_days' => 30,
             'default_installment_count' => 12,
             'default_first_due_date_rule' => 'invoice_due_date',
             'default_first_due_date_days' => 0,

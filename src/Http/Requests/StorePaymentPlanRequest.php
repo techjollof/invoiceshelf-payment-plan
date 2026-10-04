@@ -9,6 +9,7 @@ use Illuminate\Validation\Rule;
 use Modules\PaymentPlan\Contracts\Host\InvoiceReader;
 use Modules\PaymentPlan\Models\PaymentPlan;
 use Modules\PaymentPlan\Services\PaymentPlanEligibilityService;
+use Modules\PaymentPlan\Services\PaymentPlanScheduleService;
 use Modules\PaymentPlan\Services\PaymentPlanSettingsService;
 
 class StorePaymentPlanRequest extends FormRequest
@@ -37,6 +38,12 @@ class StorePaymentPlanRequest extends FormRequest
             ],
             'installment_count' => ['sometimes', 'integer', 'min:1', 'max:'.(int) $settings['maximum_installment_count']],
             'frequency' => ['nullable', 'string', Rule::in($settings['allowed_frequencies'])],
+            'frequency_interval_days' => [
+                'nullable',
+                'integer',
+                'min:1',
+                'max:'.PaymentPlanScheduleService::MAX_FREQUENCY_INTERVAL_DAYS,
+            ],
             'first_due_date' => ['nullable', 'date'],
             'installments' => ['nullable', 'array'],
             'installments.*.due_date' => ['required_with:installments', 'date'],
@@ -70,6 +77,8 @@ class StorePaymentPlanRequest extends FormRequest
             $initialPayment = (int) $this->input('down_payment_amount');
             $scheduleType = $this->input('schedule_type', $settings['default_schedule_mode']);
             $installmentCount = (int) $this->input('installment_count', $settings['default_installment_count']);
+            $frequency = $this->input('frequency', $settings['default_frequency']);
+            $frequencyIntervalDays = $this->input('frequency_interval_days');
             $interestType = $this->input('interest_type', $settings['default_interest_type']);
             $interestRate = (int) $this->input('interest_rate', 0);
             $interestAmount = $interestType === PaymentPlan::INTEREST_PERCENTAGE
@@ -111,8 +120,21 @@ class StorePaymentPlanRequest extends FormRequest
                 $validator->errors()->add('installment_count', 'At least one installment is required when there is an outstanding balance.');
             }
 
-            if (! $this->input('frequency', $settings['default_frequency'])) {
+            if (! $frequency) {
                 $validator->errors()->add('frequency', 'Frequency is required when there is an outstanding balance.');
+            }
+
+            if (
+                $frequency === PaymentPlanScheduleService::FREQUENCY_DAYS
+                && (! is_numeric($frequencyIntervalDays)
+                    || (int) $frequencyIntervalDays < 1
+                    || (int) $frequencyIntervalDays > PaymentPlanScheduleService::MAX_FREQUENCY_INTERVAL_DAYS)
+            ) {
+                $validator->errors()->add(
+                    'frequency_interval_days',
+                    'A days frequency requires an interval between 1 and '
+                    .PaymentPlanScheduleService::MAX_FREQUENCY_INTERVAL_DAYS.' days.',
+                );
             }
 
             if ($scheduleType === PaymentPlan::SCHEDULE_AUTOMATIC) {

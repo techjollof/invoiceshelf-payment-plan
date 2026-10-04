@@ -11,7 +11,7 @@ final class PaymentPlanSettingsService
 {
     public const PREFIX = 'module.payment-plan.';
 
-    public const FREQUENCIES = ['weekly', 'biweekly', 'monthly', 'quarterly'];
+    public const FREQUENCIES = ['weekly', 'biweekly', 'monthly', 'quarterly', 'days'];
 
     public const PARENT_STATUSES = ['SENT', 'VIEWED', 'PARTIALLY_PAID'];
 
@@ -45,6 +45,7 @@ final class PaymentPlanSettingsService
         'allowed_invoice_relationship_modes' => self::INVOICE_RELATIONSHIP_MODES,
         'allowed_frequencies' => self::FREQUENCIES,
         'default_frequency' => 'monthly',
+        'default_frequency_interval_days' => 30,
         'default_installment_count' => 12,
         'default_first_due_date_rule' => 'invoice_due_date',
         'default_first_due_date_days' => 0,
@@ -163,6 +164,11 @@ final class PaymentPlanSettingsService
         if (! in_array($values['default_frequency'], $values['allowed_frequencies'], true)) {
             $values['default_frequency'] = $values['allowed_frequencies'][0];
         }
+
+        $values['default_frequency_interval_days'] = min(
+            max(1, (int) $values['default_frequency_interval_days']),
+            3650,
+        );
 
         if (! in_array($values['default_schedule_mode'], $values['allowed_schedule_modes'], true)) {
             $values['default_schedule_mode'] = $values['allowed_schedule_modes'][0];

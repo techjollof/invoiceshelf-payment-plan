@@ -26,8 +26,9 @@ const form = reactive<PaymentPlanSettings>({
   auto_distribute_manual_installments: true,
   allowed_schedule_modes: ['automatic', 'manual'],
   allowed_invoice_relationship_modes: ['child', 'independent'],
-  allowed_frequencies: ['weekly', 'biweekly', 'monthly', 'quarterly'],
+  allowed_frequencies: ['weekly', 'biweekly', 'monthly', 'quarterly', 'days'],
   default_frequency: 'monthly',
+  default_frequency_interval_days: 30,
   default_installment_count: 12,
   default_first_due_date_rule: 'invoice_due_date',
   default_first_due_date_days: 0,
@@ -81,6 +82,7 @@ const frequencyOptions: Array<{ id: PaymentPlanFrequency; label: string }> = [
   { id: 'biweekly', label: 'Bi-weekly' },
   { id: 'monthly', label: 'Monthly' },
   { id: 'quarterly', label: 'Quarterly' },
+  { id: 'days', label: 'Every N days' },
 ]
 
 const parentInvoiceStatusOptions: Array<{ id: ParentInvoiceStatus; label: string }> = [
@@ -126,12 +128,10 @@ async function load(): Promise<void> {
   error.value = null
 
   try {
-    const [settings] = await Promise.all([
-      paymentPlanApi.getSettings(),
-      loadPaymentPlanCurrency(),
-    ])
+    const settings = await paymentPlanApi.getSettings()
     Object.assign(form, settings)
     setPaymentPlanSettings(settings)
+    void loadPaymentPlanCurrency().catch(() => undefined)
   } catch {
     error.value = 'Unable to load Payment Plan settings.'
   } finally {
@@ -212,6 +212,9 @@ onMounted(load)
           </BaseInputGroup>
           <BaseInputGroup label="Default frequency">
             <BaseSelectInput v-model="form.default_frequency" :options="defaultFrequencyOptions" value-prop="id" label-key="label" />
+          </BaseInputGroup>
+          <BaseInputGroup v-if="form.default_frequency === 'days'" label="Days between installments">
+            <BaseInput v-model="form.default_frequency_interval_days" type="number" min="1" max="3650" step="1" />
           </BaseInputGroup>
           <BaseInputGroup label="Default installment count">
             <BaseInput v-model="form.default_installment_count" type="number" min="1" :max="form.maximum_installment_count" />

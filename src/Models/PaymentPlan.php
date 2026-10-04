@@ -35,6 +35,7 @@ class PaymentPlan extends Model
         'overdue_penalty_max_amount' => 'integer',
         'overdue_grace_period_days' => 'integer',
         'installment_count' => 'integer',
+        'frequency_interval_days' => 'integer',
         'first_due_date' => 'date',
         'last_due_date' => 'date',
         'confirmed_at' => 'datetime',

@@ -109,6 +109,10 @@ export interface PaymentPlanExtensionApi {
     props?: Record<string, unknown>
     visible?: () => boolean
   }) => () => void
+  on?: (
+    event: 'company:changing',
+    listener: (payload: { previousCompanyId: number | null; companyId: number | null }) => void,
+  ) => () => void
   notify(
     type: 'success' | 'error' | 'warning' | 'info',
     message: string,

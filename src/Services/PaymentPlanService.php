@@ -101,6 +101,7 @@ class PaymentPlanService
                     $data->frequency,
                     $firstDueDateInput,
                     $downPaymentAmount,
+                    $data->frequencyIntervalDays,
                 );
             } elseif ($data->scheduleType === PaymentPlan::SCHEDULE_MANUAL && $financedTotal > 0) {
                 $this->scheduleService->validateManualSchedule($data->installments, $financedTotal);
@@ -152,6 +153,9 @@ class PaymentPlanService
                 'reconciliation_reason' => null,
                 'installment_count' => $installmentCount,
                 'frequency' => $financedTotal > 0 ? $data->frequency : null,
+                'frequency_interval_days' => $financedTotal > 0 && $data->frequency === PaymentPlanScheduleService::FREQUENCY_DAYS
+                    ? $data->frequencyIntervalDays
+                    : null,
                 'first_due_date' => $firstDueDate,
                 'last_due_date' => $financedTotal > 0 ? ($this->lastDueDate($schedule) ?? $data->lastDueDate) : null,
             ]);
@@ -406,6 +410,7 @@ class PaymentPlanService
                 (string) $plan->frequency,
                 $plan->first_due_date?->format('Y-m-d') ?? now()->toDateString(),
                 (int) $plan->down_payment_amount,
+                $plan->frequency_interval_days,
             );
 
             $plan->installments()->delete();
@@ -536,6 +541,10 @@ class PaymentPlanService
             $plan->invoice_generation_mode = $data->invoiceGenerationMode;
             $plan->installment_count = $installmentCount;
             $plan->frequency = $financedTotal > 0 ? $data->frequency : null;
+            $plan->frequency_interval_days = $financedTotal > 0
+                && $data->frequency === PaymentPlanScheduleService::FREQUENCY_DAYS
+                ? $data->frequencyIntervalDays
+                : null;
             $schedule = [];
 
             if ($data->scheduleType === PaymentPlan::SCHEDULE_AUTOMATIC && $financedTotal > 0) {
@@ -545,6 +554,7 @@ class PaymentPlanService
                     $data->frequency,
                     $data->firstDueDate,
                     (int) $plan->down_payment_amount,
+                    $data->frequencyIntervalDays,
                 );
             } elseif ($data->scheduleType === PaymentPlan::SCHEDULE_MANUAL && $financedTotal > 0) {
                 $this->scheduleService->validateManualSchedule($data->installments, $financedTotal);
@@ -837,6 +847,7 @@ class PaymentPlanService
                     (string) $plan->frequency,
                     $plan->first_due_date?->format('Y-m-d') ?? now()->toDateString(),
                     (int) $plan->down_payment_amount,
+                    $plan->frequency_interval_days,
                 )
                 : [];
 
@@ -986,6 +997,13 @@ class PaymentPlanService
             || $data->installmentCount !== (int) $existingPlan->installment_count;
         $frequencyChanged = $existingPlan === null
             || $data->frequency !== $existingPlan->frequency;
+        $frequencyIntervalChanged = $existingPlan === null
+            || $data->frequencyIntervalDays !== $existingPlan->frequency_interval_days;
+
+        $this->scheduleService->validateFrequencyInterval(
+            (string) $data->frequency,
+            $data->frequencyIntervalDays,
+        );
 
         $effectiveDownPayment = ($originalAmount - $outstandingAmount) + $data->downPaymentAmount;
 
@@ -1026,6 +1044,14 @@ class PaymentPlanService
             && ! in_array($data->frequency, $settings['allowed_frequencies'], true)
         ) {
             throw new \InvalidArgumentException('The selected frequency is not allowed for this company.');
+        }
+
+        if (
+            $frequencyIntervalChanged
+            && $data->frequency === PaymentPlanScheduleService::FREQUENCY_DAYS
+            && ($data->frequencyIntervalDays === null || $data->frequencyIntervalDays < 1)
+        ) {
+            throw new \InvalidArgumentException('A days frequency requires a positive interval.');
         }
 
         if (

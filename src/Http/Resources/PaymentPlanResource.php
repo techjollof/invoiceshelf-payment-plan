@@ -92,6 +92,7 @@ class PaymentPlanResource extends JsonResource
             'reconciliation' => $reconciliation,
             'installment_count' => $plan->installment_count,
             'frequency' => $plan->frequency,
+            'frequency_interval_days' => $plan->frequency_interval_days,
             'first_due_date' => $plan->first_due_date?->format('Y-m-d'),
             'last_due_date' => $plan->last_due_date?->format('Y-m-d'),
             'confirmed_at' => $plan->confirmed_at?->toISOString(),

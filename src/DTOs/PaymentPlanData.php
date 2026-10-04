@@ -24,6 +24,7 @@ readonly class PaymentPlanData
         public string $scheduleType,
         public int $installmentCount,
         public ?string $frequency,
+        public ?int $frequencyIntervalDays,
         public ?string $firstDueDate,
         public ?string $lastDueDate,
         public string $invoiceGenerationMode = PaymentPlan::INVOICE_GENERATION_CHILD,
@@ -48,6 +49,9 @@ readonly class PaymentPlanData
             scheduleType: $data['schedule_type'],
             installmentCount: $data['installment_count'],
             frequency: $data['frequency'] ?? null,
+            frequencyIntervalDays: isset($data['frequency_interval_days'])
+                ? (int) $data['frequency_interval_days']
+                : null,
             firstDueDate: $data['first_due_date'] ?? null,
             lastDueDate: $data['last_due_date'] ?? null,
             invoiceGenerationMode: $data['invoice_generation_mode'] ?? PaymentPlan::INVOICE_GENERATION_CHILD,
@@ -73,6 +77,7 @@ readonly class PaymentPlanData
             'schedule_type' => $this->scheduleType,
             'installment_count' => $this->installmentCount,
             'frequency' => $this->frequency,
+            'frequency_interval_days' => $this->frequencyIntervalDays,
             'first_due_date' => $this->firstDueDate,
             'last_due_date' => $this->lastDueDate,
             'invoice_generation_mode' => $this->invoiceGenerationMode,

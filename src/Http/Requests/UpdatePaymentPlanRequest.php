@@ -8,6 +8,7 @@ use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Modules\PaymentPlan\Contracts\Host\InvoiceReader;
 use Modules\PaymentPlan\Models\PaymentPlan;
+use Modules\PaymentPlan\Services\PaymentPlanScheduleService;
 use Modules\PaymentPlan\Services\PaymentPlanSettingsService;
 
 class UpdatePaymentPlanRequest extends FormRequest
@@ -35,6 +36,12 @@ class UpdatePaymentPlanRequest extends FormRequest
             ],
             'installment_count' => ['sometimes', 'integer', 'min:1', 'max:'.(int) $settings['maximum_installment_count']],
             'frequency' => ['nullable', 'string', Rule::in($settings['allowed_frequencies'])],
+            'frequency_interval_days' => [
+                'nullable',
+                'integer',
+                'min:1',
+                'max:'.PaymentPlanScheduleService::MAX_FREQUENCY_INTERVAL_DAYS,
+            ],
             'first_due_date' => ['nullable', 'date'],
             'installments' => ['nullable', 'array'],
             'installments.*.due_date' => ['required_with:installments', 'date'],
@@ -103,6 +110,11 @@ class UpdatePaymentPlanRequest extends FormRequest
             $financedTotal = (int) $paymentPlan->plan_principal_amount + $interestAmount;
             $scheduleType = $this->input('schedule_type', $paymentPlan->schedule_type);
             $installmentCount = (int) $this->input('installment_count', $paymentPlan->installment_count);
+            $frequency = $this->input('frequency', $paymentPlan->frequency);
+            $frequencyIntervalDays = $this->input(
+                'frequency_interval_days',
+                $paymentPlan->frequency_interval_days,
+            );
             $installments = $this->input('installments');
 
             if ($scheduleType === PaymentPlan::SCHEDULE_MANUAL && $installments !== null) {
@@ -120,6 +132,19 @@ class UpdatePaymentPlanRequest extends FormRequest
             }
 
             $settings = app(PaymentPlanSettingsService::class)->all((int) $this->header('company'));
+            if (
+                $frequency === PaymentPlanScheduleService::FREQUENCY_DAYS
+                && (! is_numeric($frequencyIntervalDays)
+                    || (int) $frequencyIntervalDays < 1
+                    || (int) $frequencyIntervalDays > PaymentPlanScheduleService::MAX_FREQUENCY_INTERVAL_DAYS)
+            ) {
+                $validator->errors()->add(
+                    'frequency_interval_days',
+                    'A days frequency requires an interval between 1 and '
+                    .PaymentPlanScheduleService::MAX_FREQUENCY_INTERVAL_DAYS.' days.',
+                );
+            }
+
             if (
                 $interestType === PaymentPlan::INTEREST_PERCENTAGE
                 && $interestRate > (int) round((float) $settings['maximum_interest_percentage'] * 100)

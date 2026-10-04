@@ -6,6 +6,7 @@ namespace Modules\PaymentPlan\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Modules\PaymentPlan\Services\PaymentPlanScheduleService;
 use Modules\PaymentPlan\Services\PaymentPlanSettingsService;
 
 final class UpdatePaymentPlanSettingsRequest extends FormRequest
@@ -35,6 +36,12 @@ final class UpdatePaymentPlanSettingsRequest extends FormRequest
             'allowed_frequencies' => ['required', 'array', 'min:1'],
             'allowed_frequencies.*' => ['required', Rule::in(PaymentPlanSettingsService::FREQUENCIES)],
             'default_frequency' => ['required', Rule::in(PaymentPlanSettingsService::FREQUENCIES)],
+            'default_frequency_interval_days' => [
+                'required',
+                'integer',
+                'min:1',
+                'max:'.PaymentPlanScheduleService::MAX_FREQUENCY_INTERVAL_DAYS,
+            ],
             'default_installment_count' => ['required', 'integer', 'min:1', 'max:1000'],
             'default_first_due_date_rule' => [
                 'required',
@@ -113,6 +120,16 @@ final class UpdatePaymentPlanSettingsRequest extends FormRequest
         $validator->after(function ($validator): void {
             if (! in_array($this->input('default_frequency'), $this->input('allowed_frequencies', []), true)) {
                 $validator->errors()->add('default_frequency', 'The default frequency must be one of the allowed frequencies.');
+            }
+
+            if (
+                $this->input('default_frequency') === PaymentPlanScheduleService::FREQUENCY_DAYS
+                && (int) $this->input('default_frequency_interval_days') < 1
+            ) {
+                $validator->errors()->add(
+                    'default_frequency_interval_days',
+                    'A days frequency requires an interval of at least 1 day.',
+                );
             }
 
             foreach ([

@@ -24,7 +24,7 @@ interface InvoiceOption extends Invoice {
   label: string
 }
 
-type Frequency = 'weekly' | 'biweekly' | 'monthly' | 'quarterly'
+type Frequency = 'weekly' | 'biweekly' | 'monthly' | 'quarterly' | 'days'
 type InvoiceGenerationMode = 'child' | 'independent'
 
 const router = paymentPlanRouter()
@@ -53,6 +53,7 @@ const form = reactive({
   invoice_generation_mode: 'child' as InvoiceGenerationMode,
   installment_count: 12,
   frequency: 'monthly' as Frequency,
+  frequency_interval_days: 30,
   first_due_date: getDefaultFirstDueDate(),
 })
 
@@ -66,6 +67,7 @@ const allFrequencyOptions: Array<{ id: Frequency; label: string }> = [
   { id: 'biweekly', label: 'Bi-weekly' },
   { id: 'monthly', label: 'Monthly' },
   { id: 'quarterly', label: 'Quarterly' },
+  { id: 'days', label: 'Every N days' },
 ]
 const allInvoiceRelationshipOptions: Array<{ id: InvoiceGenerationMode; label: string }> = [
   { id: 'child', label: 'Child invoice of parent' },
@@ -228,6 +230,10 @@ function validateStep4(): boolean {
     return installmentCount.value > 0
       && installmentCount.value <= maximumInstallmentCount.value
       && !!form.first_due_date
+      && (form.frequency !== 'days'
+        || (Number.isInteger(Number(form.frequency_interval_days))
+          && Number(form.frequency_interval_days) >= 1
+          && Number(form.frequency_interval_days) <= 3650))
       && (downPaymentAmountMinor.value === 0
         || (downPaymentAmountMinor.value === financedTotal.value && installmentCount.value === 1)
         || (downPaymentAmountMinor.value < financedTotal.value && installmentCount.value > 1))
@@ -236,6 +242,10 @@ function validateStep4(): boolean {
   return (
     installmentCount.value > 0
     && installmentCount.value <= maximumInstallmentCount.value &&
+    (form.frequency !== 'days'
+      || (Number.isInteger(Number(form.frequency_interval_days))
+        && Number(form.frequency_interval_days) >= 1
+        && Number(form.frequency_interval_days) <= 3650)) &&
     manualInstallments.value.length === installmentCount.value &&
     manualInstallments.value.every(
       (installment) => installment.due_date
@@ -293,6 +303,9 @@ async function submit(): Promise<void> {
       invoice_generation_mode: form.invoice_generation_mode,
       installment_count: installmentCount.value,
       frequency: form.frequency,
+      frequency_interval_days: form.frequency === 'days'
+        ? Math.max(1, Math.trunc(Number(form.frequency_interval_days) || 0))
+        : undefined,
       first_due_date: firstDueDate,
       installments: form.schedule_type === 'manual'
         ? manualInstallments.value.map((installment) => ({
@@ -346,6 +359,9 @@ function getManualDueDate(index: number): string {
   if (form.frequency === 'biweekly') date.setDate(date.getDate() + index * 14)
   if (form.frequency === 'monthly') date.setMonth(date.getMonth() + index)
   if (form.frequency === 'quarterly') date.setMonth(date.getMonth() + index * 3)
+  if (form.frequency === 'days') {
+    date.setDate(date.getDate() + index * Math.max(1, Number(form.frequency_interval_days) || 1))
+  }
 
   return formatDateInput(date)
 }
@@ -422,6 +438,7 @@ onMounted(async () => {
     form.schedule_type = settings.value.default_schedule_mode
     form.invoice_generation_mode = settings.value.default_invoice_relationship
     form.frequency = settings.value.default_frequency
+    form.frequency_interval_days = settings.value.default_frequency_interval_days
     form.interest_type = settings.value.default_interest_type
     form.installment_count = Math.min(
       settings.value.default_installment_count,
@@ -451,6 +468,28 @@ watch(
     }
 
     syncManualInstallments(settings.value?.auto_distribute_manual_installments === true)
+  },
+)
+
+watch(
+  () => form.frequency,
+  (frequency) => {
+    if (frequency === 'days' && (!form.frequency_interval_days || form.frequency_interval_days < 1)) {
+      form.frequency_interval_days = settings.value?.default_frequency_interval_days ?? 30
+    }
+
+    if (form.schedule_type === 'manual') {
+      syncManualInstallments(settings.value?.auto_distribute_manual_installments === true)
+    }
+  },
+)
+
+watch(
+  () => form.frequency_interval_days,
+  () => {
+    if (form.schedule_type === 'manual' && form.frequency === 'days') {
+      syncManualInstallments(settings.value?.auto_distribute_manual_installments === true)
+    }
   },
 )
 
@@ -677,6 +716,15 @@ watch(
                   label-key="label"
                 />
               </BaseInputGroup>
+              <BaseInputGroup v-if="form.frequency === 'days'" label="Days between installments" required>
+                <BaseInput
+                  v-model="form.frequency_interval_days"
+                  type="number"
+                  min="1"
+                  max="3650"
+                  step="1"
+                />
+              </BaseInputGroup>
               <BaseInputGroup label="First due date" required>
                 <BaseInput v-model="form.first_due_date" type="date" />
               </BaseInputGroup>
@@ -713,6 +761,15 @@ watch(
                   :options="frequencyOptions"
                   value-prop="id"
                   label-key="label"
+                />
+              </BaseInputGroup>
+              <BaseInputGroup v-if="form.frequency === 'days'" label="Days between installments" required>
+                <BaseInput
+                  v-model="form.frequency_interval_days"
+                  type="number"
+                  min="1"
+                  max="3650"
+                  step="1"
                 />
               </BaseInputGroup>
               <BaseInputGroup label="First due date" required>
@@ -823,7 +880,7 @@ watch(
             <div class="flex justify-between gap-4 px-4 py-3 text-sm">
               <dt class="text-muted">Schedule</dt>
               <dd class="font-medium capitalize text-heading">
-                {{ form.schedule_type }} ({{ form.frequency }})
+                {{ form.schedule_type }} ({{ form.frequency === 'days' ? `Every ${form.frequency_interval_days} days` : form.frequency }})
               </dd>
             </div>
             <div class="flex justify-between gap-4 px-4 py-3 text-sm">

@@ -30,6 +30,7 @@ export interface PaymentPlan {
   invoice_generation_mode: 'child' | 'independent';
   installment_count: number;
   frequency: string | null;
+  frequency_interval_days: number | null;
   first_due_date: string | null;
   last_due_date: string | null;
   confirmed_at: string | null;
@@ -128,7 +129,7 @@ export interface Invoice {
   currency?: InvoiceCurrency
 }
 
-export type PaymentPlanFrequency = 'weekly' | 'biweekly' | 'monthly' | 'quarterly'
+export type PaymentPlanFrequency = 'weekly' | 'biweekly' | 'monthly' | 'quarterly' | 'days'
 
 export interface PaymentPlanSettings {
   enable_payment_plans: boolean
@@ -140,6 +141,7 @@ export interface PaymentPlanSettings {
   allowed_interest_types: Array<'none' | 'percentage' | 'fixed'>
   allowed_frequencies: PaymentPlanFrequency[]
   default_frequency: PaymentPlanFrequency
+  default_frequency_interval_days: number
   default_installment_count: number
   default_first_due_date_rule: 'today' | 'invoice_due_date' | 'days_after_confirmation' | 'days_after_invoice_date'
   default_first_due_date_days: number
@@ -240,7 +242,8 @@ export interface CreatePaymentPlanData {
   interest_amount?: number;
   schedule_type: 'automatic' | 'manual';
   installment_count: number;
-  frequency?: string;
+  frequency?: PaymentPlanFrequency;
+  frequency_interval_days?: number;
   first_due_date?: string;
   invoice_generation_mode?: 'child' | 'independent';
   installments?: Array<{

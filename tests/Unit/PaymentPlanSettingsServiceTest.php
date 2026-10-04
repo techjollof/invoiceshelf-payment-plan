@@ -43,6 +43,7 @@ class PaymentPlanSettingsServiceTest extends TestCase
             $settings['allowed_interest_types'],
         );
         $this->assertSame('monthly', $settings['default_frequency']);
+        $this->assertSame(30, $settings['default_frequency_interval_days']);
         $this->assertSame(PaymentPlanSettingsService::FREQUENCIES, $settings['allowed_frequencies']);
         $this->assertSame(
             PaymentPlanSettingsService::PARENT_STATUSES,

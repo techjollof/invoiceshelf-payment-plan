@@ -24,10 +24,11 @@ export interface PaymentPlanRouter {
 
 let httpClient: PaymentPlanHttpClient | null = null
 let router: PaymentPlanRouter | null = null
-let companyCurrency: InvoiceCurrency | null = null
+const companyCurrency = ref<InvoiceCurrency | null>(null)
+let currencyRequest: Promise<InvoiceCurrency | null> | null = null
 const settings = ref<PaymentPlanSettings | null>(null)
 
-export type PaymentPlanFrequency = 'weekly' | 'biweekly' | 'monthly' | 'quarterly'
+export type PaymentPlanFrequency = 'weekly' | 'biweekly' | 'monthly' | 'quarterly' | 'days'
 export type PaymentPlanInterestType = 'none' | 'percentage' | 'fixed'
 export type PaymentPlanScheduleType = 'automatic' | 'manual'
 
@@ -38,8 +39,10 @@ export const invoiceCreatePaymentPlanState = reactive({
   interestRate: '0',
   interestAmount: '0',
   scheduleType: 'automatic' as PaymentPlanScheduleType,
+  invoiceGenerationMode: 'child' as 'child' | 'independent',
   installmentCount: 12,
   frequency: 'monthly' as PaymentPlanFrequency,
+  frequencyIntervalDays: 30,
   firstDueDate: getDefaultFirstDueDate(),
   firstDueDateTouched: false,
   manualInstallments: [] as Array<{ dueDate: string; amount: string }>,
@@ -62,8 +65,10 @@ export function resetInvoiceCreatePaymentPlanState(
     interestRate: '0',
     interestAmount: '0',
     scheduleType: settings.value?.default_schedule_mode ?? 'automatic',
+    invoiceGenerationMode: settings.value?.default_invoice_relationship ?? 'child',
     installmentCount: settings.value?.default_installment_count ?? 12,
     frequency: settings.value?.default_frequency ?? 'monthly',
+    frequencyIntervalDays: settings.value?.default_frequency_interval_days ?? 30,
     firstDueDate,
     firstDueDateTouched: false,
     manualInstallments: [],
@@ -105,6 +110,8 @@ export function configurePaymentPlanRuntime(
 ): void {
   httpClient = client
   router = paymentPlanRouter
+  companyCurrency.value = null
+  currencyRequest = null
 }
 
 export function paymentPlanClient(): PaymentPlanHttpClient {
@@ -128,17 +135,45 @@ export function paymentPlanRoute(): PaymentPlanRoute {
 }
 
 export function paymentPlanCurrency(): InvoiceCurrency | null {
-  return companyCurrency
+  return companyCurrency.value
+}
+
+export function resetPaymentPlanCurrency(): void {
+  companyCurrency.value = null
+  currencyRequest = null
 }
 
 export async function loadPaymentPlanCurrency(): Promise<InvoiceCurrency | null> {
-  const response = await paymentPlanClient().get<{
+  if (companyCurrency.value) {
+    return companyCurrency.value
+  }
+
+  if (currencyRequest) {
+    return currencyRequest
+  }
+
+  const request = paymentPlanClient().get<{
     current_company_currency?: InvoiceCurrency | null
   }>('/api/v1/bootstrap')
+  const pending = request
+    .then((response) => {
+      if (currencyRequest === pending) {
+        companyCurrency.value = response.data.current_company_currency ?? null
+      }
 
-  companyCurrency = response.data.current_company_currency ?? null
+      return response.data.current_company_currency ?? null
+    })
+    .catch((error: unknown) => {
+      if (currencyRequest === pending) {
+        currencyRequest = null
+      }
 
-  return companyCurrency
+      throw error
+    })
+
+  currencyRequest = pending
+
+  return pending
 }
 
 function getDefaultFirstDueDate(): string {

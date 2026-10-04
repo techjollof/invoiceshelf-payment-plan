@@ -111,6 +111,36 @@ class PaymentPlanScheduleServiceTest extends TestCase
         $this->assertEquals('2026-10-01', $schedule[3]->dueDate);
     }
 
+    public function test_generate_automatic_schedule_every_n_days(): void
+    {
+        $schedule = $this->service->generateAutomaticSchedule(
+            100000,
+            3,
+            PaymentPlanScheduleService::FREQUENCY_DAYS,
+            '2026-10-01',
+            0,
+            10,
+        );
+
+        $this->assertSame(['2026-10-01', '2026-10-11', '2026-10-21'], array_map(
+            fn ($installment) => $installment->dueDate,
+            $schedule,
+        ));
+    }
+
+    public function test_days_frequency_requires_a_positive_interval(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('requires an interval');
+
+        $this->service->generateAutomaticSchedule(
+            100000,
+            3,
+            PaymentPlanScheduleService::FREQUENCY_DAYS,
+            '2026-10-01',
+        );
+    }
+
     public function test_validate_manual_schedule_success(): void
     {
         $installments = [

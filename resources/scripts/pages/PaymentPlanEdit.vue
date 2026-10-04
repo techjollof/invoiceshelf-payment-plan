@@ -17,7 +17,7 @@ import {
   toPaymentPlanMinorUnits,
 } from '../utils/money'
 
-type Frequency = 'weekly' | 'biweekly' | 'monthly' | 'quarterly'
+type Frequency = 'weekly' | 'biweekly' | 'monthly' | 'quarterly' | 'days'
 type InvoiceGenerationMode = 'child' | 'independent'
 
 const route = computed(() => paymentPlanRoute())
@@ -43,6 +43,7 @@ const form = reactive({
   invoice_generation_mode: 'child' as InvoiceGenerationMode,
   installment_count: 12,
   frequency: 'monthly' as Frequency,
+  frequency_interval_days: 30,
   first_due_date: getDefaultFirstDueDate(),
 })
 
@@ -77,12 +78,21 @@ const automaticInstallmentAmount = computed(() => {
 
   return remainingCount > 0 ? Math.round(remainingAmount / remainingCount) : 0
 })
+const frequencyIntervalValid = computed(() =>
+  form.frequency !== 'days'
+  || (
+    Number.isInteger(Number(form.frequency_interval_days))
+    && Number(form.frequency_interval_days) >= 1
+    && Number(form.frequency_interval_days) <= 3650
+  ),
+)
 
 const allFrequencyOptions: Array<{ id: Frequency; label: string }> = [
   { id: 'weekly', label: 'Weekly' },
   { id: 'biweekly', label: 'Bi-weekly' },
   { id: 'monthly', label: 'Monthly' },
   { id: 'quarterly', label: 'Quarterly' },
+  { id: 'days', label: 'Every N days' },
 ]
 const allInvoiceRelationshipOptions: Array<{ id: InvoiceGenerationMode; label: string }> = [
   { id: 'child', label: 'Child invoice of parent' },
@@ -147,6 +157,7 @@ async function loadPlan(): Promise<void> {
       form.invoice_generation_mode = currentPlan.invoice_generation_mode
       form.installment_count = currentPlan.installment_count
       form.frequency = (currentPlan.frequency as typeof form.frequency) || 'monthly'
+      form.frequency_interval_days = currentPlan.frequency_interval_days ?? 30
       form.first_due_date = currentPlan.first_due_date || getDefaultFirstDueDate()
       manualInstallments.value = (currentPlan.installments || []).map((installment) => ({
         due_date: installment.due_date,
@@ -200,6 +211,9 @@ function getManualDueDate(index: number): string {
   if (form.frequency === 'biweekly') date.setDate(date.getDate() + index * 14)
   if (form.frequency === 'monthly') date.setMonth(date.getMonth() + index)
   if (form.frequency === 'quarterly') date.setMonth(date.getMonth() + index * 3)
+  if (form.frequency === 'days') {
+    date.setDate(date.getDate() + index * Math.max(1, Number(form.frequency_interval_days) || 1))
+  }
 
   return formatDateInput(date)
 }
@@ -275,6 +289,12 @@ function markManualScheduleCustom(): void {
 async function submit(): Promise<void> {
   if (!plan.value) return
 
+  if (!frequencyIntervalValid.value) {
+    error.value = 'Days frequency requires an interval between 1 and 3650 days.'
+
+    return
+  }
+
   loading.value = true
   error.value = null
 
@@ -298,6 +318,9 @@ async function submit(): Promise<void> {
       invoice_generation_mode: form.invoice_generation_mode,
       installment_count: installmentCount.value,
       frequency: form.frequency,
+      frequency_interval_days: form.frequency === 'days'
+        ? Math.max(1, Math.trunc(Number(form.frequency_interval_days) || 1))
+        : undefined,
       first_due_date: firstDueDate,
       installments: form.schedule_type === 'manual'
         ? manualInstallments.value.map((installment) => ({
@@ -339,7 +362,21 @@ watch(
 )
 
 watch(
-  () => [form.frequency, form.first_due_date] as const,
+  () => form.frequency,
+  (frequency) => {
+    if (
+      frequency === 'days'
+      && (!form.frequency_interval_days
+        || form.frequency_interval_days < 1
+        || form.frequency_interval_days > 3650)
+    ) {
+      form.frequency_interval_days = settings.value?.default_frequency_interval_days ?? 30
+    }
+  },
+)
+
+watch(
+  () => [form.frequency, form.frequency_interval_days, form.first_due_date] as const,
   () => {
     if (hydrating.value || form.schedule_type !== 'manual') {
       return
@@ -492,6 +529,15 @@ watch(
                   label-key="label"
                 />
               </BaseInputGroup>
+              <BaseInputGroup v-if="form.frequency === 'days'" label="Days between installments" required>
+                <BaseInput
+                  v-model="form.frequency_interval_days"
+                  type="number"
+                  min="1"
+                  max="3650"
+                  step="1"
+                />
+              </BaseInputGroup>
               <BaseInputGroup label="First due date" required>
                 <BaseInput v-model="form.first_due_date" type="date" />
               </BaseInputGroup>
@@ -517,6 +563,16 @@ watch(
               <div class="flex items-center justify-between gap-3 sm:col-span-2">
                 <span class="font-medium text-heading">Financed total</span>
                 <BaseFormatMoney :amount="financedTotal" :currency="planCurrency" class="font-semibold text-primary-500" />
+              </div>
+              <div class="flex items-center justify-between gap-3 sm:col-span-2">
+                <span class="text-body">Frequency</span>
+                <span class="font-medium capitalize text-heading">
+                  {{
+                    form.frequency === 'days'
+                      ? `Every ${form.frequency_interval_days} days`
+                      : form.frequency
+                  }}
+                </span>
               </div>
               <div class="flex items-center justify-between gap-3 sm:col-span-2">
                 <span class="text-body">Approximate installment</span>
@@ -545,6 +601,15 @@ watch(
                   :options="frequencyOptions"
                   value-prop="id"
                   label-key="label"
+                />
+              </BaseInputGroup>
+              <BaseInputGroup v-if="form.frequency === 'days'" label="Days between installments" required>
+                <BaseInput
+                  v-model="form.frequency_interval_days"
+                  type="number"
+                  min="1"
+                  max="3650"
+                  step="1"
                 />
               </BaseInputGroup>
               <BaseInputGroup label="First due date" required>

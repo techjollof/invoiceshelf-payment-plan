@@ -17,12 +17,17 @@ class PaymentPlanScheduleService
 
     public const FREQUENCY_QUARTERLY = 'quarterly';
 
+    public const FREQUENCY_DAYS = 'days';
+
+    public const MAX_FREQUENCY_INTERVAL_DAYS = 3650;
+
     public function generateAutomaticSchedule(
         int $financedTotal,
         int $installmentCount,
         string $frequency,
         string $firstDueDate,
         int $initialPaymentAmount = 0,
+        ?int $frequencyIntervalDays = null,
     ): array {
         if ($installmentCount <= 0) {
             throw new \InvalidArgumentException('Installment count must be greater than 0');
@@ -43,6 +48,8 @@ class PaymentPlanScheduleService
         if ($initialPaymentAmount === $financedTotal && $installmentCount !== 1) {
             throw new \InvalidArgumentException('A full initial payment requires one installment');
         }
+
+        $this->validateFrequencyInterval($frequency, $frequencyIntervalDays);
 
         $remainingCount = $initialPaymentAmount > 0 ? $installmentCount - 1 : $installmentCount;
         $remainingAmount = $financedTotal - $initialPaymentAmount;
@@ -65,7 +72,7 @@ class PaymentPlanScheduleService
                 amount: $amount,
             );
 
-            $dueDate = $this->addFrequency($dueDate, $frequency);
+            $dueDate = $this->addFrequency($dueDate, $frequency, $frequencyIntervalDays);
         }
 
         $this->validateScheduleTotal($schedule, $financedTotal);
@@ -120,13 +127,36 @@ class PaymentPlanScheduleService
         }
     }
 
-    private function addFrequency(CarbonImmutable $date, string $frequency): CarbonImmutable
+    public function validateFrequencyInterval(string $frequency, ?int $frequencyIntervalDays): void
+    {
+        if ($frequency !== self::FREQUENCY_DAYS) {
+            return;
+        }
+
+        if (
+            $frequencyIntervalDays === null
+            || $frequencyIntervalDays < 1
+            || $frequencyIntervalDays > self::MAX_FREQUENCY_INTERVAL_DAYS
+        ) {
+            throw new \InvalidArgumentException(
+                'A days frequency requires an interval between 1 and '
+                .self::MAX_FREQUENCY_INTERVAL_DAYS.' days.',
+            );
+        }
+    }
+
+    private function addFrequency(
+        CarbonImmutable $date,
+        string $frequency,
+        ?int $frequencyIntervalDays = null,
+    ): CarbonImmutable
     {
         return match ($frequency) {
             self::FREQUENCY_WEEKLY => $date->addWeek(),
             self::FREQUENCY_BIWEEKLY => $date->addWeeks(2),
             self::FREQUENCY_MONTHLY => $date->addMonthNoOverflow(),
             self::FREQUENCY_QUARTERLY => $date->addMonthsNoOverflow(3),
+            self::FREQUENCY_DAYS => $date->addDays((int) $frequencyIntervalDays),
             default => throw new \InvalidArgumentException("Unsupported frequency: {$frequency}"),
         };
     }
@@ -138,6 +168,7 @@ class PaymentPlanScheduleService
             self::FREQUENCY_BIWEEKLY => 'Bi-weekly',
             self::FREQUENCY_MONTHLY => 'Monthly',
             self::FREQUENCY_QUARTERLY => 'Quarterly',
+            self::FREQUENCY_DAYS => 'Every N days',
         ];
     }
 
