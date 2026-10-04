@@ -64,11 +64,15 @@ final class PaymentPlanActionService
      *     reschedule_installments:bool,
      *     recalculate_schedule:bool,
      *     generate_invoice:bool,
-     *     record_payment:bool,
+     *     reconcile:bool,
      *     view_history:bool
      * }
      */
-    public function actionsFor(PaymentPlan $plan, ?Authenticatable $user): array
+    public function actionsFor(
+        PaymentPlan $plan,
+        ?Authenticatable $user,
+        bool $requiresReconciliationReview = false,
+    ): array
     {
         $canView = $user?->can('view', $plan) ?? false;
         $state = $this->state($plan);
@@ -80,14 +84,16 @@ final class PaymentPlanActionService
             [PaymentPlan::STATUS_ACTIVE, 'partially_paid'],
             true,
         )
+            && ! $requiresReconciliationReview
             && $hasMissingInstallmentInvoice
             && ($user?->can('generateInvoice', $plan) ?? false);
-        $financialProgress = $this->balanceService->calculateFinancialProgress($plan);
-        $hasOutstandingGeneratedInvoice = collect($this->balanceService->getInstallmentStatuses($plan))
-            ->contains(fn (array $status): bool => $status['is_generated'] && $status['outstanding_amount'] > 0);
         $canMutateSchedule = $canView
             && ($user?->can('update', $plan) ?? false)
             && $this->paymentPlanService->canMutateSchedule($plan);
+        $canReconcile = $canView
+            && $requiresReconciliationReview
+            && ($plan->isDraft() || $plan->isActive())
+            && ($user?->can('reconcile', $plan) ?? false);
 
         return [
             'view' => $canView,
@@ -106,10 +112,7 @@ final class PaymentPlanActionService
             'reschedule_installments' => $canMutateSchedule,
             'recalculate_schedule' => $canMutateSchedule && $plan->schedule_type === PaymentPlan::SCHEDULE_AUTOMATIC,
             'generate_invoice' => $canView && $canGenerateInvoice,
-            'record_payment' => $canView
-                && in_array($state, [PaymentPlan::STATUS_ACTIVE, 'partially_paid'], true)
-                && $financialProgress['outstanding'] > 0
-                && $hasOutstandingGeneratedInvoice,
+            'reconcile' => $canReconcile,
             'view_history' => $canView,
         ];
     }

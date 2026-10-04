@@ -8,7 +8,7 @@ use Modules\PaymentPlan\Http\Controllers\PaymentPlanSettingsController;
 use Modules\PaymentPlan\Models\PaymentPlan;
 use Modules\PaymentPlan\Models\PaymentPlanInstallment;
 
-Route::bind('paymentPlan', fn ($value) => PaymentPlan::whereCompany()->findOrFail($value));
+Route::bind('paymentPlan', fn ($value) => PaymentPlan::query()->findOrFail($value));
 Route::bind('installment', fn ($value) => PaymentPlanInstallment::query()
     ->where('company_id', request()->header('company'))
     ->findOrFail($value));
@@ -29,8 +29,11 @@ Route::middleware(['api', 'auth:sanctum', 'company', 'bouncer'])
         Route::get('payment-plans/eligible-invoices/{invoiceId}', [PaymentPlanController::class, 'eligibleInvoice'])
             ->whereNumber('invoiceId')
             ->name('payment-plans.eligible-invoices.show');
+        Route::get('payment-plans/reconciliation-report', [PaymentPlanController::class, 'reconciliationReport'])
+            ->name('payment-plans.reconciliation-report');
 
         Route::apiResource('payment-plans', PaymentPlanController::class)
+            ->parameters(['payment-plans' => 'paymentPlan'])
             ->only(['index', 'store', 'show', 'update', 'destroy']);
 
         Route::post('payment-plans/{paymentPlan}/confirm', [PaymentPlanController::class, 'confirm'])
@@ -62,9 +65,11 @@ Route::middleware(['api', 'auth:sanctum', 'company', 'bouncer'])
 
         Route::post('payment-plans/{paymentPlan}/installments/{installment}/generate-invoice', [PaymentPlanInstallmentController::class, 'generate'])
             ->name('payment-plans.installments.generate');
-
         Route::post('payment-plans/{paymentPlan}/installments/generate-batch', [PaymentPlanInstallmentController::class, 'generateBatch'])
             ->name('payment-plans.installments.generate-batch');
+        Route::post('payment-plans/{paymentPlan}/reconcile', [PaymentPlanInstallmentController::class, 'reconcile'])
+            ->name('payment-plans.reconcile');
+
     });
 
 Route::middleware(['api', 'auth:customer', 'customer-portal'])

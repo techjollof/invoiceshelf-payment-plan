@@ -7,7 +7,6 @@ namespace Modules\PaymentPlan\Infrastructure\Host;
 use App\Domains\Sales\Models\Invoice;
 use Modules\PaymentPlan\Contracts\Host\InvoiceReader;
 use Modules\PaymentPlan\Models\PaymentPlan;
-use Modules\PaymentPlan\Models\PaymentPlanInstallment;
 
 final class InvoiceReaderAdapter implements InvoiceReader
 {
@@ -20,6 +19,21 @@ final class InvoiceReaderAdapter implements InvoiceReader
             ])
             ->where('company_id', $companyId)
             ->whereKey($invoiceId)
+            ->first();
+
+        return $invoice === null ? null : $this->toArray($invoice);
+    }
+
+    public function getInvoiceForUpdate(int $companyId, int $invoiceId): ?array
+    {
+        $invoice = Invoice::query()
+            ->with([
+                'customer:id,name,currency_id',
+                'currency',
+            ])
+            ->where('company_id', $companyId)
+            ->whereKey($invoiceId)
+            ->lockForUpdate()
             ->first();
 
         return $invoice === null ? null : $this->toArray($invoice);
@@ -85,13 +99,6 @@ final class InvoiceReaderAdapter implements InvoiceReader
                 PaymentPlan::query()
                     ->where('company_id', $companyId)
                     ->select('original_invoice_id'),
-            )
-            ->whereNotIn(
-                'id',
-                PaymentPlanInstallment::query()
-                    ->where('company_id', $companyId)
-                    ->whereNotNull('invoice_id')
-                    ->select('invoice_id'),
             );
 
         if ($search !== '') {

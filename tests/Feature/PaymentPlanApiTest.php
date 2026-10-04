@@ -159,9 +159,9 @@ class PaymentPlanApiTest extends TestCase
             ]);
 
         $this->assertEquals('draft', $response->json('data.status'));
-        $this->assertEquals(300000, $response->json('data.financed_amount'));
-        $this->assertEquals(30000, $response->json('data.interest_amount'));
-        $this->assertEquals(330000, $response->json('data.financed_total'));
+        $this->assertEquals(500000, $response->json('data.financed_amount'));
+        $this->assertEquals(50000, $response->json('data.interest_amount'));
+        $this->assertEquals(550000, $response->json('data.financed_total'));
         $this->assertSame('child', $response->json('data.invoice_generation_mode'));
 
         $plan = PaymentPlan::find($response->json('data.id'));
@@ -189,7 +189,7 @@ class PaymentPlanApiTest extends TestCase
 
         $response->assertStatus(201);
         $this->assertEquals(50000, $response->json('data.interest_amount'));
-        $this->assertEquals(350000, $response->json('data.financed_total'));
+        $this->assertEquals(550000, $response->json('data.financed_total'));
     }
 
     public function test_create_payment_plan_no_interest(): void
@@ -212,7 +212,7 @@ class PaymentPlanApiTest extends TestCase
 
         $response->assertStatus(201);
         $this->assertEquals(0, $response->json('data.interest_amount'));
-        $this->assertEquals(300000, $response->json('data.financed_total'));
+        $this->assertEquals(500000, $response->json('data.financed_total'));
     }
 
     public function test_create_payment_plan_generates_reference_from_original_invoice(): void
@@ -494,8 +494,8 @@ class PaymentPlanApiTest extends TestCase
             ]);
 
         $response->assertStatus(201);
-        $this->assertEquals(0, $response->json('data.financed_amount'));
-        $this->assertEquals(0, $response->json('data.financed_total'));
+        $this->assertEquals(500000, $response->json('data.financed_amount'));
+        $this->assertEquals(500000, $response->json('data.financed_total'));
     }
 
     public function test_create_payment_plan_exceeds_original_amount(): void
@@ -596,7 +596,6 @@ class PaymentPlanApiTest extends TestCase
         $response->assertOk()
             ->assertJsonPath('data.state', 'expired')
             ->assertJsonPath('data.actions.generate_invoice', false)
-            ->assertJsonPath('data.actions.record_payment', false)
             ->assertJsonPath('data.actions.edit', false)
             ->assertJsonPath('data.actions.cancel', false);
 
@@ -640,6 +639,7 @@ class PaymentPlanApiTest extends TestCase
         PaymentPlanInstallment::factory()->create([
             'company_id' => $this->company->id,
             'payment_plan_id' => $plan->id,
+            'installment_number' => 1,
             'amount' => 100000,
             'invoice_id' => $installmentInvoice->id,
         ]);
@@ -659,8 +659,7 @@ class PaymentPlanApiTest extends TestCase
             ->assertJsonPath('data.state', 'partially_paid')
             ->assertJsonPath('data.actions.generate_invoice', true)
             ->assertJsonPath('data.actions.edit', false)
-            ->assertJsonPath('data.actions.cancel', false)
-            ->assertJsonPath('data.actions.record_payment', true);
+            ->assertJsonPath('data.actions.cancel', false);
     }
 
     public function test_payment_plan_resource_hides_generation_when_all_installment_invoices_exist(): void
@@ -694,8 +693,7 @@ class PaymentPlanApiTest extends TestCase
             ->getJson("/api/v1/payment-plans/{$plan->id}")
             ->assertOk()
             ->assertJsonPath('data.state', 'active')
-            ->assertJsonPath('data.actions.generate_invoice', false)
-            ->assertJsonPath('data.actions.record_payment', true);
+            ->assertJsonPath('data.actions.generate_invoice', false);
     }
 
     public function test_payment_plan_resource_exposes_draft_actions(): void
@@ -723,8 +721,7 @@ class PaymentPlanApiTest extends TestCase
             ->assertJsonPath('data.actions.edit', true)
             ->assertJsonPath('data.actions.confirm', true)
             ->assertJsonPath('data.actions.cancel', true)
-            ->assertJsonPath('data.actions.generate_invoice', false)
-            ->assertJsonPath('data.actions.record_payment', false);
+            ->assertJsonPath('data.actions.generate_invoice', false);
     }
 
     public function test_payment_plan_resource_exposes_active_actions_for_missing_invoices(): void
@@ -754,8 +751,7 @@ class PaymentPlanApiTest extends TestCase
             ->assertJsonPath('data.actions.edit', true)
             ->assertJsonPath('data.actions.confirm', false)
             ->assertJsonPath('data.actions.cancel', true)
-            ->assertJsonPath('data.actions.generate_invoice', true)
-            ->assertJsonPath('data.actions.record_payment', false);
+            ->assertJsonPath('data.actions.generate_invoice', true);
     }
 
     public function test_payment_plan_resource_exposes_read_only_terminal_actions(): void
@@ -781,7 +777,6 @@ class PaymentPlanApiTest extends TestCase
                 ->assertJsonPath('data.actions.confirm', false)
                 ->assertJsonPath('data.actions.cancel', false)
                 ->assertJsonPath('data.actions.generate_invoice', false)
-                ->assertJsonPath('data.actions.record_payment', false)
                 ->assertJsonPath('data.actions.view_history', true);
         }
     }
@@ -1830,6 +1825,13 @@ class PaymentPlanApiTest extends TestCase
             'show_payment_plan_panel_on_invoice_detail' => true,
             'show_create_payment_plan_on_invoice_create' => true,
             'overdue_grace_period_days' => 0,
+            'enable_overdue_penalties' => false,
+            'overdue_penalty_type' => 'percentage',
+            'overdue_penalty_percentage' => 0,
+            'overdue_penalty_amount' => 0,
+            'overdue_penalty_max_amount' => 0,
+            'overdue_penalty_scope' => 'per_installment',
+            'overdue_penalty_basis' => 'installment_total',
             'notify_before_installment_due' => false,
             'notify_before_installment_due_days' => 3,
             'notify_before_installment_due_recipients' => ['customer'],

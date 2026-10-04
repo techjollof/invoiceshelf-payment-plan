@@ -10,9 +10,6 @@ use Modules\PaymentPlan\Services\PaymentPlanSettingsService;
 final class PaymentPlanSettingsSchema
 {
     /**
-     * The host Modules settings page persists these fields under the same
-     * module.payment-plan.* keys as the module's settings API.
-     *
      * @return array<string, mixed>
      */
     public static function schema(): array
@@ -30,7 +27,7 @@ final class PaymentPlanSettingsSchema
                     ],
                 ],
                 [
-                    'title' => 'Defaults',
+                    'title' => 'Schedule defaults',
                     'fields' => [
                         self::select('default_invoice_relationship', 'Invoice relationship', $defaults, [
                             'child' => 'Child invoice of parent',
@@ -70,19 +67,19 @@ final class PaymentPlanSettingsSchema
                             'child' => 'Child invoice of parent',
                             'independent' => 'Independent invoice',
                         ]),
+                        self::multiSelect('allowed_frequencies', 'Allowed frequencies', $defaults, self::frequencyOptions()),
                         self::multiSelect('allowed_interest_types', 'Allowed interest types', $defaults, [
                             'none' => 'None',
                             'percentage' => 'Percentage',
                             'fixed' => 'Fixed amount',
                         ]),
-                        self::multiSelect('allowed_frequencies', 'Allowed frequencies', $defaults, self::frequencyOptions()),
                         self::number('maximum_interest_percentage', 'Maximum interest percentage', $defaults, ['required', 'numeric', 'min:0', 'max:100']),
-                        self::switch('require_down_payment', 'Require down payment', $defaults),
-                        self::select('minimum_down_payment_type', 'Minimum down payment type', $defaults, [
+                        self::switch('require_down_payment', 'Require initial payment', $defaults),
+                        self::select('minimum_down_payment_type', 'Minimum initial payment type', $defaults, [
                             'amount' => 'Amount',
                             'percentage' => 'Percentage',
                         ]),
-                        self::number('minimum_down_payment_value', 'Minimum down payment', $defaults, ['required', 'numeric', 'min:0']),
+                        self::number('minimum_down_payment_value', 'Minimum initial payment', $defaults, ['required', 'numeric', 'min:0']),
                         self::number('maximum_installment_count', 'Maximum installments', $defaults, ['required', 'integer', 'min:1', 'max:1000']),
                         self::multiSelect('allowed_parent_invoice_statuses', 'Allowed parent invoice statuses', $defaults, [
                             'SENT' => 'Sent',
@@ -90,23 +87,34 @@ final class PaymentPlanSettingsSchema
                             'PARTIALLY_PAID' => 'Partially paid',
                         ]),
                         self::number('overdue_grace_period_days', 'Overdue grace period (days)', $defaults, ['required', 'integer', 'min:0', 'max:3650']),
+                        self::switch('enable_overdue_penalties', 'Enable overdue penalties', $defaults),
+                        self::select('overdue_penalty_type', 'Overdue penalty type', $defaults, [
+                            'percentage' => 'Percentage',
+                            'fixed' => 'Fixed amount',
+                        ]),
+                        self::number('overdue_penalty_percentage', 'Overdue penalty percentage', $defaults, ['required', 'numeric', 'min:0', 'max:100']),
+                        self::number('overdue_penalty_amount', 'Overdue penalty amount', $defaults, ['required', 'numeric', 'min:0']),
+                        self::number('overdue_penalty_max_amount', 'Maximum overdue penalty amount (0 = no limit)', $defaults, ['required', 'numeric', 'min:0']),
+                        self::select('overdue_penalty_scope', 'Apply penalty to', $defaults, [
+                            'per_installment' => 'Each overdue installment',
+                            'remaining_balance' => 'Remaining plan balance',
+                        ]),
+                        self::select('overdue_penalty_basis', 'Calculate penalty from', $defaults, [
+                            'installment_total' => 'Outstanding amount including interest',
+                            'principal_only' => 'Outstanding principal only',
+                        ]),
                     ],
                 ],
                 [
-                    'title' => 'References and invoice content',
+                    'title' => 'References and notifications',
                     'fields' => [
                         self::text('payment_plan_reference_format', 'Payment Plan reference format', $defaults, ['required', 'string', 'max:50']),
                         self::text('installment_invoice_reference_format', 'Installment invoice reference format', $defaults, ['required', 'string', 'max:255']),
                         self::textarea('generated_invoice_item_name_template', 'Generated invoice item name', $defaults, ['required', 'string', 'max:255']),
-                    ],
-                ],
-                [
-                    'title' => 'Generated invoice delivery',
-                    'fields' => [
                         self::switch('automatically_generate_due_invoices', 'Automatically generate due invoices', $defaults),
                         self::number('generate_invoices_before_due_days', 'Generate before due date (days)', $defaults, ['required', 'integer', 'min:0', 'max:3650']),
-                        self::select('generated_invoice_template_source', 'Template source', $defaults, [
-                            'parent' => 'Inherit parent invoice',
+                        self::select('generated_invoice_template_source', 'Generated invoice template source', $defaults, [
+                            'parent' => 'Parent invoice',
                             'company_default' => 'Company default',
                         ]),
                         self::switch('automatically_email_generated_invoices', 'Automatically email generated invoices', $defaults),
@@ -114,12 +122,7 @@ final class PaymentPlanSettingsSchema
                             'none' => 'No attachment',
                             'pdf' => 'Attach PDF',
                         ]),
-                        self::textarea('generated_invoice_notes_template', 'Generated invoice notes template', $defaults, ['nullable', 'string', 'max:1000']),
-                    ],
-                ],
-                [
-                    'title' => 'Notifications',
-                    'fields' => [
+                        self::textarea('generated_invoice_notes_template', 'Generated invoice notes', $defaults, ['nullable', 'string', 'max:1000']),
                         self::switch('notify_before_installment_due', 'Notify before installment due date', $defaults),
                         self::number('notify_before_installment_due_days', 'Days before due date', $defaults, ['required', 'integer', 'min:1', 'max:365']),
                         self::multiSelect('notify_before_installment_due_recipients', 'Due-date notification recipients', $defaults, self::recipientOptions()),
@@ -136,8 +139,8 @@ final class PaymentPlanSettingsSchema
                         self::switch('allow_cancelling_active_plans', 'Allow cancelling active plans', $defaults),
                         self::switch('show_payment_plans_in_customer_portal', 'Show Payment Plans in the customer portal', $defaults),
                         self::switch('show_future_installments_in_customer_portal', 'Show future installments in the customer portal', $defaults),
-                        self::switch('allow_customer_download_generated_invoices', 'Allow generated invoice downloads', $defaults),
-                        self::switch('show_interest_down_payment_breakdown', 'Show interest and down payment breakdown', $defaults),
+                        self::switch('allow_customer_download_generated_invoices', 'Allow generated-invoice downloads in the customer portal', $defaults),
+                        self::switch('show_interest_down_payment_breakdown', 'Show interest and initial-payment breakdown in the customer portal', $defaults),
                     ],
                 ],
             ],

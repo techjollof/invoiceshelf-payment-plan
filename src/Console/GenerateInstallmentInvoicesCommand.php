@@ -31,7 +31,6 @@ class GenerateInstallmentInvoicesCommand extends Command
     {
         $plans = PaymentPlan::query()
             ->where('status', PaymentPlan::STATUS_ACTIVE)
-            ->with('installments')
             ->get();
 
         $generated = 0;
@@ -48,9 +47,9 @@ class GenerateInstallmentInvoicesCommand extends Command
                     (int) $this->settings->get((int) $plan->company_id, 'generate_invoices_before_due_days'),
                 );
                 $generationDate = CarbonImmutable::today()->addDays($leadDays);
-                $installmentIds = $plan->installments
+                $installmentIds = $plan->installments()
                     ->whereNull('invoice_id')
-                    ->filter(fn ($installment) => $installment->due_date->lte($generationDate))
+                    ->whereDate('due_date', '<=', $generationDate->toDateString())
                     ->pluck('id')
                     ->all();
 

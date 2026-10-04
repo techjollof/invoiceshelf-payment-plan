@@ -1765,7 +1765,7 @@ The Payment Plan therefore **organizes and schedules financial obligations witho
 - ✅ Independent invoice descriptions now use `Source Invoice` so the original invoice is not presented as a parent.
 - ✅ Centralized state actions now distinguish draft, active, partially paid, expired, completed, and cancelled behavior.
 - ✅ Partially paid plans retain Record Payment and can generate only missing installment invoices.
-- ✅ Expired plans no longer expose edit, cancel, generate-invoice, or record-payment actions, and the same restrictions are enforced by backend policies.
+- ✅ Expired plans no longer expose edit, cancel, or generate-invoice actions, and the same restrictions are enforced by backend policies.
 - ✅ Generate Invoice is hidden when every installment invoice already exists.
 - ✅ PaymentPlan resources, policies, and payment integration tests now respect the module boundary after removing module-side host Eloquent relationships.
 - ✅ PaymentPlan now consumes module-owned `CustomerReader`, `InvoiceReader`, and `InvoiceCreator` contracts; the module binds them to its own InvoiceShelf compatibility adapters.

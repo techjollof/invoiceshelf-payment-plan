@@ -12,6 +12,7 @@ use Modules\PaymentPlan\Contracts\Host\CompanyContext;
 use Modules\PaymentPlan\Contracts\Host\InvoiceReader;
 use Modules\PaymentPlan\Models\PaymentPlan;
 use Modules\PaymentPlan\Services\PaymentPlanBalanceService;
+use Modules\PaymentPlan\Services\PaymentPlanChargeService;
 use Modules\PaymentPlan\Services\PaymentPlanSettingsService;
 
 final class CustomerPortalPaymentPlanController extends Controller
@@ -21,6 +22,7 @@ final class CustomerPortalPaymentPlanController extends Controller
         private readonly PaymentPlanSettingsService $settings,
         private readonly InvoiceReader $invoices,
         private readonly CompanyContext $companyContext,
+        private readonly PaymentPlanChargeService $charges,
     ) {}
 
     public function index(Request $request, string $company): JsonResponse
@@ -91,9 +93,10 @@ final class CustomerPortalPaymentPlanController extends Controller
             $companyId,
             'show_interest_down_payment_breakdown',
         );
+        $charges = collect($this->charges->charges($plan));
         $installments = collect($this->balances->getInstallmentStatuses($plan))
             ->filter(fn (array $installment): bool => $showFuture || $installment['is_generated'])
-            ->map(function (array $installment) use ($allowDownloads, $companyId): array {
+            ->map(function (array $installment) use ($allowDownloads, $companyId, $charges): array {
                 $invoiceId = $installment['invoice_id'] === null
                     ? null
                     : (int) $installment['invoice_id'];
@@ -110,6 +113,11 @@ final class CustomerPortalPaymentPlanController extends Controller
                     'paid_amount' => $installment['paid_amount'],
                     'outstanding_amount' => $installment['outstanding_amount'],
                     'is_overdue' => $installment['is_overdue'],
+                    'charges' => $charges
+                        ->filter(fn (array $charge): bool => (int) $charge['charge']->payment_plan_installment_id === (int) $installment['id'])
+                        ->map(fn (array $charge): array => $this->serializeCharge($charge, $allowDownloads))
+                        ->values()
+                        ->all(),
                     'invoice' => $invoice === null ? null : [
                         'id' => $invoice['id'],
                         'invoice_number' => $invoice['invoice_number'],
@@ -137,11 +145,16 @@ final class CustomerPortalPaymentPlanController extends Controller
                 'percentage' => $progress['percentage'],
             ],
             'installments' => $installments,
+            'charges' => $charges
+                ->map(fn (array $charge): array => $this->serializeCharge($charge, $allowDownloads))
+                ->values()
+                ->all(),
         ];
 
         if ($showBreakdown) {
             $data['breakdown'] = [
                 'original_amount' => (int) $plan->original_amount,
+                'already_paid_amount' => (int) $plan->already_paid_amount,
                 'down_payment_amount' => (int) $plan->down_payment_amount,
                 'financed_amount' => (int) $plan->financed_amount,
                 'interest_type' => $plan->interest_type,
@@ -151,5 +164,35 @@ final class CustomerPortalPaymentPlanController extends Controller
         }
 
         return $data;
+    }
+
+    /**
+     * @param  array{charge:\Modules\PaymentPlan\Models\PaymentPlanCharge, invoice:array<string, mixed>, paid_amount:int, outstanding_amount:int}  $charge
+     * @return array<string, mixed>
+     */
+    private function serializeCharge(array $charge, bool $allowDownloads): array
+    {
+        $model = $charge['charge'];
+        $installmentId = $model->payment_plan_installment_id;
+
+        return [
+            'id' => (int) $model->id,
+            'type' => $model->type,
+            'label' => $installmentId === null
+                ? 'Overdue payment penalty on remaining balance'
+                : 'Overdue payment penalty for installment '.$model->installment?->installment_number,
+            'installment_id' => $installmentId === null ? null : (int) $installmentId,
+            'invoice_id' => (int) $model->invoice_id,
+            'invoice_number' => $charge['invoice']['invoice_number'],
+            'reference_number' => $charge['invoice']['reference_number'] ?? null,
+            'amount' => (int) $model->amount,
+            'paid_amount' => (int) $charge['paid_amount'],
+            'outstanding_amount' => (int) $charge['outstanding_amount'],
+            'paid_status' => $charge['invoice']['paid_status'] ?? null,
+            'assessed_on' => $model->assessed_on?->format('Y-m-d'),
+            'download_url' => $allowDownloads
+                ? ($charge['invoice']['invoice_pdf_url'] ?? null)
+                : null,
+        ];
     }
 }

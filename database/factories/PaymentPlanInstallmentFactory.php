@@ -20,7 +20,8 @@ class PaymentPlanInstallmentFactory extends Factory
             'installment_number' => $installmentNumber,
             'due_date' => $this->faker->date(),
             'amount' => $this->faker->numberBetween(1000, 100000),
-            'invoice_id' => null,
+            'principal_amount' => 0,
+            'interest_amount' => 0,
         ];
     }
 
@@ -38,10 +39,4 @@ class PaymentPlanInstallmentFactory extends Factory
         ]);
     }
 
-    public function withInvoice(int $invoiceId): static
-    {
-        return $this->state(fn (array $attributes) => [
-            'invoice_id' => $invoiceId,
-        ]);
-    }
 }

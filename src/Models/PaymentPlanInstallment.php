@@ -21,6 +21,8 @@ class PaymentPlanInstallment extends Model
         'installment_number' => 'integer',
         'amount' => 'integer',
         'invoice_id' => 'integer',
+        'principal_amount' => 'integer',
+        'interest_amount' => 'integer',
         'due_date' => 'date',
     ];
 
@@ -31,7 +33,7 @@ class PaymentPlanInstallment extends Model
 
     public function isInvoiceGenerated(): bool
     {
-        return ! is_null($this->invoice_id);
+        return $this->invoice_id !== null;
     }
 
     protected static function newFactory(): PaymentPlanInstallmentFactory

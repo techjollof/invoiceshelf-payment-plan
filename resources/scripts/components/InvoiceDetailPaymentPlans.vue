@@ -34,9 +34,6 @@ const canStartPaymentPlan = computed<boolean>(() => {
     return false
   }
 
-  const isInstallmentInvoice = linkedPlans.value.some((plan) =>
-    plan.installments.some((installment) => installment.invoice_id === currentInvoice.id),
-  )
   const isOriginalInvoice = linkedPlans.value.some((plan) =>
     plan.original_invoice.id === currentInvoice.id,
   )
@@ -45,7 +42,6 @@ const canStartPaymentPlan = computed<boolean>(() => {
     && currentInvoice.due_amount > 0
     && currentInvoice.paid_status !== 'PAID'
     && currentInvoice.related_invoice_id == null
-    && !isInstallmentInvoice
     && !isOriginalInvoice
 })
 
@@ -57,12 +53,6 @@ async function loadLinkedPlans(invoiceId: number): Promise<void> {
   } catch {
     linkedPlans.value = []
   }
-}
-
-function installmentForInvoice(
-  plan: PaymentPlanInvoiceRelationship,
-): PaymentPlanInvoiceRelationship['installments'][number] | undefined {
-  return plan.installments.find((installment) => installment.invoice_id === invoice.value?.id)
 }
 
 function planCurrency(): InvoiceCurrency | null {
@@ -126,30 +116,6 @@ watch(
           </router-link>
           <div class="mt-1 text-xs text-muted">
             {{ plan.status }} · {{ plan.installment_progress.paid }} / {{ plan.installment_progress.total }} installments
-          </div>
-          <div class="mt-1 text-xs text-body">
-            {{
-              plan.invoice_generation_mode === 'child'
-                ? 'Child invoice of parent'
-                : 'Independent invoice'
-            }}
-          </div>
-          <div v-if="plan.invoice_generation_mode === 'child'" class="mt-1 text-xs text-muted">
-            Parent invoice:
-            <router-link
-              v-if="plan.original_invoice.id !== invoice.id"
-              :to="`/admin/invoices/${plan.original_invoice.id}/view`"
-              class="font-medium text-primary-600 hover:text-primary-700"
-            >
-              {{ plan.original_invoice.invoice_number }}
-            </router-link>
-            <span v-else class="font-medium text-body">This invoice</span>
-          </div>
-          <div v-if="installmentForInvoice(plan)" class="mt-1 text-xs text-muted">
-            Installment reference:
-            <span class="font-medium text-body">
-              {{ installmentForInvoice(plan)?.invoice_reference || '-' }}
-            </span>
           </div>
         </div>
         <div class="flex items-center gap-2">

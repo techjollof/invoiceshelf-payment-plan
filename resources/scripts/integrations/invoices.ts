@@ -94,7 +94,6 @@ export function registerPaymentPlanInvoiceExtensions(
               : invoiceCreatePaymentPlanState.firstDueDateTouched
                 ? invoiceCreatePaymentPlanState.firstDueDate
                 : undefined,
-            invoice_generation_mode: invoiceCreatePaymentPlanState.invoiceGenerationMode,
             installments: invoiceCreatePaymentPlanState.scheduleType === 'manual'
               ? invoiceCreatePaymentPlanState.manualInstallments.map((installment) => ({
                 due_date: installment.dueDate,

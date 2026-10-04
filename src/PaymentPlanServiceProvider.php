@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Schedule;
 use Illuminate\Support\ServiceProvider;
 use InvoiceShelf\Modules\Registry;
 use Modules\PaymentPlan\Console\GenerateInstallmentInvoicesCommand;
+use Modules\PaymentPlan\Console\ServicePaymentPlansCommand;
 use Modules\PaymentPlan\Contracts\Host\CompanyContext;
 use Modules\PaymentPlan\Contracts\Host\CustomerReader;
 use Modules\PaymentPlan\Contracts\Host\InvoiceCreator;
@@ -28,7 +29,6 @@ use Modules\PaymentPlan\Models\PaymentPlanInstallment;
 use Modules\PaymentPlan\Policies\PaymentPlanInstallmentPolicy;
 use Modules\PaymentPlan\Policies\PaymentPlanPolicy;
 use Modules\PaymentPlan\Support\PaymentPlanSettingsSchema;
-
 class PaymentPlanServiceProvider extends ServiceProvider
 {
     public function register(): void
@@ -84,9 +84,14 @@ class PaymentPlanServiceProvider extends ServiceProvider
         if ($this->app->runningInConsole()) {
             $this->commands([
                 GenerateInstallmentInvoicesCommand::class,
+                ServicePaymentPlansCommand::class,
             ]);
 
             Schedule::command('payment-plan:generate-invoices')
+                ->daily()
+                ->withoutOverlapping();
+
+            Schedule::command('payment-plan:service')
                 ->daily()
                 ->withoutOverlapping();
         }
@@ -137,6 +142,7 @@ class PaymentPlanServiceProvider extends ServiceProvider
             'depends_on' => ['view'],
             'owner_only' => false,
         ]);
+
     }
 
     private function registerMenu(): void
