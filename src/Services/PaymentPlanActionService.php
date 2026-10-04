@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\PaymentPlan\Services;
 
+use App\Domains\Accounts\Models\User;
+use App\Domains\Receivables\Models\Payment;
 use Carbon\Carbon;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Modules\PaymentPlan\Models\PaymentPlan;
@@ -13,6 +15,7 @@ final class PaymentPlanActionService
     public function __construct(
         private readonly PaymentPlanBalanceService $balanceService,
         private readonly PaymentPlanService $paymentPlanService,
+        private readonly PaymentPlanChargeService $chargeService,
     ) {}
 
     public function state(PaymentPlan $plan): string
@@ -21,15 +24,23 @@ final class PaymentPlanActionService
             return PaymentPlan::STATUS_DRAFT;
         }
 
-        if ($plan->isCompleted()) {
-            return PaymentPlan::STATUS_COMPLETED;
-        }
-
         if ($plan->isCancelled()) {
             return PaymentPlan::STATUS_CANCELLED;
         }
 
         $financialProgress = $this->balanceService->calculateFinancialProgress($plan);
+
+        if (
+            $plan->isActive()
+            && $this->balanceService->checkCompletion($plan)
+            && $this->chargeService->outstandingCharges($plan) === []
+        ) {
+            return PaymentPlan::STATUS_COMPLETED;
+        }
+
+        if ($plan->isCompleted()) {
+            return PaymentPlan::STATUS_COMPLETED;
+        }
 
         if (
             $plan->isActive()
@@ -64,6 +75,7 @@ final class PaymentPlanActionService
      *     reschedule_installments:bool,
      *     recalculate_schedule:bool,
      *     generate_invoice:bool,
+     *     make_payment:bool,
      *     reconcile:bool,
      *     view_history:bool
      * }
@@ -87,6 +99,9 @@ final class PaymentPlanActionService
             && ! $requiresReconciliationReview
             && $hasMissingInstallmentInvoice
             && ($user?->can('generateInvoice', $plan) ?? false);
+        $canMakePayment = $canView
+            && $user instanceof User
+            && $user->can('create', Payment::class);
         $canMutateSchedule = $canView
             && ($user?->can('update', $plan) ?? false)
             && $this->paymentPlanService->canMutateSchedule($plan);
@@ -112,6 +127,7 @@ final class PaymentPlanActionService
             'reschedule_installments' => $canMutateSchedule,
             'recalculate_schedule' => $canMutateSchedule && $plan->schedule_type === PaymentPlan::SCHEDULE_AUTOMATIC,
             'generate_invoice' => $canView && $canGenerateInvoice,
+            'make_payment' => $canMakePayment,
             'reconcile' => $canReconcile,
             'view_history' => $canView,
         ];

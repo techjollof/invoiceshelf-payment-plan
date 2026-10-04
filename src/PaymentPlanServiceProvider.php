@@ -17,6 +17,7 @@ use Modules\PaymentPlan\Contracts\Host\InvoiceCreator;
 use Modules\PaymentPlan\Contracts\Host\InvoiceDelivery;
 use Modules\PaymentPlan\Contracts\Host\InvoiceReader;
 use Modules\PaymentPlan\Contracts\Host\NotificationRecipientReader;
+use Modules\PaymentPlan\Contracts\Host\PaymentReader;
 use Modules\PaymentPlan\Contracts\Host\SettingsStore;
 use Modules\PaymentPlan\Infrastructure\Host\CompanyContextAdapter;
 use Modules\PaymentPlan\Infrastructure\Host\CustomerReaderAdapter;
@@ -24,6 +25,7 @@ use Modules\PaymentPlan\Infrastructure\Host\InvoiceCreatorAdapter;
 use Modules\PaymentPlan\Infrastructure\Host\InvoiceDeliveryAdapter;
 use Modules\PaymentPlan\Infrastructure\Host\InvoiceReaderAdapter;
 use Modules\PaymentPlan\Infrastructure\Host\NotificationRecipientReaderAdapter;
+use Modules\PaymentPlan\Infrastructure\Host\PaymentReaderAdapter;
 use Modules\PaymentPlan\Infrastructure\Host\PaymentPlanPenaltyInvoiceObserver;
 use Modules\PaymentPlan\Infrastructure\Host\SettingsStoreAdapter;
 use Modules\PaymentPlan\Models\PaymentPlan;
@@ -64,6 +66,10 @@ class PaymentPlanServiceProvider extends ServiceProvider
         $this->app->bind(
             NotificationRecipientReader::class,
             NotificationRecipientReaderAdapter::class,
+        );
+        $this->app->bind(
+            PaymentReader::class,
+            PaymentReaderAdapter::class,
         );
     }
 

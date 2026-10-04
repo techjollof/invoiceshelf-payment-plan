@@ -4,8 +4,14 @@ declare(strict_types=1);
 
 namespace Modules\PaymentPlan\Services;
 
+use App\Domains\Accounts\Models\User;
+use App\Domains\Receivables\Models\Payment;
+use App\Domains\Sales\Models\Invoice;
 use Carbon\Carbon;
+use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Support\Facades\Gate;
 use Modules\PaymentPlan\Contracts\Host\InvoiceReader;
+use Modules\PaymentPlan\Contracts\Host\PaymentReader;
 use Modules\PaymentPlan\Models\PaymentPlan;
 use Modules\PaymentPlan\Models\PaymentPlanInstallment;
 
@@ -17,6 +23,7 @@ class PaymentPlanBalanceService
 
     public function __construct(
         private readonly ?PaymentPlanSettingsService $settings = null,
+        private readonly ?PaymentReader $payments = null,
     ) {}
 
     public function calculateFinancialProgress(PaymentPlan $plan): array
@@ -49,16 +56,32 @@ class PaymentPlanBalanceService
         ];
     }
 
-    public function getInstallmentStatuses(PaymentPlan $plan): array
+    public function getInstallmentStatuses(
+        PaymentPlan $plan,
+        ?Authenticatable $user = null,
+    ): array
     {
         $installments = $plan->installments()->orderBy('installment_number')->get();
         $settings = $this->settings ?? app(PaymentPlanSettingsService::class);
+        $paymentReader = $this->payments ?? app(PaymentReader::class);
+        $invoiceIds = $installments->pluck('invoice_id')->filter()->all();
         $invoices = app(InvoiceReader::class)->getInvoicesByIds(
             (int) $plan->company_id,
-            $installments->pluck('invoice_id')->filter()->all(),
+            $invoiceIds,
         );
+        $payments = $paymentReader->getAllocationsByInvoiceIds(
+            (int) $plan->company_id,
+            $invoiceIds,
+        );
+        $canMakePayment = $this->canMakePayment($user);
 
-        return $installments->map(function (PaymentPlanInstallment $installment) use ($invoices, $plan, $settings): array {
+        return $installments->map(function (PaymentPlanInstallment $installment) use (
+            $invoices,
+            $payments,
+            $plan,
+            $settings,
+            $canMakePayment,
+        ): array {
             $invoice = $installment->invoice_id === null
                 ? null
                 : ($invoices[(int) $installment->invoice_id] ?? null);
@@ -76,6 +99,14 @@ class PaymentPlanBalanceService
                     self::UNPAID => 'unpaid',
                     default => 'unknown',
                 };
+            $invoiceStatus = $invoice['status'] ?? null;
+            $invoiceId = $installment->invoice_id === null
+                ? null
+                : (int) $installment->invoice_id;
+            $canPayInvoice = $canMakePayment
+                && $invoiceId !== null
+                && strtoupper((string) $invoiceStatus) !== Invoice::STATUS_DRAFT
+                && $outstandingAmount > 0;
 
             return [
                 'id' => $installment->id,
@@ -87,12 +118,25 @@ class PaymentPlanBalanceService
                 'invoice_id' => $installment->invoice_id,
                 'invoice_number' => $invoice['invoice_number'] ?? null,
                 'invoice_reference' => $invoice['reference_number'] ?? null,
-                'invoice_status' => $invoice['status'] ?? null,
+                'invoice_status' => $invoiceStatus,
                 'paid_status' => $invoice['paid_status'] ?? null,
                 'paid_amount' => $paidAmount,
                 'penalty_paid_amount' => 0,
                 'outstanding_amount' => $outstandingAmount,
                 'financial_status' => $financialStatus,
+                'payments' => $invoiceId === null
+                    ? []
+                    : ($payments[$invoiceId] ?? []),
+                'invoice_url' => $invoiceId === null
+                    ? null
+                    : '/admin/invoices/'.$invoiceId.'/view',
+                'payment_url' => $canPayInvoice
+                    ? '/admin/payments/'.$invoiceId.'/create'
+                    : null,
+                'actions' => [
+                    'view_invoice' => $invoiceId !== null,
+                    'make_payment' => $canPayInvoice,
+                ],
                 'is_overdue' => $invoice !== null
                     && $invoice['paid_status'] !== self::PAID
                     && Carbon::parse($installment->due_date)
@@ -106,7 +150,10 @@ class PaymentPlanBalanceService
         })->toArray();
     }
 
-    public function getInstallmentStatus(PaymentPlanInstallment $installment): array
+    public function getInstallmentStatus(
+        PaymentPlanInstallment $installment,
+        ?Authenticatable $user = null,
+    ): array
     {
         $plan = $installment->paymentPlan;
 
@@ -121,16 +168,24 @@ class PaymentPlanBalanceService
                 'invoice_id' => $installment->invoice_id,
                 'invoice_number' => null,
                 'invoice_reference' => null,
+                'invoice_status' => null,
                 'financial_status' => 'scheduled',
                 'paid_amount' => 0,
                 'penalty_paid_amount' => 0,
                 'outstanding_amount' => (int) $installment->amount,
+                'payments' => [],
+                'invoice_url' => null,
+                'payment_url' => null,
+                'actions' => [
+                    'view_invoice' => false,
+                    'make_payment' => false,
+                ],
                 'is_overdue' => false,
                 'is_generated' => $installment->isInvoiceGenerated(),
             ];
         }
 
-        foreach ($this->getInstallmentStatuses($plan) as $status) {
+        foreach ($this->getInstallmentStatuses($plan, $user) as $status) {
             if ((int) $status['id'] === (int) $installment->id) {
                 return $status;
             }
@@ -174,5 +229,11 @@ class PaymentPlanBalanceService
         $statuses = $this->getInstallmentStatuses($plan);
 
         return array_filter($statuses, fn ($s) => $s['is_overdue']);
+    }
+
+    private function canMakePayment(?Authenticatable $user): bool
+    {
+        return $user instanceof User
+            && Gate::forUser($user)->allows('create', Payment::class);
     }
 }

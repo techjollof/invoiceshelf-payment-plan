@@ -41,7 +41,7 @@ class PaymentPlanResource extends JsonResource
             : app(PaymentPlanReconciliationService::class)->status($plan, $originalInvoice);
         $progress = $balanceService->calculateFinancialProgress($plan);
         $installmentProgress = $balanceService->calculateInstallmentProgress($plan);
-        $installmentStatuses = collect($balanceService->getInstallmentStatuses($plan))
+        $installmentStatuses = collect($balanceService->getInstallmentStatuses($plan, $user))
             ->keyBy('id');
         $chargeService = app(PaymentPlanChargeService::class);
         $charges = collect($chargeService->charges($plan));
@@ -111,6 +111,19 @@ class PaymentPlanResource extends JsonResource
                 (bool) $reconciliation['requires_review'],
             ),
             'activities' => $activities,
+            'payment_history' => $isListResponse
+                ? []
+                : $installmentStatuses
+                    ->flatMap(fn (array $status): array => collect($status['payments'])
+                        ->map(fn (array $payment): array => [
+                            ...$payment,
+                            'installment_id' => (int) $status['id'],
+                            'installment_number' => (int) $status['installment_number'],
+                        ])
+                        ->all())
+                    ->sortByDesc(fn (array $payment): string => (string) ($payment['payment_date'] ?? ''))
+                    ->values()
+                    ->all(),
             'financial_progress' => [
                 'paid' => $progress['paid'],
                 'outstanding' => $progress['outstanding'],

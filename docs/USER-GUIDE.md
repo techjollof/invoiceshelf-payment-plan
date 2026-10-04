@@ -46,13 +46,27 @@ already includes that row's principal and interest components.
 - Use **Generate All Missing** to generate every unissued row.
 - The scheduler can generate missing invoices automatically before their due
   dates when enabled in company settings.
+- A row with a sent invoice and an outstanding balance shows **Make Payment**.
+  It opens InvoiceShelf's normal payment form with that invoice and its current
+  outstanding amount already selected.
+- A partially paid row keeps **Make Payment** available for the remaining
+  balance.
+- A draft invoice shows **View invoice**. Release it through InvoiceShelf's
+  normal invoice action before recording payment.
+- A fully paid row shows **Paid** and **View invoice**.
 - Record and manage payments using InvoiceShelf's normal invoice payment
-  screens. Payment Plans reads the generated invoice's paid status and balance
-  to calculate progress.
+  screens. Payment Plans reads the generated invoice's paid status, balance,
+  and payment allocations to calculate progress and payment history.
 
 Payment Plans does not create a separate payment record. Do not expect paying a
 generated installment invoice to automatically rewrite the source invoice.
 The source invoice remains the source record used for reconciliation.
+
+The Activity section on the plan detail page includes live payment-allocation
+entries. Each entry shows the amount allocated to the selected installment,
+payment number, payment date, and the staff member who recorded it. A single
+host payment allocated across multiple installments appears once for each
+allocation amount.
 
 ## Draft and schedule management
 
@@ -74,8 +88,10 @@ and payment history from being rewritten.
 
 - **Draft** plans can be reviewed, changed, confirmed, or deleted while they
   have no protected financial activity.
-- **Active** plans can generate missing installment invoices and are checked
-  for completion by the scheduled service.
+- **Active** plans can generate missing installment invoices. Their displayed
+  state is derived from current invoice balances, so the detail page can show
+  **Completed** immediately after the last installment is paid; the scheduled
+  service still persists the lifecycle status.
 - **Partially paid** is an active plan with both paid and outstanding generated
   installment invoice balances.
 - **Expired** is an active plan with an outstanding balance after its final due

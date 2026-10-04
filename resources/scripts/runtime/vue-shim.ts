@@ -13,6 +13,7 @@ export const ref = runtime.ref
 export const reactive = runtime.reactive
 export const watch = runtime.watch
 export const onMounted = runtime.onMounted
+export const onActivated = runtime.onActivated
 export const onBeforeUnmount = runtime.onBeforeUnmount
 export const defineComponent = runtime.defineComponent
 export const openBlock = runtime.openBlock

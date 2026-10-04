@@ -253,7 +253,9 @@ authorization rules.
 
 ### 17. Generated Invoice Item Name Template
 
-Controls the line-item description for generated installment invoices.
+Controls the short line-item label for generated installment invoices. The
+relationship and Payment Plan metadata are written once to the separate item
+description by the module.
 
 - Type: text template
 - Recommended default:
@@ -266,8 +268,10 @@ Supported placeholders should include:
 - `{PLAN_REFERENCE}`
 - `{PARENT_INVOICE_NUMBER}`
 
-The description should identify the Payment Plan and parent invoice when
-available.
+The generated item name should remain a concise summary. Relationship metadata
+must not be copied into the item name because InvoiceShelf displays the item
+name and description separately. The module adds the Payment Plan and parent
+or source invoice metadata once to the description.
 
 ### 18. Allow Editing Active Plans
 

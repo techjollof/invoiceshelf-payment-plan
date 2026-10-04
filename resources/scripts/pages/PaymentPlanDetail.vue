@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onActivated, onMounted, ref } from 'vue'
 import {
   loadPaymentPlanCurrency,
   paymentPlanCurrency,
@@ -7,7 +7,10 @@ import {
   paymentPlanRouter,
 } from '../runtime'
 import { usePaymentPlanStore } from '../stores/payment-plan'
-import type { PaymentPlanCharge, PaymentPlanInstallment } from '../types'
+import type {
+  PaymentPlanCharge,
+  PaymentPlanInstallment,
+} from '../types'
 import {
   fromPaymentPlanMinorUnits,
   paymentPlanAmountStep,
@@ -23,6 +26,7 @@ const progress = computed(() => store.progress)
 const loading = computed(() => store.loading)
 const installments = computed(() => plan.value?.installments || [])
 const charges = computed(() => plan.value?.charges || [])
+const paymentHistory = computed(() => plan.value?.payment_history || [])
 const planCharges = computed(() => charges.value.filter((charge) => charge.installment_id === null))
 const pendingPenaltyDrafts = computed(() => plan.value?.pending_penalty_drafts ?? { count: 0, amount: 0 })
 const actions = computed(() => plan.value?.actions)
@@ -35,6 +39,7 @@ const rescheduleInstallments = ref<Array<{ id: number; installmentNumber: number
 const splitInstallment = ref<PaymentPlanInstallment | null>(null)
 const splitParts = ref<Array<{ dueDate: string; amount: string }>>([])
 const scheduleActionError = ref<string | null>(null)
+const hasLoadedPlan = ref(false)
 
 const financialProgress = computed(
   () =>
@@ -96,6 +101,12 @@ const installmentColumns = [
 function formatDate(dateString: string | null): string {
   if (!dateString) return '-'
   return new Date(dateString).toLocaleDateString()
+}
+
+function formatRecordedAt(dateString: string | null): string {
+  if (!dateString) return '-'
+
+  return new Date(dateString).toLocaleString()
 }
 
 function statusLabel(status: string): string {
@@ -174,6 +185,7 @@ function resetScheduleDialogs(): void {
 async function loadPlan(): Promise<void> {
   await store.fetchPlan(planId.value)
   await store.fetchProgress(planId.value)
+  hasLoadedPlan.value = true
   selectedInstallmentIds.value = []
   resetScheduleDialogs()
 }
@@ -331,6 +343,12 @@ async function handleRecalculateSchedule(): Promise<void> {
 
 onMounted(() => {
   void Promise.all([loadPaymentPlanCurrency(), loadPlan()])
+})
+
+onActivated(() => {
+  if (hasLoadedPlan.value) {
+    void loadPlan()
+  }
 })
 </script>
 
@@ -629,7 +647,43 @@ onMounted(() => {
                     Delete
                   </BaseButton>
                 </div>
-                <span v-else-if="row.data.is_generated" class="text-sm text-muted">Generated</span>
+                <div v-else-if="row.data.is_generated" class="flex flex-wrap items-center justify-end gap-2">
+                  <router-link
+                    v-if="row.data.actions.view_invoice && row.data.invoice_url"
+                    :to="row.data.invoice_url"
+                  >
+                    <BaseButton tag="span" size="sm" variant="white">
+                      View invoice
+                    </BaseButton>
+                  </router-link>
+                  <router-link
+                    v-if="row.data.actions.make_payment && row.data.payment_url"
+                    :to="row.data.payment_url"
+                  >
+                    <BaseButton tag="span" size="sm" variant="primary">
+                      Make Payment
+                    </BaseButton>
+                  </router-link>
+                  <span
+                    v-if="row.data.financial_status === 'paid'"
+                    class="text-sm font-medium text-alert-success-text"
+                  >
+                    Paid
+                  </span>
+                  <span
+                    v-else-if="row.data.invoice_status === 'DRAFT'"
+                    class="text-sm text-muted"
+                  >
+                    Draft
+                  </span>
+                  <span
+                    v-else-if="row.data.actions.make_payment"
+                    class="basis-full text-right text-xs text-muted"
+                  >
+                    Remaining:
+                    <BaseFormatMoney :amount="row.data.outstanding_amount" :currency="planCurrency" />
+                  </span>
+                </div>
               </template>
             </BaseTable>
           </BaseCard>
@@ -757,13 +811,41 @@ onMounted(() => {
             <div class="space-y-3">
             <div
               v-for="activity in plan.activities"
-              :key="activity.id"
+              :key="`activity-${activity.id}`"
               class="text-sm"
             >
               <div class="font-medium text-heading">{{ activityLabel(activity.action) }}</div>
               <div class="text-xs text-muted">{{ formatDate(activity.created_at) }}</div>
             </div>
-            <div v-if="!plan.activities.length" class="text-sm text-muted">No activity yet</div>
+            <div
+              v-for="payment in paymentHistory"
+              :key="`payment-${payment.allocation_id}`"
+              class="border-t border-line-light pt-3 text-sm"
+            >
+              <div class="font-medium text-heading">Payment received</div>
+              <div class="text-body">
+                <BaseFormatMoney :amount="payment.amount" :currency="planCurrency" />
+                allocated to installment {{ payment.installment_number }}
+              </div>
+              <div class="text-xs text-muted">
+                <router-link
+                  v-if="payment.payment_id"
+                  :to="`/admin/payments/${payment.payment_id}/view`"
+                  class="text-primary-500 hover:text-primary-600"
+                >
+                  {{ payment.payment_number || `Payment #${payment.payment_id}` }}
+                </router-link>
+                <span v-else>Payment</span>
+                · Payment date: {{ formatDate(payment.payment_date) }}
+              </div>
+              <div class="text-xs text-muted">
+                Recorded by: {{ payment.creator_name || 'Unknown user' }}
+                <span v-if="payment.recorded_at">· {{ formatRecordedAt(payment.recorded_at) }}</span>
+              </div>
+            </div>
+            <div v-if="!plan.activities.length && !paymentHistory.length" class="text-sm text-muted">
+              No activity yet
+            </div>
             </div>
           </BaseCard>
         </div>

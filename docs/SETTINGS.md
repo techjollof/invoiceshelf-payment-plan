@@ -48,7 +48,9 @@ settings** permission.
 
 - **Payment plan and installment invoice reference formats** define generated
   references. The required placeholders are shown by the settings validation.
-- **Generated invoice item name** controls the installment item label.
+- **Generated invoice item name** controls only the short installment line-item
+  label. Relationship and Payment Plan metadata are added once to the item
+  description, so the generated invoice does not display the same block twice.
 - **Automatically generate due invoices** enables scheduled creation.
 - **Generate before due date** is the number of days before a due date that the
   scheduler may create a missing installment invoice.

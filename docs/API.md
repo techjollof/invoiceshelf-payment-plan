@@ -126,12 +126,50 @@ invoice_reference
 paid_amount
 outstanding_amount
 financial_status
+invoice_status
+payments[]
+invoice_url
+payment_url
+actions.view_invoice
+actions.make_payment
 is_overdue
 is_generated
 ```
 
+For a generated installment, `invoice_url` points to the normal InvoiceShelf
+invoice page. `payment_url` is returned only when the active user can create
+payments and the invoice is not a draft or fully paid; it points to
+`/admin/payments/{invoice_id}/create`. Draft invoices remain in the host
+invoice workflow and must be released there before payment can be recorded.
+
+Each `payments[]` row is a live host payment allocation, not a module-owned
+payment record:
+
+```text
+allocation_id
+invoice_id
+payment_id
+payment_number
+amount
+payment_date
+recorded_at
+creator_id
+creator_name
+```
+
+`amount` is the amount allocated to that installment invoice. It is not the
+total amount of the payment, because one InvoiceShelf payment can be allocated
+across several invoices. The top-level `payment_history[]` collection on the
+detail response flattens these rows and adds `installment_id` and
+`installment_number`. It is read live from InvoiceShelf payment allocations, so
+payment edits, deletion, reallocation, and partial payments are reflected
+without a Payment Plan ledger.
+
 `actions` reflects the active user's authorization and the plan state. A plan
 requiring reconciliation blocks invoice generation until it is resolved.
+The plan-level `actions.make_payment` indicates that the user has the host
+payment-create capability; each installment's `actions.make_payment` is the
+authoritative row-level eligibility result.
 
 ## Generated invoices and payment
 

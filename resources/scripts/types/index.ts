@@ -54,6 +54,7 @@ export interface PaymentPlan {
     reschedule_installments: boolean;
     recalculate_schedule: boolean;
     generate_invoice: boolean;
+    make_payment: boolean;
     reconcile: boolean;
     view_history: boolean;
   };
@@ -64,6 +65,7 @@ export interface PaymentPlan {
     user_id: number | null;
     created_at: string;
   }>;
+  payment_history: PaymentPlanPaymentHistory[];
   financial_progress: {
     paid: number;
     outstanding: number;
@@ -200,12 +202,36 @@ export interface PaymentPlanInstallment {
   invoice_id: number | null;
   invoice_number: string | null;
   invoice_reference: string | null;
+  invoice_status: string | null;
+  principal_amount: number;
+  interest_amount: number;
   financial_status: 'scheduled' | 'unpaid' | 'partially_paid' | 'paid';
   paid_amount: number;
   outstanding_amount: number;
+  payments: PaymentPlanPaymentHistory[];
+  invoice_url: string | null;
+  payment_url: string | null;
+  actions: {
+    view_invoice: boolean;
+    make_payment: boolean;
+  };
   is_overdue: boolean;
   is_generated: boolean;
   charges: PaymentPlanCharge[];
+}
+
+export interface PaymentPlanPaymentHistory {
+  allocation_id: number;
+  invoice_id: number;
+  installment_id?: number;
+  installment_number?: number;
+  payment_id: number;
+  payment_number: string | null;
+  amount: number;
+  payment_date: string | null;
+  recorded_at: string | null;
+  creator_id: number | null;
+  creator_name: string | null;
 }
 
 export interface PaymentPlanInvoiceRelationship {

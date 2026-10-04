@@ -8,6 +8,10 @@ use App\Domains\Accounts\Models\Company;
 use App\Domains\Accounts\Models\User;
 use App\Domains\Contacts\Models\Customer;
 use App\Domains\Money\Models\Currency;
+use App\Domains\Receivables\Models\Payment;
+use App\Domains\Receivables\Models\PaymentAllocation;
+use App\Domains\Receivables\Models\PaymentMethod;
+use App\Domains\Sales\Application\InvoiceBalanceService;
 use App\Domains\Sales\Models\Invoice;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
@@ -714,6 +718,177 @@ class PaymentPlanApiTest extends TestCase
             ->assertJsonPath('data.actions.cancel', false);
     }
 
+    public function test_installments_expose_host_payment_actions_and_live_allocation_history(): void
+    {
+        $this->setUpTestData();
+        BouncerFacade::allow($this->user)->to('create-payment', Payment::class);
+
+        $plan = PaymentPlan::factory()->create([
+            'company_id' => $this->company->id,
+            'original_invoice_id' => $this->invoice->id,
+            'customer_id' => $this->customer->id,
+            'status' => PaymentPlan::STATUS_ACTIVE,
+            'original_amount' => 40000,
+            'outstanding_amount' => 40000,
+            'plan_principal_amount' => 40000,
+            'financed_amount' => 40000,
+            'financed_total' => 40000,
+            'installment_count' => 4,
+            'last_due_date' => now()->addMonth(),
+        ]);
+
+        $createInvoice = function (string $status, string $paidStatus, int $dueAmount): Invoice {
+            return Invoice::factory()->create([
+                'company_id' => $this->company->id,
+                'customer_id' => $this->customer->id,
+                'currency_id' => $this->currency->id,
+                'total' => 10000,
+                'due_amount' => $dueAmount,
+                'status' => $status,
+                'paid_status' => $paidStatus,
+                'sent' => $status !== Invoice::STATUS_DRAFT,
+                'type' => Invoice::TYPE_INVOICE,
+            ]);
+        };
+
+        $unpaidInvoice = $createInvoice(Invoice::STATUS_SENT, Invoice::STATUS_UNPAID, 10000);
+        $draftInvoice = $createInvoice(Invoice::STATUS_DRAFT, Invoice::STATUS_UNPAID, 10000);
+        $partialInvoice = $createInvoice(Invoice::STATUS_SENT, Invoice::STATUS_PARTIALLY_PAID, 6000);
+        $paidInvoice = $createInvoice(Invoice::STATUS_SENT, Invoice::STATUS_PAID, 0);
+
+        foreach ([
+            [$unpaidInvoice, 1],
+            [$draftInvoice, 2],
+            [$partialInvoice, 3],
+            [$paidInvoice, 4],
+        ] as [$invoice, $number]) {
+            PaymentPlanInstallment::factory()->create([
+                'company_id' => $this->company->id,
+                'payment_plan_id' => $plan->id,
+                'installment_number' => $number,
+                'due_date' => now()->addMonths($number)->format('Y-m-d'),
+                'amount' => 10000,
+                'invoice_id' => $invoice->id,
+            ]);
+        }
+
+        $payment = Payment::factory()->create([
+            'company_id' => $this->company->id,
+            'customer_id' => $this->customer->id,
+            'currency_id' => $this->currency->id,
+            'payment_method_id' => PaymentMethod::factory()->create([
+                'company_id' => $this->company->id,
+            ])->id,
+            'payment_number' => 'PAY-PP-00001',
+            'payment_date' => '2026-10-05',
+            'amount' => 14000,
+            'creator_id' => $this->user->id,
+        ]);
+        PaymentAllocation::factory()->create([
+            'payment_id' => $payment->id,
+            'invoice_id' => $partialInvoice->id,
+            'amount' => 4000,
+            'base_amount' => 4000,
+        ]);
+        PaymentAllocation::factory()->create([
+            'payment_id' => $payment->id,
+            'invoice_id' => $paidInvoice->id,
+            'amount' => 10000,
+            'base_amount' => 10000,
+        ]);
+
+        app(InvoiceBalanceService::class)->recalculate($partialInvoice);
+        app(InvoiceBalanceService::class)->recalculate($paidInvoice);
+
+        $sourcePayment = Payment::factory()->create([
+            'company_id' => $this->company->id,
+            'customer_id' => $this->customer->id,
+            'currency_id' => $this->currency->id,
+            'payment_method_id' => $payment->payment_method_id,
+            'amount' => 1000,
+            'creator_id' => $this->user->id,
+        ]);
+        PaymentAllocation::factory()->create([
+            'payment_id' => $sourcePayment->id,
+            'invoice_id' => $this->invoice->id,
+            'amount' => 1000,
+            'base_amount' => 1000,
+        ]);
+
+        $response = $this->withHeader('company', (string) $this->company->id)
+            ->getJson("/api/v1/payment-plans/{$plan->id}");
+
+        $response->assertOk()
+            ->assertJsonPath('data.actions.make_payment', true)
+            ->assertJsonPath('data.installments.0.actions.make_payment', true)
+            ->assertJsonPath('data.installments.0.payment_url', "/admin/payments/{$unpaidInvoice->id}/create")
+            ->assertJsonPath('data.installments.1.invoice_status', Invoice::STATUS_DRAFT)
+            ->assertJsonPath('data.installments.1.actions.make_payment', false)
+            ->assertJsonPath('data.installments.1.invoice_url', "/admin/invoices/{$draftInvoice->id}/view")
+            ->assertJsonPath('data.installments.2.actions.make_payment', true)
+            ->assertJsonPath('data.installments.2.outstanding_amount', 6000)
+            ->assertJsonPath('data.installments.3.financial_status', 'paid')
+            ->assertJsonPath('data.installments.3.actions.make_payment', false);
+
+        $history = collect($response->json('data.payment_history'));
+
+        $this->assertCount(2, $history);
+        $this->assertSame(
+            [4000, 10000],
+            $history->pluck('amount')->sort()->values()->all(),
+        );
+        $this->assertSame(
+            [$partialInvoice->id, $paidInvoice->id],
+            $history->pluck('invoice_id')->sort()->values()->all(),
+        );
+        $this->assertSame('PAY-PP-00001', $history->firstWhere('amount', 4000)['payment_number']);
+        $this->assertSame($this->user->id, $history->firstWhere('amount', 4000)['creator_id']);
+        $this->assertFalse($history->pluck('invoice_id')->contains($this->invoice->id));
+    }
+
+    public function test_payment_plan_state_becomes_completed_from_live_installment_balances(): void
+    {
+        $this->setUpTestData();
+
+        $plan = PaymentPlan::factory()->create([
+            'company_id' => $this->company->id,
+            'original_invoice_id' => $this->invoice->id,
+            'customer_id' => $this->customer->id,
+            'status' => PaymentPlan::STATUS_ACTIVE,
+            'original_amount' => 10000,
+            'outstanding_amount' => 10000,
+            'plan_principal_amount' => 10000,
+            'financed_amount' => 10000,
+            'financed_total' => 10000,
+            'installment_count' => 1,
+            'last_due_date' => now()->addMonth(),
+        ]);
+        $paidInvoice = Invoice::factory()->create([
+            'company_id' => $this->company->id,
+            'customer_id' => $this->customer->id,
+            'currency_id' => $this->currency->id,
+            'total' => 10000,
+            'due_amount' => 0,
+            'status' => Invoice::STATUS_SENT,
+            'paid_status' => Invoice::STATUS_PAID,
+            'type' => Invoice::TYPE_INVOICE,
+        ]);
+        PaymentPlanInstallment::factory()->create([
+            'company_id' => $this->company->id,
+            'payment_plan_id' => $plan->id,
+            'installment_number' => 1,
+            'due_date' => now()->addMonth()->format('Y-m-d'),
+            'amount' => 10000,
+            'invoice_id' => $paidInvoice->id,
+        ]);
+
+        $this->withHeader('company', (string) $this->company->id)
+            ->getJson("/api/v1/payment-plans/{$plan->id}")
+            ->assertOk()
+            ->assertJsonPath('data.status', PaymentPlan::STATUS_ACTIVE)
+            ->assertJsonPath('data.state', PaymentPlan::STATUS_COMPLETED);
+    }
+
     public function test_payment_plan_resource_hides_generation_when_all_installment_invoices_exist(): void
     {
         $this->setUpTestData();
@@ -977,10 +1152,24 @@ class PaymentPlanApiTest extends TestCase
         $this->assertSame($plan->original_invoice_id, $plan->fresh()->original_invoice_id);
         $this->assertCount(1, $invoice->items);
         $this->assertSame(12345, $invoice->items->first()->price);
-        $this->assertStringContainsString('Payment Plan Installment 1 of 30', $invoice->items->first()->name);
-        $this->assertStringContainsString('Parent Invoice: '.$this->invoice->invoice_number, $invoice->items->first()->name);
-        $this->assertStringContainsString('Relationship: Child invoice of parent', $invoice->items->first()->name);
-        $this->assertStringNotContainsString('Original Invoice:', $invoice->items->first()->name);
+        $this->assertSame(
+            "Payment Plan Installment 1 of {$plan->installment_count}",
+            $invoice->items->first()->name,
+        );
+        $this->assertSame(
+            "Parent Invoice: {$this->invoice->invoice_number}\n"
+                ."Relationship: Child invoice of parent\n"
+                ."Payment Plan: {$plan->reference}",
+            $invoice->items->first()->description,
+        );
+        $this->assertSame(
+            1,
+            substr_count(
+                $invoice->items->first()->name,
+                "Payment Plan Installment 1 of {$plan->installment_count}",
+            ),
+        );
+        $this->assertStringNotContainsString('Original Invoice:', $invoice->items->first()->description);
 
         $secondResponse = $this->withHeader('company', (string) $this->company->id)
             ->postJson("/api/v1/payment-plans/{$plan->id}/installments/{$installment->id}/generate-invoice");
@@ -1066,9 +1255,17 @@ class PaymentPlanApiTest extends TestCase
         $this->assertNotSame($plan->reference.'-I01', $invoice->invoice_number);
         $this->assertSame($plan->reference.'-I01', $invoice->reference_number);
         $this->assertNull($invoice->related_invoice_id);
-        $this->assertStringContainsString('Source Invoice: '.$this->invoice->invoice_number, $invoice->items->first()->name);
-        $this->assertStringContainsString('Relationship: Independent invoice', $invoice->items->first()->name);
-        $this->assertStringNotContainsString('Parent Invoice:', $invoice->items->first()->name);
+        $this->assertSame(
+            "Payment Plan Installment 1 of {$plan->installment_count}",
+            $invoice->items->first()->name,
+        );
+        $this->assertSame(
+            "Source Invoice: {$this->invoice->invoice_number}\n"
+                ."Relationship: Independent invoice\n"
+                ."Payment Plan: {$plan->reference}",
+            $invoice->items->first()->description,
+        );
+        $this->assertStringNotContainsString('Parent Invoice:', $invoice->items->first()->description);
     }
 
     public function test_cancel_payment_plan(): void

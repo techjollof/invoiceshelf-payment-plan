@@ -104,8 +104,7 @@ class PaymentPlanInvoiceService
         $invoiceLabel = $plan->invoice_generation_mode === PaymentPlan::INVOICE_GENERATION_CHILD
             ? 'Parent Invoice'
             : 'Source Invoice';
-        $description = $itemName."\n"
-            .$invoiceLabel.': '.$originalInvoice['invoice_number']."\n"
+        $description = $invoiceLabel.': '.$originalInvoice['invoice_number']."\n"
             .'Relationship: '.$relationship."\n"
             .'Payment Plan: '.$plan->reference;
         $templateSource = $this->settings->get(
@@ -121,7 +120,7 @@ class PaymentPlanInvoiceService
             'amount' => $installment->amount,
             'currency_id' => $this->getCurrencyId($plan),
             'exchange_rate' => (float) (($originalInvoice['exchange_rate'] ?? null) ?: 1),
-            'item_name' => substr($description, 0, 255),
+            'item_name' => $itemName,
             'description' => $description,
             'reference' => $this->settings->formatInstallmentReference(
                 (int) $plan->company_id,

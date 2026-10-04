@@ -14,6 +14,6 @@ class InstallmentResource extends JsonResource
     public function toArray(Request $request): array
     {
         /** @var PaymentPlanInstallment $this */
-        return app(PaymentPlanBalanceService::class)->getInstallmentStatus($this);
+        return app(PaymentPlanBalanceService::class)->getInstallmentStatus($this, $request->user());
     }
 }

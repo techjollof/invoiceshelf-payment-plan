@@ -1317,21 +1317,54 @@ Notes:
 * ✅ Display generated invoice status.
 * ✅ Display payment status.
 * ✅ Display outstanding amount.
+* ✅ Show Generate for an unissued installment.
+* ✅ Show View invoice for a generated draft.
+* ✅ Show Make Payment for an authorized sent invoice with an outstanding balance.
+* ✅ Keep Make Payment available for partially paid invoices and show the live
+  remaining amount.
+* ✅ Show Paid and View invoice for fully settled invoices.
 * ✅ Allow normal InvoiceShelf payment workflow.
+* ✅ Read live payment allocations without creating module payment records.
+* ✅ Show allocation-specific payment history in the plan Activity section.
+* ✅ Derive the displayed completed state from live installment balances.
 
 Status: ✅ Complete
 
 Files:
 - `Modules/PaymentPlan/resources/scripts/pages/PaymentPlanDetail.vue`
+- `Modules/PaymentPlan/resources/scripts/runtime/vue-shim.ts`
+- `Modules/PaymentPlan/resources/scripts/types/index.ts`
 - `Modules/PaymentPlan/resources/scripts/stores/payment-plan.ts`
+- `Modules/PaymentPlan/src/Contracts/Host/PaymentReader.php`
 - `Modules/PaymentPlan/src/Http/Controllers/PaymentPlanInstallmentController.php`
+- `Modules/PaymentPlan/src/Http/Resources/InstallmentResource.php`
+- `Modules/PaymentPlan/src/Http/Resources/PaymentPlanResource.php`
+- `Modules/PaymentPlan/src/Infrastructure/Host/PaymentReaderAdapter.php`
+- `Modules/PaymentPlan/src/PaymentPlanServiceProvider.php`
+- `Modules/PaymentPlan/src/Services/PaymentPlanActionService.php`
+- `Modules/PaymentPlan/src/Services/PaymentPlanBalanceService.php`
 - `Modules/PaymentPlan/src/Services/PaymentPlanInvoiceService.php`
+
+Tests:
+- `Modules/PaymentPlan/tests/Feature/PaymentPlanApiTest.php`
+- `php artisan test --compact Modules/PaymentPlan/tests`
 
 Notes:
 - Detail UI can generate one missing installment invoice or batch-generate missing invoices.
 - Generated invoice numbers are shown as links to normal InvoiceShelf invoices.
 - Duplicate generation remains protected by the service idempotency check and row lock.
 - Installment actions now use shared `BaseButton` loading and disabled states within the standard schedule table.
+- Make Payment navigates directly to InvoiceShelf's existing
+  `/admin/payments/{invoice_id}/create` route and is hidden unless the host
+  `create-payment` capability and live invoice balance both allow it.
+- Payment history is derived from `customer_payment_allocations` and uses the
+  allocation amount, so one host payment can appear against multiple
+  installments without duplicating financial records.
+- The detail response reports `completed` immediately from live balances while
+  the scheduled service remains responsible for persisting the plan status.
+- Generated installment invoices use the configured item-name template only for
+  the short line-item summary. Relationship and Payment Plan metadata are
+  stored once in the item description to prevent duplicate invoice content.
 
 ---
 
