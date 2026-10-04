@@ -69,6 +69,11 @@ final class UpdatePaymentPlanSettingsRequest extends FormRequest
             'overdue_penalty_max_amount' => ['required', 'numeric', 'min:0'],
             'overdue_penalty_scope' => ['required', Rule::in(PaymentPlanSettingsService::OVERDUE_PENALTY_SCOPES)],
             'overdue_penalty_basis' => ['required', Rule::in(PaymentPlanSettingsService::OVERDUE_PENALTY_BASES)],
+            'penalty_invoice_status' => ['required', Rule::in(PaymentPlanSettingsService::PENALTY_INVOICE_STATUSES)],
+            'penalty_invoice_auto_email' => ['required', 'boolean'],
+            'penalty_invoice_notify_customer' => ['required', 'boolean'],
+            'penalty_invoice_notify_company_users' => ['required', 'boolean'],
+            'penalty_invoice_attach_pdf' => ['required', 'boolean'],
             'notify_before_installment_due' => ['required', 'boolean'],
             'notify_before_installment_due_days' => ['required', 'integer', 'min:1', 'max:365'],
             'notify_before_installment_due_recipients' => ['required', 'array', 'min:1'],
@@ -132,6 +137,17 @@ final class UpdatePaymentPlanSettingsRequest extends FormRequest
                 && (float) $this->input('minimum_down_payment_value') > 100
             ) {
                 $validator->errors()->add('minimum_down_payment_value', 'A percentage minimum initial payment cannot exceed 100%.');
+            }
+
+            if (
+                $this->boolean('penalty_invoice_auto_email')
+                && ! $this->boolean('penalty_invoice_notify_customer')
+                && ! $this->boolean('penalty_invoice_notify_company_users')
+            ) {
+                $validator->errors()->add(
+                    'penalty_invoice_notify_customer',
+                    'Enable at least one penalty invoice notification recipient.',
+                );
             }
 
             $this->validateTemplate(

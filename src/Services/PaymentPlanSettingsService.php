@@ -27,6 +27,8 @@ final class PaymentPlanSettingsService
 
     public const OVERDUE_PENALTY_BASES = ['installment_total', 'principal_only'];
 
+    public const PENALTY_INVOICE_STATUSES = ['sent', 'draft'];
+
     public const NOTIFICATION_RECIPIENTS = ['customer', 'company_users'];
 
     public const NOTIFICATION_CHANNELS = ['email', 'in_app'];
@@ -72,6 +74,11 @@ final class PaymentPlanSettingsService
         'overdue_penalty_max_amount' => 0.0,
         'overdue_penalty_scope' => 'per_installment',
         'overdue_penalty_basis' => 'installment_total',
+        'penalty_invoice_status' => 'sent',
+        'penalty_invoice_auto_email' => false,
+        'penalty_invoice_notify_customer' => true,
+        'penalty_invoice_notify_company_users' => false,
+        'penalty_invoice_attach_pdf' => true,
         'notify_before_installment_due' => false,
         'notify_before_installment_due_days' => 3,
         'notify_before_installment_due_recipients' => ['customer'],
@@ -128,6 +135,10 @@ final class PaymentPlanSettingsService
             $values['allowed_invoice_relationship_modes'],
             self::INVOICE_RELATIONSHIP_MODES,
         );
+        $values['allowed_parent_invoice_statuses'] = $this->allowed(
+            $values['allowed_parent_invoice_statuses'],
+            self::PARENT_STATUSES,
+        );
         $values['allowed_interest_types'] = $this->allowed(
             $values['allowed_interest_types'],
             self::INTEREST_TYPES,
@@ -177,6 +188,10 @@ final class PaymentPlanSettingsService
             $values['overdue_penalty_basis'] = 'installment_total';
         }
 
+        if (! in_array($values['penalty_invoice_status'], self::PENALTY_INVOICE_STATUSES, true)) {
+            $values['penalty_invoice_status'] = 'sent';
+        }
+
         $values['default_installment_count'] = min(
             max(1, $values['default_installment_count']),
             max(1, $values['maximum_installment_count']),
@@ -191,6 +206,25 @@ final class PaymentPlanSettingsService
      */
     public function update(int $companyId, array $values): array
     {
+        $effective = array_replace($this->all($companyId), $values);
+
+        if (
+            array_key_exists('penalty_invoice_status', $values)
+            && ! in_array($values['penalty_invoice_status'], self::PENALTY_INVOICE_STATUSES, true)
+        ) {
+            throw new \InvalidArgumentException('The penalty invoice status is invalid.');
+        }
+
+        if (
+            $effective['penalty_invoice_auto_email']
+            && ! $effective['penalty_invoice_notify_customer']
+            && ! $effective['penalty_invoice_notify_company_users']
+        ) {
+            throw new \InvalidArgumentException(
+                'At least one penalty invoice notification recipient is required when automatic email is enabled.',
+            );
+        }
+
         foreach (self::DEFAULTS as $key => $default) {
             if (! array_key_exists($key, $values)) {
                 continue;

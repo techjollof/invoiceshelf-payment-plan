@@ -2,8 +2,10 @@
 
 All staff endpoints use the `/api/v1` prefix and require Sanctum
 authentication, the active `company` request header, and the matching
-Payment Plan ability. Amounts are integer minor units. Percentage interest and
-percentage overdue penalties use basis points: `1000` means `10%`.
+Payment Plan ability. Amounts are integer minor units using the source invoice
+currency precision: JPY `26` represents 26 JPY, USD `2555` represents $25.55,
+and KWD `25555` represents 25.555 KWD. Percentage interest and percentage
+overdue penalties use basis points: `1000` means `10%`.
 Paths in the staff endpoint lists below omit the `/api/v1` prefix.
 
 ## Staff endpoints
@@ -28,6 +30,9 @@ GET    /payment-plans/reconciliation-report
 GET    /payment-plans/settings
 PUT    /payment-plans/settings
 ```
+
+The settings update endpoint requires the existing **manage module settings**
+permission.
 
 ### Schedule and invoice endpoints
 
@@ -103,6 +108,7 @@ financial_progress
 installment_progress
 installments[]
 charges[]
+pending_penalty_drafts
 actions
 activities[]
 ```
@@ -139,7 +145,24 @@ invoice's payment state; it does not provide a payment-recording endpoint or a
 parallel ledger.
 
 Overdue penalties appear in `charges[]` as separate linked normal InvoiceShelf
-invoices and are settled through the same host payment flow.
+invoices and are settled through the same host payment flow. Each charge
+includes `invoice_status`, `released_at`, `waived_at`, `is_pending_draft`, and
+an optional `delivery_failure_message`. `pending_penalty_drafts` provides the
+count and amount of draft penalty invoices excluded from payable plan balances.
+
+Penalty invoice status and delivery controls are settings fields:
+
+```text
+penalty_invoice_status: sent | draft
+penalty_invoice_auto_email: boolean
+penalty_invoice_notify_customer: boolean
+penalty_invoice_notify_company_users: boolean
+penalty_invoice_attach_pdf: boolean
+```
+
+`penalty_invoice_status` defaults to `sent`. A draft penalty is released by
+InvoiceShelf's normal send/status action; its due date becomes the release
+date. Releasing an unpaid draft penalty reopens a completed plan.
 
 ## Schedule requests
 

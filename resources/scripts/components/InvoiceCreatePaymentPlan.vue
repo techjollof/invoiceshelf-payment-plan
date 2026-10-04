@@ -12,7 +12,12 @@ import {
 } from '../runtime'
 import { paymentPlanApi } from '../services/api'
 import type { InvoiceCurrency } from '../types'
-import { formatPaymentPlanMoney } from '../utils/money'
+import {
+  formatPaymentPlanMoney,
+  fromPaymentPlanMinorUnits,
+  paymentPlanAmountStep,
+  toPaymentPlanMinorUnits,
+} from '../utils/money'
 
 const props = defineProps<{
   context: InvoiceCreateContext
@@ -40,6 +45,9 @@ const maximumInterestPercentage = computed(
 const maximumInstallmentCount = computed(
   () => paymentPlanSettings()?.maximum_installment_count ?? 36,
 )
+const currency = computed<InvoiceCurrency | null>(() =>
+  props.context.currency() as InvoiceCurrency | null,
+)
 const minimumDownPayment = computed(() => {
   const settings = paymentPlanSettings()
   if (!settings) return 0
@@ -48,7 +56,7 @@ const minimumDownPayment = computed(() => {
     return Math.round(invoiceTotal.value * settings.minimum_down_payment_value / 100)
   }
 
-  return Math.round(settings.minimum_down_payment_value * 100)
+  return toPaymentPlanMinorUnits(settings.minimum_down_payment_value, currency.value)
 })
 
 const allInterestOptions: Array<{ id: PaymentPlanInterestType; label: string }> = [
@@ -77,9 +85,14 @@ const canCreate = computed<boolean>(() =>
 
 const invoiceTotal = computed<number>(() => Math.max(0, Math.round(props.context.total())))
 const downPaymentAmount = computed<number>(() =>
-  Math.min(invoiceTotal.value, toMinor(state.downPaymentAmount)),
+  Math.min(
+    invoiceTotal.value,
+    toPaymentPlanMinorUnits(state.downPaymentAmount, currency.value),
+  ),
 )
-const downPaymentMinimumMajor = computed(() => minimumDownPayment.value / 100)
+const downPaymentMinimumMajor = computed(() =>
+  fromPaymentPlanMinorUnits(minimumDownPayment.value, currency.value),
+)
 const financedAmount = computed<number>(() =>
   Math.max(0, invoiceTotal.value - downPaymentAmount.value),
 )
@@ -88,7 +101,9 @@ const interestAmount = computed<number>(() => {
     return Math.round(financedAmount.value * parsePercentage(state.interestRate) / 100)
   }
 
-  return state.interestType === 'fixed' ? toMinor(state.interestAmount) : 0
+  return state.interestType === 'fixed'
+    ? toPaymentPlanMinorUnits(state.interestAmount, currency.value)
+    : 0
 })
 const financedTotal = computed<number>(() => financedAmount.value + interestAmount.value)
 const installmentAmount = computed<number>(() => {
@@ -98,23 +113,13 @@ const installmentAmount = computed<number>(() => {
 })
 const manualScheduleTotal = computed<number>(() =>
   state.manualInstallments.reduce(
-    (total, installment) => total + toMinor(installment.amount),
+    (total, installment) => total + toPaymentPlanMinorUnits(installment.amount, currency.value),
     0,
   ),
 )
 const manualRemainingBalance = computed<number>(() =>
   financedTotal.value - manualScheduleTotal.value,
 )
-const currency = computed<InvoiceCurrency | null>(() =>
-  props.context.currency() as InvoiceCurrency | null,
-)
-
-function toMinor(amount: string | number): number {
-  const parsed = Number(String(amount || 0).replace(/,/g, ''))
-
-  return Number.isFinite(parsed) ? Math.max(0, Math.round(parsed * 100)) : 0
-}
-
 function parsePercentage(rate: string | number): number {
   const parsed = Number(String(rate || 0).replace(/,/g, ''))
 
@@ -164,7 +169,10 @@ function distributeManualAmounts(): void {
       ? financedTotal.value - allocated
       : baseAmount
 
-    installment.amount = String(Math.max(0, amount) / 100)
+    installment.amount = fromPaymentPlanMinorUnits(
+      Math.max(0, amount),
+      currency.value,
+    )
     allocated += amount
   })
 }
@@ -196,11 +204,17 @@ function syncManualInstallments(
   }
 }
 
-function manualRowMaximum(index: number): number {
-  const currentAmount = toMinor(state.manualInstallments[index]?.amount ?? 0)
+function manualRowMaximum(index: number): string {
+  const currentAmount = toPaymentPlanMinorUnits(
+    state.manualInstallments[index]?.amount ?? 0,
+    currency.value,
+  )
   const otherRowsTotal = manualScheduleTotal.value - currentAmount
 
-  return Math.max(0, financedTotal.value - otherRowsTotal) / 100
+  return fromPaymentPlanMinorUnits(
+    Math.max(0, financedTotal.value - otherRowsTotal),
+    currency.value,
+  )
 }
 
 watch(
@@ -302,8 +316,8 @@ onBeforeUnmount(resetInvoiceCreatePaymentPlanState)
             v-model="state.downPaymentAmount"
             type="number"
             :min="downPaymentMinimumMajor"
-            :max="invoiceTotal / 100"
-            step="0.01"
+            :max="fromPaymentPlanMinorUnits(invoiceTotal, currency)"
+            :step="paymentPlanAmountStep(currency)"
           />
         </BaseInputGroup>
         <BaseInputGroup label="Interest">
@@ -320,7 +334,7 @@ onBeforeUnmount(resetInvoiceCreatePaymentPlanState)
             type="number"
             min="0"
             :max="maximumInterestPercentage"
-            step="0.01"
+            :step="paymentPlanAmountStep(currency)"
             inline-addon="%"
           />
         </BaseInputGroup>
@@ -446,9 +460,9 @@ onBeforeUnmount(resetInvoiceCreatePaymentPlanState)
                       <BaseInput
                         v-model="installment.amount"
                         type="number"
-                        min="0.01"
+                        :min="paymentPlanAmountStep(currency)"
                         :max="manualRowMaximum(index)"
-                        step="0.01"
+                        :step="paymentPlanAmountStep(currency)"
                       />
                     </td>
                   </tr>

@@ -43,7 +43,8 @@ class PaymentPlanResource extends JsonResource
         $installmentProgress = $balanceService->calculateInstallmentProgress($plan);
         $installmentStatuses = collect($balanceService->getInstallmentStatuses($plan))
             ->keyBy('id');
-        $charges = collect(app(PaymentPlanChargeService::class)->charges($plan));
+        $chargeService = app(PaymentPlanChargeService::class);
+        $charges = collect($chargeService->charges($plan));
         $activities = $isListResponse
             ? collect()
             : $plan->activities()
@@ -118,6 +119,7 @@ class PaymentPlanResource extends JsonResource
                 'paid' => $installmentProgress['paid'],
                 'total' => $installmentProgress['total'],
             ],
+            'pending_penalty_drafts' => $chargeService->pendingDrafts($plan),
             'installments' => $plan->installments->map(function ($installment) use ($installmentStatuses, $charges) {
                 $status = $installmentStatuses->get($installment->id);
                 $status['charges'] = $charges
@@ -135,13 +137,15 @@ class PaymentPlanResource extends JsonResource
     }
 
     /**
-     * @param  array{charge:\Modules\PaymentPlan\Models\PaymentPlanCharge, invoice:array<string, mixed>, paid_amount:int, outstanding_amount:int}  $charge
+     * @param  array{charge:\Modules\PaymentPlan\Models\PaymentPlanCharge, invoice:array<string, mixed>, paid_amount:int, outstanding_amount:int, is_pending_draft:bool}  $charge
      * @return array<string, mixed>
      */
     private function serializeCharge(array $charge): array
     {
         $model = $charge['charge'];
         $installmentId = $model->payment_plan_installment_id;
+        $failedDelivery = $model->deliveries
+            ->firstWhere('status', 'failed');
 
         return [
             'id' => (int) $model->id,
@@ -157,6 +161,11 @@ class PaymentPlanResource extends JsonResource
             'paid_amount' => (int) $charge['paid_amount'],
             'outstanding_amount' => (int) $charge['outstanding_amount'],
             'paid_status' => $charge['invoice']['paid_status'] ?? null,
+            'invoice_status' => $charge['invoice']['status'] ?? null,
+            'released_at' => $model->released_at?->toISOString(),
+            'waived_at' => $model->waived_at?->toISOString(),
+            'is_pending_draft' => (bool) $charge['is_pending_draft'],
+            'delivery_failure_message' => $failedDelivery?->failure_message,
             'assessed_on' => $model->assessed_on?->format('Y-m-d'),
         ];
     }

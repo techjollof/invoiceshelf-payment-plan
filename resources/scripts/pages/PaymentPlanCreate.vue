@@ -13,13 +13,19 @@ import type {
   InvoiceCurrency,
   PaymentPlanSettings,
 } from '../types'
-import { formatPaymentPlanMoney } from '../utils/money'
+import {
+  formatPaymentPlanMoney,
+  fromPaymentPlanMinorUnits,
+  paymentPlanAmountStep,
+  toPaymentPlanMinorUnits,
+} from '../utils/money'
 
 interface InvoiceOption extends Invoice {
   label: string
 }
 
 type Frequency = 'weekly' | 'biweekly' | 'monthly' | 'quarterly'
+type InvoiceGenerationMode = 'child' | 'independent'
 
 const router = paymentPlanRouter()
 const route = computed(() => paymentPlanRoute())
@@ -44,6 +50,7 @@ const form = reactive({
   interest_rate: '0',
   interest_amount: '0',
   schedule_type: 'automatic' as 'automatic' | 'manual',
+  invoice_generation_mode: 'child' as InvoiceGenerationMode,
   installment_count: 12,
   frequency: 'monthly' as Frequency,
   first_due_date: getDefaultFirstDueDate(),
@@ -60,12 +67,23 @@ const allFrequencyOptions: Array<{ id: Frequency; label: string }> = [
   { id: 'monthly', label: 'Monthly' },
   { id: 'quarterly', label: 'Quarterly' },
 ]
+const allInvoiceRelationshipOptions: Array<{ id: InvoiceGenerationMode; label: string }> = [
+  { id: 'child', label: 'Child invoice of parent' },
+  { id: 'independent', label: 'Independent invoice' },
+]
 const frequencyOptions = computed(() => {
   const allowed = settings.value?.allowed_frequencies
 
   return allowed?.length
     ? allFrequencyOptions.filter((option) => allowed.includes(option.id))
     : allFrequencyOptions
+})
+const invoiceRelationshipOptions = computed(() => {
+  const allowed = settings.value?.allowed_invoice_relationship_modes
+
+  return allowed?.length
+    ? allInvoiceRelationshipOptions.filter((option) => allowed.includes(option.id))
+    : allInvoiceRelationshipOptions
 })
 const scheduleModeOptions = computed(
   () => settings.value?.allowed_schedule_modes ?? ['automatic', 'manual'],
@@ -87,11 +105,16 @@ const minimumDownPayment = computed(() => {
     return Math.round(form.original_amount * currentSettings.minimum_down_payment_value / 100)
   }
 
-  return Math.round(currentSettings.minimum_down_payment_value * 100)
+  return toPaymentPlanMinorUnits(
+    currentSettings.minimum_down_payment_value,
+    invoiceCurrency.value,
+  )
 })
 
 const installmentCount = computed(() => toCount(form.installment_count))
-const downPaymentAmountMinor = computed(() => toMinor(form.down_payment_amount))
+const downPaymentAmountMinor = computed(() =>
+  toPaymentPlanMinorUnits(form.down_payment_amount, invoiceCurrency.value),
+)
 const alreadyPaidAmount = computed(() => Math.max(0, form.original_amount - (originalInvoice.value?.due_amount ?? 0)))
 const hasRecordedPayment = computed(() => alreadyPaidAmount.value > 0)
 const invoiceCurrency = computed(
@@ -103,11 +126,16 @@ const interestAmount = computed(() => {
     return Math.round(financedBalance.value * Number(form.interest_rate || 0) / 100)
   }
 
-  return form.interest_type === 'fixed' ? toMinor(form.interest_amount) : 0
+  return form.interest_type === 'fixed'
+    ? toPaymentPlanMinorUnits(form.interest_amount, invoiceCurrency.value)
+    : 0
 })
 const financedTotal = computed(() => financedBalance.value + interestAmount.value)
 const manualScheduleTotal = computed(() =>
-  manualInstallments.value.reduce((total, installment) => total + toMinor(installment.amount), 0),
+  manualInstallments.value.reduce(
+    (total, installment) => total + toPaymentPlanMinorUnits(installment.amount, invoiceCurrency.value),
+    0,
+  ),
 )
 const manualRemainingBalance = computed(() => financedTotal.value - manualScheduleTotal.value)
 
@@ -153,7 +181,10 @@ async function selectInvoice(invoice: Invoice | null): Promise<void> {
   form.reference = ''
   const recordedPayment = invoice.already_paid_amount
     ?? Math.max(0, invoice.total - invoice.due_amount)
-  form.down_payment_amount = String(recordedPayment > 0 ? 0 : minimumDownPayment.value / 100)
+  form.down_payment_amount = fromPaymentPlanMinorUnits(
+    recordedPayment > 0 ? 0 : minimumDownPayment.value,
+    invoiceCurrency.value,
+  )
   form.first_due_date = calculateFirstDueDate(
     settings.value,
     invoice.invoice_date,
@@ -169,7 +200,10 @@ function validateStep1(): boolean {
 }
 
 function validateStep2(): boolean {
-  const downPaymentAmount = toMinor(form.down_payment_amount)
+  const downPaymentAmount = toPaymentPlanMinorUnits(
+    form.down_payment_amount,
+    invoiceCurrency.value,
+  )
 
   return alreadyPaidAmount.value + downPaymentAmount >= minimumDownPayment.value
     && downPaymentAmount >= 0
@@ -183,7 +217,8 @@ function validateStep3(): boolean {
       && Number(form.interest_rate) <= maximumInterestPercentage.value
   }
 
-  return form.interest_type !== 'fixed' || toMinor(form.interest_amount) >= 0
+  return form.interest_type !== 'fixed'
+    || toPaymentPlanMinorUnits(form.interest_amount, invoiceCurrency.value) >= 0
 }
 
 function validateStep4(): boolean {
@@ -203,11 +238,15 @@ function validateStep4(): boolean {
     && installmentCount.value <= maximumInstallmentCount.value &&
     manualInstallments.value.length === installmentCount.value &&
     manualInstallments.value.every(
-      (installment) => installment.due_date && toMinor(installment.amount) > 0,
+      (installment) => installment.due_date
+        && toPaymentPlanMinorUnits(installment.amount, invoiceCurrency.value) > 0,
     ) &&
     manualScheduleTotal.value === financedTotal.value
     && (downPaymentAmountMinor.value === 0
-      || toMinor(manualInstallments.value[0]?.amount || 0) === downPaymentAmountMinor.value)
+      || toPaymentPlanMinorUnits(
+        manualInstallments.value[0]?.amount || 0,
+        invoiceCurrency.value,
+      ) === downPaymentAmountMinor.value)
   )
 }
 
@@ -239,20 +278,26 @@ async function submit(): Promise<void> {
 
     const data = {
       original_invoice_id: form.original_invoice_id!,
-      down_payment_amount: toMinor(form.down_payment_amount),
+      down_payment_amount: toPaymentPlanMinorUnits(
+        form.down_payment_amount,
+        invoiceCurrency.value,
+      ),
       interest_type: form.interest_type,
       interest_rate: form.interest_type === 'percentage'
         ? Math.round(Number(form.interest_rate || 0) * 100)
         : 0,
-      interest_amount: form.interest_type === 'fixed' ? toMinor(form.interest_amount) : 0,
+      interest_amount: form.interest_type === 'fixed'
+        ? toPaymentPlanMinorUnits(form.interest_amount, invoiceCurrency.value)
+        : 0,
       schedule_type: form.schedule_type,
+      invoice_generation_mode: form.invoice_generation_mode,
       installment_count: installmentCount.value,
       frequency: form.frequency,
       first_due_date: firstDueDate,
       installments: form.schedule_type === 'manual'
         ? manualInstallments.value.map((installment) => ({
           due_date: installment.due_date,
-          amount: toMinor(installment.amount),
+          amount: toPaymentPlanMinorUnits(installment.amount, invoiceCurrency.value),
         }))
         : undefined,
     }
@@ -264,12 +309,6 @@ async function submit(): Promise<void> {
   } finally {
     loading.value = false
   }
-}
-
-function toMinor(amount: string | number): number {
-  const parsed = Number(String(amount || 0).replace(/,/g, ''))
-
-  return Number.isFinite(parsed) ? Math.round(parsed * 100) : 0
 }
 
 function toCount(value: string | number): number {
@@ -330,7 +369,7 @@ function distributeManualInstallments(): void {
         ? financedTotal.value - allocated
         : baseAmount
 
-    installment.amount = String(amount / 100)
+    installment.amount = fromPaymentPlanMinorUnits(amount, invoiceCurrency.value)
     if (!(index === 0 && initialPayment > 0)) {
       allocated += amount
     }
@@ -358,11 +397,17 @@ async function onInvoiceSelect(_value: unknown, option?: unknown): Promise<void>
   await selectInvoice(option as Invoice)
 }
 
-function manualRowMaximum(index: number): number {
-  const currentAmount = toMinor(manualInstallments.value[index]?.amount || 0)
+function manualRowMaximum(index: number): string {
+  const currentAmount = toPaymentPlanMinorUnits(
+    manualInstallments.value[index]?.amount || 0,
+    invoiceCurrency.value,
+  )
   const otherRowsTotal = manualScheduleTotal.value - currentAmount
 
-  return Math.max(0, financedTotal.value - otherRowsTotal) / 100
+  return fromPaymentPlanMinorUnits(
+    Math.max(0, financedTotal.value - otherRowsTotal),
+    invoiceCurrency.value,
+  )
 }
 
 onMounted(async () => {
@@ -375,6 +420,7 @@ onMounted(async () => {
     settings.value = await settingsRequest
     setPaymentPlanSettings(settings.value)
     form.schedule_type = settings.value.default_schedule_mode
+    form.invoice_generation_mode = settings.value.default_invoice_relationship
     form.frequency = settings.value.default_frequency
     form.interest_type = settings.value.default_interest_type
     form.installment_count = Math.min(
@@ -512,8 +558,8 @@ watch(
                 v-model="form.down_payment_amount"
                 type="number"
                 min="0"
-                :max="financedBalance / 100"
-                step="0.01"
+                :max="fromPaymentPlanMinorUnits(financedBalance, invoiceCurrency)"
+                :step="paymentPlanAmountStep(invoiceCurrency)"
               />
             </BaseInputGroup>
           </BaseInputGrid>
@@ -569,7 +615,12 @@ watch(
               label="Fixed amount"
             />
             <BaseInputGroup v-if="form.interest_type === 'fixed'" label="Interest amount">
-              <BaseInput v-model="form.interest_amount" type="number" min="0" step="0.01" />
+              <BaseInput
+                v-model="form.interest_amount"
+                type="number"
+                min="0"
+                :step="paymentPlanAmountStep(invoiceCurrency)"
+              />
             </BaseInputGroup>
           </div>
 
@@ -594,6 +645,15 @@ watch(
             <h3 class="text-base font-semibold text-heading">Configure schedule</h3>
             <p class="mt-1 text-sm text-muted">Define how installments will be scheduled.</p>
           </div>
+
+          <BaseInputGroup label="Invoice relationship">
+            <BaseSelectInput
+              v-model="form.invoice_generation_mode"
+              :options="invoiceRelationshipOptions"
+              value-prop="id"
+              label-key="label"
+            />
+          </BaseInputGroup>
 
           <BaseRadio
             v-if="scheduleModeOptions.includes('automatic')"
@@ -679,9 +739,9 @@ watch(
                       <BaseInput
                         v-model="installment.amount"
                         type="number"
-                        min="0.01"
+                        :min="paymentPlanAmountStep(invoiceCurrency)"
                         :max="manualRowMaximum(index)"
-                        step="0.01"
+                        :step="paymentPlanAmountStep(invoiceCurrency)"
                       />
                     </td>
                   </tr>
@@ -762,9 +822,19 @@ watch(
             </div>
             <div class="flex justify-between gap-4 px-4 py-3 text-sm">
               <dt class="text-muted">Schedule</dt>
-            <dd class="font-medium capitalize text-heading">
-              {{ form.schedule_type }} ({{ form.frequency }})
-            </dd>
+              <dd class="font-medium capitalize text-heading">
+                {{ form.schedule_type }} ({{ form.frequency }})
+              </dd>
+            </div>
+            <div class="flex justify-between gap-4 px-4 py-3 text-sm">
+              <dt class="text-muted">Invoice relationship</dt>
+              <dd class="font-medium text-heading">
+                {{
+                  form.invoice_generation_mode === 'child'
+                    ? 'Child invoice of parent'
+                    : 'Independent invoice'
+                }}
+              </dd>
             </div>
           </dl>
         </section>

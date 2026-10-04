@@ -1,8 +1,15 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import { paymentPlanApi } from '../services/api'
-import { setPaymentPlanSettings } from '../runtime'
+import {
+  loadPaymentPlanCurrency,
+  paymentPlanCurrency,
+  setPaymentPlanSettings,
+} from '../runtime'
 import type { PaymentPlanFrequency, PaymentPlanSettings } from '../types'
+import { paymentPlanAmountStep } from '../utils/money'
+
+type ParentInvoiceStatus = PaymentPlanSettings['allowed_parent_invoice_statuses'][number]
 
 const loading = ref(true)
 const saving = ref(false)
@@ -47,6 +54,11 @@ const form = reactive<PaymentPlanSettings>({
   overdue_penalty_max_amount: 0,
   overdue_penalty_scope: 'per_installment',
   overdue_penalty_basis: 'installment_total',
+  penalty_invoice_status: 'sent',
+  penalty_invoice_auto_email: false,
+  penalty_invoice_notify_customer: true,
+  penalty_invoice_notify_company_users: false,
+  penalty_invoice_attach_pdf: true,
   notify_before_installment_due: false,
   notify_before_installment_due_days: 3,
   notify_before_installment_due_recipients: ['customer'],
@@ -69,6 +81,12 @@ const frequencyOptions: Array<{ id: PaymentPlanFrequency; label: string }> = [
   { id: 'biweekly', label: 'Bi-weekly' },
   { id: 'monthly', label: 'Monthly' },
   { id: 'quarterly', label: 'Quarterly' },
+]
+
+const parentInvoiceStatusOptions: Array<{ id: ParentInvoiceStatus; label: string }> = [
+  { id: 'SENT', label: 'Sent' },
+  { id: 'VIEWED', label: 'Viewed' },
+  { id: 'PARTIALLY_PAID', label: 'Partially paid' },
 ]
 
 const defaultFrequencyOptions = computed(() =>
@@ -99,12 +117,19 @@ function toggleScheduleMode(mode: 'automatic' | 'manual'): void {
   }
 }
 
+function toggleParentInvoiceStatus(status: ParentInvoiceStatus): void {
+  toggleValue(form.allowed_parent_invoice_statuses, status)
+}
+
 async function load(): Promise<void> {
   loading.value = true
   error.value = null
 
   try {
-    const settings = await paymentPlanApi.getSettings()
+    const [settings] = await Promise.all([
+      paymentPlanApi.getSettings(),
+      loadPaymentPlanCurrency(),
+    ])
     Object.assign(form, settings)
     setPaymentPlanSettings(settings)
   } catch {
@@ -225,6 +250,17 @@ onMounted(load)
               <BaseCheckbox :model-value="form.allowed_invoice_relationship_modes.includes('independent')" label="Independent invoice" @update:model-value="toggleValue(form.allowed_invoice_relationship_modes, 'independent')" />
             </div>
           </BaseInputGroup>
+          <BaseInputGroup label="Allowed parent invoice statuses">
+            <div class="flex flex-wrap gap-4">
+              <BaseCheckbox
+                v-for="option in parentInvoiceStatusOptions"
+                :key="option.id"
+                :model-value="form.allowed_parent_invoice_statuses.includes(option.id)"
+                :label="option.label"
+                @update:model-value="toggleParentInvoiceStatus(option.id)"
+              />
+            </div>
+          </BaseInputGroup>
           <BaseInputGroup label="Allowed frequencies">
             <div class="flex flex-wrap gap-4">
               <BaseCheckbox v-for="option in frequencyOptions" :key="option.id" :model-value="form.allowed_frequencies.includes(option.id)" :label="option.label" @update:model-value="toggleFrequency(option.id)" />
@@ -234,7 +270,7 @@ onMounted(load)
             <BaseInputGroup label="Maximum installments"><BaseInput v-model="form.maximum_installment_count" type="number" min="1" /></BaseInputGroup>
             <BaseInputGroup label="Overdue grace period (days)"><BaseInput v-model="form.overdue_grace_period_days" type="number" min="0" /></BaseInputGroup>
             <BaseInputGroup label="Minimum initial payment type"><BaseSelectInput v-model="form.minimum_down_payment_type" :options="[{ id: 'amount', label: 'Amount' }, { id: 'percentage', label: 'Percentage' }]" value-prop="id" label-key="label" /></BaseInputGroup>
-            <BaseInputGroup label="Minimum initial payment"><BaseInput v-model="form.minimum_down_payment_value" type="number" min="0" :max="form.minimum_down_payment_type === 'percentage' ? 100 : undefined" step="0.01" /></BaseInputGroup>
+            <BaseInputGroup label="Minimum initial payment"><BaseInput v-model="form.minimum_down_payment_value" type="number" min="0" :max="form.minimum_down_payment_type === 'percentage' ? 100 : undefined" :step="form.minimum_down_payment_type === 'percentage' ? '0.01' : paymentPlanAmountStep(paymentPlanCurrency())" /></BaseInputGroup>
           </BaseInputGrid>
           <BaseInputGroup label="Allowed interest types">
             <div class="flex flex-wrap gap-4">
@@ -262,10 +298,11 @@ onMounted(load)
             <BaseInputGrid v-if="form.enable_overdue_penalties" class="mt-4">
               <BaseInputGroup label="Penalty type"><BaseSelectInput v-model="form.overdue_penalty_type" :options="[{ id: 'percentage', label: 'Percentage' }, { id: 'fixed', label: 'Fixed amount' }]" value-prop="id" label-key="label" /></BaseInputGroup>
               <BaseInputGroup v-if="form.overdue_penalty_type === 'percentage'" label="Penalty percentage"><BaseInput v-model="form.overdue_penalty_percentage" type="number" min="0" max="100" step="0.01" /></BaseInputGroup>
-              <BaseInputGroup v-else label="Penalty amount"><BaseInput v-model="form.overdue_penalty_amount" type="number" min="0" step="0.01" /></BaseInputGroup>
-              <BaseInputGroup label="Maximum penalty amount (0 = no limit)"><BaseInput v-model="form.overdue_penalty_max_amount" type="number" min="0" step="0.01" /></BaseInputGroup>
+              <BaseInputGroup v-else label="Penalty amount"><BaseInput v-model="form.overdue_penalty_amount" type="number" min="0" :step="paymentPlanAmountStep(paymentPlanCurrency())" /></BaseInputGroup>
+              <BaseInputGroup label="Maximum penalty amount per charge (0 = no limit)"><BaseInput v-model="form.overdue_penalty_max_amount" type="number" min="0" :step="paymentPlanAmountStep(paymentPlanCurrency())" /></BaseInputGroup>
               <BaseInputGroup label="Apply penalty to"><BaseSelectInput v-model="form.overdue_penalty_scope" :options="[{ id: 'per_installment', label: 'Each overdue installment' }, { id: 'remaining_balance', label: 'Remaining plan balance' }]" value-prop="id" label-key="label" /></BaseInputGroup>
               <BaseInputGroup label="Calculate penalty from"><BaseSelectInput v-model="form.overdue_penalty_basis" :options="[{ id: 'installment_total', label: 'Outstanding amount including interest' }, { id: 'principal_only', label: 'Outstanding principal only' }]" value-prop="id" label-key="label" /></BaseInputGroup>
+              <BaseInputGroup label="Penalty invoice status"><BaseSelectInput v-model="form.penalty_invoice_status" :options="[{ id: 'sent', label: 'Send immediately' }, { id: 'draft', label: 'Create as draft for review' }]" value-prop="id" label-key="label" /></BaseInputGroup>
             </BaseInputGrid>
           </div>
         </div>
@@ -289,6 +326,28 @@ onMounted(load)
           <div class="flex items-center justify-between gap-4 rounded-lg border border-line-light p-4">
             <div><div class="font-medium text-heading">Email generated invoices</div><div class="text-sm text-muted">Send generated installment invoices automatically.</div></div>
             <BaseSwitch v-model="form.automatically_email_generated_invoices" />
+          </div>
+          <div class="rounded-lg border border-line-light p-4 space-y-4">
+            <div class="flex items-center justify-between gap-4">
+              <div>
+                <div class="font-medium text-heading">Notify for penalty invoices</div>
+                <div class="text-sm text-muted">
+                  {{ form.penalty_invoice_status === 'draft' ? 'Delivery starts when the draft is released.' : 'Notify when a penalty invoice is issued.' }}
+                </div>
+              </div>
+              <BaseSwitch v-model="form.penalty_invoice_auto_email" />
+            </div>
+            <BaseInputGrid v-if="form.penalty_invoice_auto_email">
+              <BaseInputGroup label="Recipients">
+                <div class="flex flex-wrap gap-4">
+                  <BaseCheckbox v-model="form.penalty_invoice_notify_customer" label="Customer" />
+                  <BaseCheckbox v-model="form.penalty_invoice_notify_company_users" label="Company users" />
+                </div>
+              </BaseInputGroup>
+              <BaseInputGroup label="Attachment">
+                <BaseCheckbox v-model="form.penalty_invoice_attach_pdf" label="Attach PDF to customer email" />
+              </BaseInputGroup>
+            </BaseInputGrid>
           </div>
           <BaseInputGroup label="Generated invoice notes"><BaseTextarea v-model="form.generated_invoice_notes_template" rows="3" /></BaseInputGroup>
           <div class="rounded-lg border border-line-light p-4 space-y-4">

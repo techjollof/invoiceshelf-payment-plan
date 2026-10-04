@@ -7,6 +7,7 @@ namespace Modules\PaymentPlan;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Schedule;
 use Illuminate\Support\ServiceProvider;
+use App\Domains\Sales\Models\Invoice;
 use InvoiceShelf\Modules\Registry;
 use Modules\PaymentPlan\Console\GenerateInstallmentInvoicesCommand;
 use Modules\PaymentPlan\Console\ServicePaymentPlansCommand;
@@ -23,6 +24,7 @@ use Modules\PaymentPlan\Infrastructure\Host\InvoiceCreatorAdapter;
 use Modules\PaymentPlan\Infrastructure\Host\InvoiceDeliveryAdapter;
 use Modules\PaymentPlan\Infrastructure\Host\InvoiceReaderAdapter;
 use Modules\PaymentPlan\Infrastructure\Host\NotificationRecipientReaderAdapter;
+use Modules\PaymentPlan\Infrastructure\Host\PaymentPlanPenaltyInvoiceObserver;
 use Modules\PaymentPlan\Infrastructure\Host\SettingsStoreAdapter;
 use Modules\PaymentPlan\Models\PaymentPlan;
 use Modules\PaymentPlan\Models\PaymentPlanInstallment;
@@ -80,6 +82,7 @@ class PaymentPlanServiceProvider extends ServiceProvider
 
         Gate::policy(PaymentPlan::class, PaymentPlanPolicy::class);
         Gate::policy(PaymentPlanInstallment::class, PaymentPlanInstallmentPolicy::class);
+        Invoice::observe(PaymentPlanPenaltyInvoiceObserver::class);
 
         if ($this->app->runningInConsole()) {
             $this->commands([

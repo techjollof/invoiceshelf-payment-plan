@@ -18,6 +18,7 @@ use Laravel\Sanctum\Sanctum;
 use Modules\PaymentPlan\Contracts\Host\CustomerReader;
 use Modules\PaymentPlan\Contracts\Host\InvoiceCreator;
 use Modules\PaymentPlan\Contracts\Host\InvoiceReader;
+use Modules\PaymentPlan\DTOs\PaymentPlanData;
 use Modules\PaymentPlan\Infrastructure\Host\CustomerReaderAdapter;
 use Modules\PaymentPlan\Infrastructure\Host\InvoiceCreatorAdapter;
 use Modules\PaymentPlan\Infrastructure\Host\InvoiceReaderAdapter;
@@ -1448,7 +1449,32 @@ class PaymentPlanApiTest extends TestCase
             ->assertJsonPath('data.auto_distribute_manual_installments', true)
             ->assertJsonPath('data.default_frequency', 'monthly')
             ->assertJsonPath('data.maximum_installment_count', 36)
-            ->assertJsonPath('data.default_generated_invoice_status', 'sent');
+            ->assertJsonPath('data.allowed_parent_invoice_statuses', ['SENT', 'VIEWED', 'PARTIALLY_PAID'])
+            ->assertJsonPath('data.default_generated_invoice_status', 'sent')
+            ->assertJsonPath('data.penalty_invoice_status', 'sent')
+            ->assertJsonPath('data.penalty_invoice_auto_email', false);
+    }
+
+    public function test_settings_reject_invalid_penalty_invoice_delivery_configuration(): void
+    {
+        $this->setUpTestData();
+        $settings = $this->settingsPayload();
+        $settings['penalty_invoice_status'] = 'unsupported';
+
+        $this->withHeader('company', (string) $this->company->id)
+            ->putJson('/api/v1/payment-plans/settings', $settings)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('penalty_invoice_status');
+
+        $settings['penalty_invoice_status'] = 'draft';
+        $settings['penalty_invoice_auto_email'] = true;
+        $settings['penalty_invoice_notify_customer'] = false;
+        $settings['penalty_invoice_notify_company_users'] = false;
+
+        $this->withHeader('company', (string) $this->company->id)
+            ->putJson('/api/v1/payment-plans/settings', $settings)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('penalty_invoice_notify_customer');
     }
 
     public function test_payment_plan_settings_are_loaded_with_one_company_settings_query(): void
@@ -1475,6 +1501,18 @@ class PaymentPlanApiTest extends TestCase
             ->putJson('/api/v1/payment-plans/settings', $settings)
             ->assertOk()
             ->assertJsonPath('data.auto_distribute_manual_installments', false);
+    }
+
+    public function test_user_without_module_settings_permission_cannot_update_payment_plan_settings(): void
+    {
+        $this->setUpTestData();
+        $user = User::factory()->create(['role' => 'user']);
+        $user->companies()->attach($this->company->id);
+        Sanctum::actingAs($user, ['*']);
+
+        $this->withHeader('company', (string) $this->company->id)
+            ->putJson('/api/v1/payment-plans/settings', $this->settingsPayload())
+            ->assertForbidden();
     }
 
     public function test_settings_reject_default_frequency_that_is_not_allowed(): void
@@ -1524,6 +1562,104 @@ class PaymentPlanApiTest extends TestCase
                 'installment_count',
                 'frequency',
             ]);
+    }
+
+    public function test_company_settings_reject_a_disallowed_invoice_relationship_when_creating_a_plan(): void
+    {
+        $this->setUpTestData();
+        $settings = $this->settingsPayload();
+        $settings['allowed_invoice_relationship_modes'] = ['child'];
+
+        $this->withHeader('company', (string) $this->company->id)
+            ->putJson('/api/v1/payment-plans/settings', $settings)
+            ->assertOk();
+
+        $this->withHeader('company', (string) $this->company->id)
+            ->postJson('/api/v1/payment-plans', [
+                'original_invoice_id' => $this->invoice->id,
+                'down_payment_amount' => 0,
+                'schedule_type' => 'automatic',
+                'installment_count' => 2,
+                'frequency' => 'monthly',
+                'first_due_date' => '2026-10-01',
+                'invoice_generation_mode' => 'independent',
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('invoice_generation_mode');
+    }
+
+    public function test_company_settings_reject_a_disallowed_invoice_relationship_when_updating_a_plan(): void
+    {
+        $this->setUpTestData();
+        $plan = PaymentPlan::factory()->create([
+            'company_id' => $this->company->id,
+            'original_invoice_id' => $this->invoice->id,
+            'customer_id' => $this->customer->id,
+            'invoice_generation_mode' => PaymentPlan::INVOICE_GENERATION_CHILD,
+        ]);
+        $settings = $this->settingsPayload();
+        $settings['allowed_invoice_relationship_modes'] = ['child'];
+
+        $this->withHeader('company', (string) $this->company->id)
+            ->putJson('/api/v1/payment-plans/settings', $settings)
+            ->assertOk();
+
+        $this->withHeader('company', (string) $this->company->id)
+            ->putJson("/api/v1/payment-plans/{$plan->id}", [
+                'invoice_generation_mode' => 'independent',
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('invoice_generation_mode');
+    }
+
+    public function test_service_rejects_a_disallowed_invoice_relationship_when_updating_a_plan(): void
+    {
+        $this->setUpTestData();
+        $settings = $this->settingsPayload();
+        $settings['allowed_invoice_relationship_modes'] = ['child'];
+        app(PaymentPlanSettingsService::class)->update($this->company->id, $settings);
+
+        $plan = PaymentPlan::factory()->create([
+            'company_id' => $this->company->id,
+            'original_invoice_id' => $this->invoice->id,
+            'customer_id' => $this->customer->id,
+            'original_amount' => $this->invoice->total,
+            'outstanding_amount' => $this->invoice->due_amount,
+            'plan_principal_amount' => $this->invoice->due_amount,
+            'source_currency_id' => $this->currency->id,
+            'financed_amount' => $this->invoice->due_amount,
+            'financed_total' => $this->invoice->due_amount,
+            'invoice_generation_mode' => PaymentPlan::INVOICE_GENERATION_CHILD,
+            'installment_count' => 2,
+            'first_due_date' => '2026-10-01',
+            'last_due_date' => '2026-11-01',
+        ]);
+
+        $data = new PaymentPlanData(
+            companyId: $this->company->id,
+            originalInvoiceId: $this->invoice->id,
+            customerId: $this->customer->id,
+            reference: $plan->reference,
+            status: $plan->status,
+            originalAmount: $plan->original_amount,
+            downPaymentAmount: $plan->down_payment_amount,
+            interestType: $plan->interest_type,
+            interestRate: $plan->interest_rate,
+            interestAmount: $plan->interest_amount,
+            financedAmount: $plan->financed_amount,
+            financedTotal: $plan->financed_total,
+            scheduleType: $plan->schedule_type,
+            installmentCount: $plan->installment_count,
+            frequency: $plan->frequency,
+            firstDueDate: $plan->first_due_date->format('Y-m-d'),
+            lastDueDate: $plan->last_due_date->format('Y-m-d'),
+            invoiceGenerationMode: PaymentPlan::INVOICE_GENERATION_INDEPENDENT,
+        );
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('The selected invoice relationship is not allowed for this company.');
+
+        app(PaymentPlanService::class)->updateDraft($plan, $data);
     }
 
     public function test_disabled_payment_plans_block_new_plan_creation(): void
@@ -1832,6 +1968,11 @@ class PaymentPlanApiTest extends TestCase
             'overdue_penalty_max_amount' => 0,
             'overdue_penalty_scope' => 'per_installment',
             'overdue_penalty_basis' => 'installment_total',
+            'penalty_invoice_status' => 'sent',
+            'penalty_invoice_auto_email' => false,
+            'penalty_invoice_notify_customer' => true,
+            'penalty_invoice_notify_company_users' => false,
+            'penalty_invoice_attach_pdf' => true,
             'notify_before_installment_due' => false,
             'notify_before_installment_due_days' => 3,
             'notify_before_installment_due_recipients' => ['customer'],

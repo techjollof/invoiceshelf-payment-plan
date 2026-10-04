@@ -28,10 +28,11 @@ class UpdatePaymentPlanRequest extends FormRequest
             'interest_rate' => ['sometimes', 'integer', 'min:0', 'max:10000'],
             'interest_amount' => ['sometimes', 'integer', 'min:0'],
             'schedule_type' => ['sometimes', 'string', Rule::in($settings['allowed_schedule_modes'])],
-            'invoice_generation_mode' => ['sometimes', 'string', Rule::in([
-                PaymentPlan::INVOICE_GENERATION_CHILD,
-                PaymentPlan::INVOICE_GENERATION_INDEPENDENT,
-            ])],
+            'invoice_generation_mode' => [
+                'sometimes',
+                'string',
+                Rule::in($settings['allowed_invoice_relationship_modes']),
+            ],
             'installment_count' => ['sometimes', 'integer', 'min:1', 'max:'.(int) $settings['maximum_installment_count']],
             'frequency' => ['nullable', 'string', Rule::in($settings['allowed_frequencies'])],
             'first_due_date' => ['nullable', 'date'],

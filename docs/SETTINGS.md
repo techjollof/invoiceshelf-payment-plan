@@ -5,6 +5,9 @@ govern new plans and future generated invoices. Financial terms, invoice
 relationship, and overdue penalty terms are copied to each plan at creation, so
 later setting changes do not rewrite an existing plan.
 
+Changing Payment Plan settings requires InvoiceShelf's existing **manage module
+settings** permission.
+
 ## Payment Plans
 
 - **Enable Payment Plans** allows users with the create ability to make plans.
@@ -38,6 +41,8 @@ later setting changes do not rewrite an existing plan.
 - **Maximum installments** caps new plan schedules.
 - **Allowed parent invoice statuses** controls which source invoices can be
   selected.
+- Fixed monetary values use the source invoice currency precision. For example,
+  JPY accepts whole units and KWD accepts three decimal places.
 
 ## Invoice generation and notifications
 
@@ -65,12 +70,31 @@ later setting changes do not rewrite an existing plan.
   plans.
 - **Penalty type** is percentage or fixed amount.
 - **Penalty percentage** or **penalty amount** supplies the selected value.
-- **Penalty basis** creates one penalty for each overdue installment or one
+- **Maximum penalty amount per charge** caps one generated penalty invoice.
+  `0` means no cap; it is not a lifetime cap for the plan.
+- **Penalty scope** creates one penalty for each overdue installment or one
   penalty for the remaining plan balance.
+- **Penalty invoice status** creates the linked penalty invoice as sent or as a
+  draft for review. The default is sent.
 
 Penalty invoices are separate, linked InvoiceShelf invoices. They are assessed
 once for their scope, do not compound, and are settled through the normal
-InvoiceShelf payment flow.
+InvoiceShelf payment flow. They are untaxed and due on the date they become
+sent. A draft is not included in plan balances until a user releases it with
+InvoiceShelf's normal send action.
+
+## Penalty delivery
+
+- **Automatically notify for penalty invoices** controls operational delivery;
+  it is off by default.
+- Choose whether to notify the customer, company users, or both. At least one
+  recipient is required when automatic delivery is enabled.
+- **Attach PDF to customer email** uses InvoiceShelf's PDF generator.
+
+Delivery settings are read when the invoice is sent. The module records each
+recipient type and channel once and uses the host queue's retry behavior. A
+delivery failure is shown on the plan detail page without changing the invoice
+or payment state.
 
 ## Customer portal and lifecycle
 

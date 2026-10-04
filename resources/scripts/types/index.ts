@@ -15,6 +15,7 @@ export interface PaymentPlan {
     reference_number?: string | null;
     total: number;
     due_amount: number;
+    currency?: InvoiceCurrency | null;
   };
   original_amount: number;
   already_paid_amount: number;
@@ -73,6 +74,10 @@ export interface PaymentPlan {
   };
   installments: PaymentPlanInstallment[];
   charges: PaymentPlanCharge[];
+  pending_penalty_drafts: {
+    count: number;
+    amount: number;
+  };
 }
 
 export interface PaymentPlanCharge {
@@ -87,6 +92,11 @@ export interface PaymentPlanCharge {
   paid_amount: number;
   outstanding_amount: number;
   paid_status: string | null;
+  invoice_status: string | null;
+  released_at: string | null;
+  waived_at: string | null;
+  is_pending_draft: boolean;
+  delivery_failure_message: string | null;
   assessed_on: string | null;
   download_url?: string | null;
 }
@@ -106,6 +116,7 @@ export interface Invoice {
   due_date?: string | null
   total: number
   due_amount: number
+  already_paid_amount?: number
   status?: string
   paid_status: string
   type?: string
@@ -157,6 +168,11 @@ export interface PaymentPlanSettings {
   overdue_penalty_max_amount: number
   overdue_penalty_scope: 'per_installment' | 'remaining_balance'
   overdue_penalty_basis: 'installment_total' | 'principal_only'
+  penalty_invoice_status: 'draft' | 'sent'
+  penalty_invoice_auto_email: boolean
+  penalty_invoice_notify_customer: boolean
+  penalty_invoice_notify_company_users: boolean
+  penalty_invoice_attach_pdf: boolean
   notify_before_installment_due: boolean
   notify_before_installment_due_days: number
   notify_before_installment_due_recipients: Array<'customer' | 'company_users'>

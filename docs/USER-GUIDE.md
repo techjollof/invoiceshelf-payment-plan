@@ -29,6 +29,11 @@ or choose a manual schedule to enter every due date and amount. A manual
 schedule must equal the plan total. When a down payment is planned, its amount
 must be the first manual installment.
 
+All plan amounts follow the source invoice currency. Whole-unit currencies
+accept no decimal fraction; three-decimal currencies retain three decimal
+places. Automatic schedules keep the exact total by assigning any minor-unit
+rounding remainder to the final installment.
+
 Creating a plan creates a draft. Confirm the draft before generating
 installment invoices.
 
@@ -76,7 +81,8 @@ and payment history from being rewritten.
 - **Expired** is an active plan with an outstanding balance after its final due
   date. It is read-only until the outstanding invoices are resolved.
 - **Completed** plans have no outstanding generated installment invoices or
-  linked penalty invoices.
+  linked sent penalty invoices. A draft penalty is shown as pending release and
+  is excluded until it is sent.
 - **Cancelled** plans are read-only.
 
 The plan detail page shows financial progress in currency and schedule progress
@@ -108,13 +114,21 @@ If enabled when the plan is created, penalty terms are copied to the plan:
 
 - grace period after a due date;
 - percentage or fixed amount;
+- maximum amount per generated penalty charge, if configured;
 - each overdue installment or the remaining plan balance.
 
 After the grace period, the scheduled service creates a normal linked
 InvoiceShelf penalty invoice. Penalties are assessed once per configured scope,
 do not compound, and are paid through the normal InvoiceShelf payment flow.
-An active plan completes only after every generated installment and outstanding
-linked penalty invoice is settled.
+Penalty invoices can be configured as sent immediately or as drafts for review.
+A draft is not collectible, is excluded from the plan and portal amount due,
+and appears as pending release. Send it through InvoiceShelf's normal invoice
+action to set its due date to the release date. Releasing a draft penalty
+reopens a completed plan until the penalty is settled.
+
+Deleting an unissued draft penalty through InvoiceShelf records a payment-plan
+waiver. Sent penalty invoices are not changed by Payment Plan; use InvoiceShelf
+credit or cancellation behavior where appropriate.
 
 ## Notifications and email
 
@@ -126,6 +140,11 @@ channels.
 Automatic email delivery of a generated installment invoice is a separate
 setting from the generated-invoice notification. Invoice status, successful
 generation, and successful email delivery are separate outcomes.
+
+Penalty-invoice delivery is also separate from its status. It is off by default
+and can notify the customer, company users, or both when a penalty first
+reaches sent. Delivery uses the existing host queue and does not change
+financial balances.
 
 ## Customer portal
 

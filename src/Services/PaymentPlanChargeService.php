@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Modules\PaymentPlan\Services;
 
+use App\Domains\Sales\Models\Invoice;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
 use Modules\PaymentPlan\Contracts\Host\InvoiceCreator;
 use Modules\PaymentPlan\Contracts\Host\InvoiceReader;
 use Modules\PaymentPlan\Models\PaymentPlan;
@@ -17,6 +19,8 @@ final class PaymentPlanChargeService
         private readonly InvoiceCreator $invoices,
         private readonly InvoiceReader $invoiceReader,
         private readonly PaymentPlanBalanceService $balances,
+        private readonly PaymentPlanSettingsService $settings,
+        private readonly PaymentPlanPenaltyDeliveryService $deliveries,
     ) {}
 
     /**
@@ -84,8 +88,25 @@ final class PaymentPlanChargeService
     {
         return array_values(array_filter(
             $this->charges($plan),
-            fn (array $charge): bool => (int) $charge['outstanding_amount'] > 0,
+            fn (array $charge): bool => ! $charge['is_pending_draft']
+                && (int) $charge['outstanding_amount'] > 0,
         ));
+    }
+
+    /**
+     * @return array{count:int, amount:int}
+     */
+    public function pendingDrafts(PaymentPlan $plan): array
+    {
+        $drafts = array_filter(
+            $this->charges($plan),
+            fn (array $charge): bool => $charge['is_pending_draft'],
+        );
+
+        return [
+            'count' => count($drafts),
+            'amount' => array_sum(array_column($drafts, 'outstanding_amount')),
+        ];
     }
 
     /**
@@ -93,13 +114,14 @@ final class PaymentPlanChargeService
      *     charge:PaymentPlanCharge,
      *     invoice:array<string, mixed>,
      *     paid_amount:int,
-     *     outstanding_amount:int
+     *     outstanding_amount:int,
+     *     is_pending_draft:bool
      * }>
      */
     public function charges(PaymentPlan $plan): array
     {
         $charges = $plan->charges()
-            ->with('installment')
+            ->with(['installment', 'deliveries'])
             ->orderBy('id')
             ->get();
         $invoices = $this->invoiceReader->getInvoicesByIds(
@@ -119,6 +141,9 @@ final class PaymentPlanChargeService
                     'invoice' => $invoice,
                     'paid_amount' => max(0, (int) $invoice['total'] - (int) $invoice['due_amount']),
                     'outstanding_amount' => (int) $invoice['due_amount'],
+                    'is_pending_draft' => $invoice['status'] === Invoice::STATUS_DRAFT
+                        && $charge->released_at === null
+                        && $charge->waived_at === null,
                 ];
             })
             ->filter()
@@ -171,52 +196,73 @@ final class PaymentPlanChargeService
         int $rate,
         string $key,
         string $description,
-    ): PaymentPlanCharge {
-        $existing = $plan->charges()
-            ->where('idempotency_key', $key)
-            ->first();
-        if ($existing !== null) {
-            return $existing;
+    ): ?PaymentPlanCharge {
+        $charge = DB::transaction(function () use (
+            $plan,
+            $installment,
+            $type,
+            $amount,
+            $basisAmount,
+            $rate,
+            $key,
+            $description,
+        ): ?PaymentPlanCharge {
+            if ($plan->charges()->where('idempotency_key', $key)->exists()) {
+                return null;
+            }
+
+            $sourceInvoice = $this->invoiceReader->getInvoice(
+                (int) $plan->company_id,
+                (int) $plan->original_invoice_id,
+            );
+            if ($sourceInvoice === null) {
+                throw new \RuntimeException('Original invoice not found while creating a payment plan charge.');
+            }
+
+            $today = CarbonImmutable::today()->format('Y-m-d');
+            $invoiceStatus = (string) $this->settings->get(
+                (int) $plan->company_id,
+                'penalty_invoice_status',
+            );
+            $scopeLabel = $installment === null
+                ? 'Remaining Balance'
+                : 'Installment '.$installment->installment_number;
+            $invoice = $this->invoices->createCharge([
+                'company_id' => (int) $plan->company_id,
+                'customer_id' => (int) $plan->customer_id,
+                'currency_id' => (int) $sourceInvoice['currency_id'],
+                'exchange_rate' => (float) ($sourceInvoice['exchange_rate'] ?: 1),
+                'amount' => $amount,
+                'invoice_date' => $today,
+                'due_date' => $today,
+                'reference' => substr($plan->reference.'-LATE-FEE-'.str_replace(':', '-', $key), 0, 255),
+                'item_name' => 'Payment Plan Overdue Penalty - '.$scopeLabel,
+                'description' => $description.' (Plan '.$plan->reference.')',
+                'related_invoice_id' => (int) $plan->original_invoice_id,
+                'status' => $invoiceStatus,
+            ]);
+
+            return PaymentPlanCharge::create([
+                'company_id' => (int) $plan->company_id,
+                'payment_plan_id' => (int) $plan->id,
+                'payment_plan_installment_id' => $installment?->id,
+                'invoice_id' => $invoice['id'],
+                'type' => $type,
+                'amount' => $amount,
+                'basis_amount' => $basisAmount,
+                'rate' => $rate,
+                'idempotency_key' => $key,
+                'assessed_on' => $today,
+                'invoice_status' => $invoiceStatus,
+                'released_at' => $invoiceStatus === 'sent' ? now() : null,
+            ]);
+        });
+
+        if ($charge !== null && $charge->invoice_status === 'sent') {
+            $this->deliveries->queue($charge);
         }
 
-        $sourceInvoice = $this->invoiceReader->getInvoice(
-            (int) $plan->company_id,
-            (int) $plan->original_invoice_id,
-        );
-        if ($sourceInvoice === null) {
-            throw new \RuntimeException('Original invoice not found while creating a payment plan charge.');
-        }
-
-        $today = CarbonImmutable::today()->format('Y-m-d');
-        $scopeLabel = $installment === null
-            ? 'Remaining Balance'
-            : 'Installment '.$installment->installment_number;
-        $invoice = $this->invoices->createCharge([
-            'company_id' => (int) $plan->company_id,
-            'customer_id' => (int) $plan->customer_id,
-            'currency_id' => (int) $sourceInvoice['currency_id'],
-            'exchange_rate' => (float) ($sourceInvoice['exchange_rate'] ?: 1),
-            'amount' => $amount,
-            'invoice_date' => $today,
-            'due_date' => $today,
-            'reference' => substr($plan->reference.'-LATE-FEE-'.str_replace(':', '-', $key), 0, 255),
-            'item_name' => 'Payment Plan Overdue Penalty - '.$scopeLabel,
-            'description' => $description.' (Plan '.$plan->reference.')',
-            'related_invoice_id' => (int) $plan->original_invoice_id,
-        ]);
-
-        return PaymentPlanCharge::create([
-            'company_id' => (int) $plan->company_id,
-            'payment_plan_id' => (int) $plan->id,
-            'payment_plan_installment_id' => $installment?->id,
-            'invoice_id' => $invoice['id'],
-            'type' => $type,
-            'amount' => $amount,
-            'basis_amount' => $basisAmount,
-            'rate' => $rate,
-            'idempotency_key' => $key,
-            'assessed_on' => $today,
-        ]);
+        return $charge;
     }
 
     /**

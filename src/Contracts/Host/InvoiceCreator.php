@@ -40,7 +40,8 @@ interface InvoiceCreator
      *     reference:string,
      *     item_name?:string,
      *     description:string,
-     *     related_invoice_id:int
+     *     related_invoice_id:int,
+     *     status?:'draft'|'sent'
      * } $data
      * @return array{id:int, invoice_number:string|null, reference_number:string|null, total:int, due_amount:int}
      */

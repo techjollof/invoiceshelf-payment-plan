@@ -259,16 +259,23 @@ onMounted(() => {
         <div class="min-w-36">
           <BaseFormatMoney
             :amount="row.data.financed_total"
+            :currency="row.data.original_invoice.currency"
             class="font-medium text-heading"
           />
           <p class="mt-1 text-xs text-muted">Financed total</p>
           <p v-if="row.data.already_paid_amount > 0" class="mt-1 text-xs text-muted">
             Source paid:
-            <BaseFormatMoney :amount="row.data.already_paid_amount" />
+            <BaseFormatMoney
+              :amount="row.data.already_paid_amount"
+              :currency="row.data.original_invoice.currency"
+            />
           </p>
           <p v-if="row.data.down_payment_amount > 0" class="text-xs text-muted">
             Extra down payment:
-            <BaseFormatMoney :amount="row.data.down_payment_amount" />
+            <BaseFormatMoney
+              :amount="row.data.down_payment_amount"
+              :currency="row.data.original_invoice.currency"
+            />
           </p>
         </div>
       </template>
@@ -296,11 +303,17 @@ onMounted(() => {
           </div>
           <p class="mt-1 text-xs text-muted">
             Paid:
-            <BaseFormatMoney :amount="row.data.financial_progress.paid" />
+            <BaseFormatMoney
+              :amount="row.data.financial_progress.paid"
+              :currency="row.data.original_invoice.currency"
+            />
           </p>
           <p class="text-xs text-muted">
             Balance:
-            <BaseFormatMoney :amount="row.data.financial_progress.outstanding" />
+            <BaseFormatMoney
+              :amount="row.data.financial_progress.outstanding"
+              :currency="row.data.original_invoice.currency"
+            />
           </p>
         </div>
       </template>

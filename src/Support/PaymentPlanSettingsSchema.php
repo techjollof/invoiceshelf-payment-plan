@@ -94,7 +94,7 @@ final class PaymentPlanSettingsSchema
                         ]),
                         self::number('overdue_penalty_percentage', 'Overdue penalty percentage', $defaults, ['required', 'numeric', 'min:0', 'max:100']),
                         self::number('overdue_penalty_amount', 'Overdue penalty amount', $defaults, ['required', 'numeric', 'min:0']),
-                        self::number('overdue_penalty_max_amount', 'Maximum overdue penalty amount (0 = no limit)', $defaults, ['required', 'numeric', 'min:0']),
+                        self::number('overdue_penalty_max_amount', 'Maximum penalty amount per charge (0 = no limit)', $defaults, ['required', 'numeric', 'min:0']),
                         self::select('overdue_penalty_scope', 'Apply penalty to', $defaults, [
                             'per_installment' => 'Each overdue installment',
                             'remaining_balance' => 'Remaining plan balance',
@@ -102,6 +102,10 @@ final class PaymentPlanSettingsSchema
                         self::select('overdue_penalty_basis', 'Calculate penalty from', $defaults, [
                             'installment_total' => 'Outstanding amount including interest',
                             'principal_only' => 'Outstanding principal only',
+                        ]),
+                        self::select('penalty_invoice_status', 'Penalty invoice status', $defaults, [
+                            'sent' => 'Send immediately',
+                            'draft' => 'Create as draft for review',
                         ]),
                     ],
                 ],
@@ -118,6 +122,10 @@ final class PaymentPlanSettingsSchema
                             'company_default' => 'Company default',
                         ]),
                         self::switch('automatically_email_generated_invoices', 'Automatically email generated invoices', $defaults),
+                        self::switch('penalty_invoice_auto_email', 'Automatically notify for penalty invoices', $defaults),
+                        self::switch('penalty_invoice_notify_customer', 'Notify customer about penalty invoices', $defaults),
+                        self::switch('penalty_invoice_notify_company_users', 'Notify company users about penalty invoices', $defaults),
+                        self::switch('penalty_invoice_attach_pdf', 'Attach PDF to penalty invoice email', $defaults),
                         self::select('generated_invoice_attachment', 'Generated invoice attachment', $defaults, [
                             'none' => 'No attachment',
                             'pdf' => 'Attach PDF',

@@ -503,6 +503,12 @@ class PaymentPlanService
             $this->assertSourceInvoiceSnapshotIsCurrent($plan, $originalInvoice);
 
             $originalAmount = (int) $plan->original_amount;
+            $this->validateCompanyGuardrails(
+                $data,
+                $originalAmount,
+                (int) $originalInvoice['due_amount'],
+                $plan,
+            );
             $financedAmount = (int) $plan->plan_principal_amount;
             $this->interestService->validateInterest(
                 $data->interestType,
@@ -1027,6 +1033,13 @@ class PaymentPlanService
             && ! in_array($data->scheduleType, $settings['allowed_schedule_modes'], true)
         ) {
             throw new \InvalidArgumentException('The selected schedule mode is not allowed for this company.');
+        }
+
+        if (
+            $data->invoiceGenerationMode !== $existingPlan?->invoice_generation_mode
+            && ! in_array($data->invoiceGenerationMode, $settings['allowed_invoice_relationship_modes'], true)
+        ) {
+            throw new \InvalidArgumentException('The selected invoice relationship is not allowed for this company.');
         }
 
     }

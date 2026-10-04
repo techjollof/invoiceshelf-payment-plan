@@ -1,18 +1,30 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { paymentPlanRoute, paymentPlanRouter } from '../runtime'
+import {
+  loadPaymentPlanCurrency,
+  paymentPlanCurrency,
+  paymentPlanRoute,
+  paymentPlanRouter,
+} from '../runtime'
 import { usePaymentPlanStore } from '../stores/payment-plan'
 import type { PaymentPlanCharge, PaymentPlanInstallment } from '../types'
+import {
+  fromPaymentPlanMinorUnits,
+  paymentPlanAmountStep,
+  toPaymentPlanMinorUnits,
+} from '../utils/money'
 
 const store = usePaymentPlanStore()
 
 const planId = computed(() => Number(paymentPlanRoute().params.id))
 const plan = computed(() => store.currentPlan)
+const planCurrency = computed(() => plan.value?.original_invoice?.currency ?? paymentPlanCurrency())
 const progress = computed(() => store.progress)
 const loading = computed(() => store.loading)
 const installments = computed(() => plan.value?.installments || [])
 const charges = computed(() => plan.value?.charges || [])
 const planCharges = computed(() => charges.value.filter((charge) => charge.installment_id === null))
+const pendingPenaltyDrafts = computed(() => plan.value?.pending_penalty_drafts ?? { count: 0, amount: 0 })
 const actions = computed(() => plan.value?.actions)
 const selectedInstallmentIds = ref<number[]>([])
 const showMergeModal = ref(false)
@@ -51,13 +63,19 @@ const selectedInstallments = computed(() =>
 )
 
 const splitTotal = computed(() =>
-  splitParts.value.reduce((total, part) => total + toMinor(part.amount), 0),
+  splitParts.value.reduce(
+    (total, part) => total + toPaymentPlanMinorUnits(part.amount, planCurrency.value),
+    0,
+  ),
 )
 
 const isSplitValid = computed(() =>
   splitInstallment.value !== null
   && splitParts.value.length >= 2
-  && splitParts.value.every((part) => part.dueDate && toMinor(part.amount) > 0)
+  && splitParts.value.every(
+    (part) => part.dueDate
+      && toPaymentPlanMinorUnits(part.amount, planCurrency.value) > 0,
+  )
   && splitTotal.value === splitInstallment.value.amount,
 )
 
@@ -128,14 +146,8 @@ function toDateInput(value: string): string {
   return value.slice(0, 10)
 }
 
-function toMinor(amount: string | number): number {
-  const parsed = Number(String(amount || 0).replace(/,/g, ''))
-
-  return Number.isFinite(parsed) ? Math.round(parsed * 100) : 0
-}
-
 function toMajor(amount: number): string {
-  return (amount / 100).toFixed(2)
+  return fromPaymentPlanMinorUnits(amount, planCurrency.value)
 }
 
 function resetScheduleDialogs(): void {
@@ -271,7 +283,7 @@ function addSplitPart(): void {
 
   splitParts.value.push({
     dueDate: toDateInput(splitInstallment.value.due_date),
-    amount: '0.00',
+    amount: fromPaymentPlanMinorUnits(0, planCurrency.value),
   })
 }
 
@@ -290,7 +302,7 @@ async function splitSelectedInstallment(): Promise<void> {
       splitInstallment.value.id,
       splitParts.value.map((part) => ({
         due_date: part.dueDate,
-        amount: toMinor(part.amount),
+        amount: toPaymentPlanMinorUnits(part.amount, planCurrency.value),
       })),
     )
     await store.fetchProgress(planId.value)
@@ -308,7 +320,7 @@ async function handleRecalculateSchedule(): Promise<void> {
 }
 
 onMounted(() => {
-  void loadPlan()
+  void Promise.all([loadPaymentPlanCurrency(), loadPlan()])
 })
 </script>
 
@@ -410,23 +422,23 @@ onMounted(() => {
             <div class="grid grid-cols-2 gap-5 md:grid-cols-5">
               <div>
                 <p class="text-sm text-muted">Original amount</p>
-                <BaseFormatMoney :amount="plan.original_amount" class="mt-1 block text-xl font-semibold text-heading" />
+                <BaseFormatMoney :amount="plan.original_amount" :currency="planCurrency" class="mt-1 block text-xl font-semibold text-heading" />
               </div>
               <div>
                 <p class="text-sm text-muted">Already paid on source invoice</p>
-                <BaseFormatMoney :amount="plan.already_paid_amount" class="mt-1 block text-xl font-semibold text-heading" />
+                <BaseFormatMoney :amount="plan.already_paid_amount" :currency="planCurrency" class="mt-1 block text-xl font-semibold text-heading" />
               </div>
               <div>
                 <p class="text-sm text-muted">Additional down payment</p>
-                <BaseFormatMoney :amount="plan.down_payment_amount" class="mt-1 block text-xl font-semibold text-heading" />
+                <BaseFormatMoney :amount="plan.down_payment_amount" :currency="planCurrency" class="mt-1 block text-xl font-semibold text-heading" />
               </div>
               <div>
                 <p class="text-sm text-muted">Interest</p>
-                <BaseFormatMoney :amount="plan.interest_amount" class="mt-1 block text-xl font-semibold text-heading" />
+                <BaseFormatMoney :amount="plan.interest_amount" :currency="planCurrency" class="mt-1 block text-xl font-semibold text-heading" />
               </div>
               <div>
                 <p class="text-sm text-muted">Financed total</p>
-                <BaseFormatMoney :amount="plan.financed_total" class="mt-1 block text-xl font-semibold text-primary-500" />
+                <BaseFormatMoney :amount="plan.financed_total" :currency="planCurrency" class="mt-1 block text-xl font-semibold text-primary-500" />
               </div>
             </div>
           </BaseCard>
@@ -448,8 +460,8 @@ onMounted(() => {
                   />
                 </div>
                 <p class="mt-1 text-xs text-muted">
-                  <BaseFormatMoney :amount="financialProgress.paid" /> /
-                  <BaseFormatMoney :amount="financialProgress.total" /> paid
+                  <BaseFormatMoney :amount="financialProgress.paid" :currency="planCurrency" /> /
+                  <BaseFormatMoney :amount="financialProgress.total" :currency="planCurrency" /> paid
                 </p>
               </div>
 
@@ -509,7 +521,7 @@ onMounted(() => {
               </template>
 
               <template #cell-amount="{ row }">
-                <BaseFormatMoney :amount="row.data.amount" />
+                <BaseFormatMoney :amount="row.data.amount" :currency="planCurrency" />
               </template>
 
               <template #cell-financial_status="{ row }">
@@ -524,12 +536,12 @@ onMounted(() => {
               </template>
 
               <template #cell-paid_amount="{ row }">
-                <BaseFormatMoney :amount="row.data.paid_amount" />
+                <BaseFormatMoney :amount="row.data.paid_amount" :currency="planCurrency" />
               </template>
 
               <template #cell-outstanding_amount="{ row }">
                 <span :class="row.data.is_overdue && row.data.financial_status !== 'paid' ? 'font-medium text-alert-error-text' : ''">
-                  <BaseFormatMoney :amount="row.data.outstanding_amount" />
+                  <BaseFormatMoney :amount="row.data.outstanding_amount" :currency="planCurrency" />
                 </span>
               </template>
 
@@ -561,11 +573,15 @@ onMounted(() => {
                       {{ charge.label }}
                     </router-link>
                     <div :class="['text-xs', chargeStatusClass(charge)]">
-                      <BaseFormatMoney :amount="charge.amount" />
-                      <span v-if="charge.outstanding_amount > 0">
-                        · <BaseFormatMoney :amount="charge.outstanding_amount" /> outstanding
+                      <BaseFormatMoney :amount="charge.amount" :currency="planCurrency" />
+                      <span v-if="charge.is_pending_draft"> · Pending release</span>
+                      <span v-else-if="charge.outstanding_amount > 0">
+                        · <BaseFormatMoney :amount="charge.outstanding_amount" :currency="planCurrency" /> outstanding
                       </span>
                       <span v-else> · Paid</span>
+                    </div>
+                    <div v-if="charge.delivery_failure_message" class="text-xs text-alert-error-text">
+                      Delivery failed: {{ charge.delivery_failure_message }}
                     </div>
                   </div>
                 </div>
@@ -608,6 +624,11 @@ onMounted(() => {
             </BaseTable>
           </BaseCard>
 
+          <div v-if="pendingPenaltyDrafts.count > 0" class="rounded-lg bg-surface-secondary p-3 text-sm text-body">
+            {{ pendingPenaltyDrafts.count }} penalt{{ pendingPenaltyDrafts.count === 1 ? 'y is' : 'ies are' }} pending release
+            <span class="text-muted">(<BaseFormatMoney :amount="pendingPenaltyDrafts.amount" :currency="planCurrency" />)</span>.
+          </div>
+
           <BaseCard v-if="planCharges.length" class="h-fit">
             <template #header>
               <h2 class="text-base font-semibold text-heading">Plan-level charges</h2>
@@ -621,11 +642,15 @@ onMounted(() => {
                   {{ charge.label }}
                 </router-link>
                 <div :class="['text-xs', chargeStatusClass(charge)]">
-                  <BaseFormatMoney :amount="charge.amount" />
-                  <span v-if="charge.outstanding_amount > 0">
-                    · <BaseFormatMoney :amount="charge.outstanding_amount" /> outstanding
+                  <BaseFormatMoney :amount="charge.amount" :currency="planCurrency" />
+                  <span v-if="charge.is_pending_draft"> · Pending release</span>
+                  <span v-else-if="charge.outstanding_amount > 0">
+                    · <BaseFormatMoney :amount="charge.outstanding_amount" :currency="planCurrency" /> outstanding
                   </span>
                   <span v-else> · Paid</span>
+                </div>
+                <div v-if="charge.delivery_failure_message" class="text-xs text-alert-error-text">
+                  Delivery failed: {{ charge.delivery_failure_message }}
                 </div>
               </div>
             </div>
@@ -709,7 +734,7 @@ onMounted(() => {
               <dt class="text-muted">Interest type</dt>
               <dd class="text-body">
                 {{ plan.interest_type === 'percentage' ? `${plan.interest_rate / 100}%` : '' }}
-                <BaseFormatMoney v-if="plan.interest_type === 'fixed'" :amount="plan.interest_amount" />
+                <BaseFormatMoney v-if="plan.interest_type === 'fixed'" :amount="plan.interest_amount" :currency="planCurrency" />
               </dd>
             </div>
             </dl>
@@ -796,7 +821,7 @@ onMounted(() => {
         <div class="space-y-4 p-4 md:p-6">
           <BaseErrorAlert v-if="scheduleActionError" :errors="[scheduleActionError]" />
           <p v-if="splitInstallment" class="text-sm text-muted">
-            Replacement amounts must equal <BaseFormatMoney :amount="splitInstallment.amount" />.
+            Replacement amounts must equal <BaseFormatMoney :amount="splitInstallment.amount" :currency="planCurrency" />.
           </p>
           <div
             v-for="(part, index) in splitParts"
@@ -807,7 +832,12 @@ onMounted(() => {
               <BaseInput v-model="part.dueDate" type="date" />
             </BaseInputGroup>
             <BaseInputGroup label="Amount">
-              <BaseInput v-model="part.amount" type="number" min="0.01" step="0.01" />
+              <BaseInput
+                v-model="part.amount"
+                type="number"
+                :min="paymentPlanAmountStep(planCurrency)"
+                :step="paymentPlanAmountStep(planCurrency)"
+              />
             </BaseInputGroup>
             <BaseButton
               type="button"
@@ -828,6 +858,7 @@ onMounted(() => {
             <span class="text-body">Replacement total</span>
             <BaseFormatMoney
               :amount="splitTotal"
+              :currency="planCurrency"
               class="font-semibold"
               :class="splitInstallment && splitTotal !== splitInstallment.amount ? 'text-alert-error-text' : 'text-heading'"
             />

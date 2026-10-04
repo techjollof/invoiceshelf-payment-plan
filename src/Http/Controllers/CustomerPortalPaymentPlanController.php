@@ -94,6 +94,7 @@ final class CustomerPortalPaymentPlanController extends Controller
             'show_interest_down_payment_breakdown',
         );
         $charges = collect($this->charges->charges($plan));
+        $pendingPenaltyDrafts = $this->charges->pendingDrafts($plan);
         $installments = collect($this->balances->getInstallmentStatuses($plan))
             ->filter(fn (array $installment): bool => $showFuture || $installment['is_generated'])
             ->map(function (array $installment) use ($allowDownloads, $companyId, $charges): array {
@@ -149,6 +150,7 @@ final class CustomerPortalPaymentPlanController extends Controller
                 ->map(fn (array $charge): array => $this->serializeCharge($charge, $allowDownloads))
                 ->values()
                 ->all(),
+            'pending_penalty_drafts' => $pendingPenaltyDrafts,
         ];
 
         if ($showBreakdown) {
@@ -167,13 +169,15 @@ final class CustomerPortalPaymentPlanController extends Controller
     }
 
     /**
-     * @param  array{charge:\Modules\PaymentPlan\Models\PaymentPlanCharge, invoice:array<string, mixed>, paid_amount:int, outstanding_amount:int}  $charge
+     * @param  array{charge:\Modules\PaymentPlan\Models\PaymentPlanCharge, invoice:array<string, mixed>, paid_amount:int, outstanding_amount:int, is_pending_draft:bool}  $charge
      * @return array<string, mixed>
      */
     private function serializeCharge(array $charge, bool $allowDownloads): array
     {
         $model = $charge['charge'];
         $installmentId = $model->payment_plan_installment_id;
+        $failedDelivery = $model->deliveries
+            ->firstWhere('status', 'failed');
 
         return [
             'id' => (int) $model->id,
@@ -189,6 +193,11 @@ final class CustomerPortalPaymentPlanController extends Controller
             'paid_amount' => (int) $charge['paid_amount'],
             'outstanding_amount' => (int) $charge['outstanding_amount'],
             'paid_status' => $charge['invoice']['paid_status'] ?? null,
+            'invoice_status' => $charge['invoice']['status'] ?? null,
+            'released_at' => $model->released_at?->toISOString(),
+            'waived_at' => $model->waived_at?->toISOString(),
+            'is_pending_draft' => (bool) $charge['is_pending_draft'],
+            'delivery_failure_message' => $failedDelivery?->failure_message,
             'assessed_on' => $model->assessed_on?->format('Y-m-d'),
             'download_url' => $allowDownloads
                 ? ($charge['invoice']['invoice_pdf_url'] ?? null)

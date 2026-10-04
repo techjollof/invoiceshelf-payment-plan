@@ -88,6 +88,7 @@ final class InvoiceCreatorAdapter implements InvoiceCreator
     public function createCharge(array $data): array
     {
         $amount = (int) $data['amount'];
+        $isSent = ($data['status'] ?? 'sent') === 'sent';
         $exchangeRate = (float) ($data['exchange_rate'] ?: 1);
         $invoiceNumber = (new SerialNumberService)
             ->setCompany($data['company_id'])
@@ -120,12 +121,12 @@ final class InvoiceCreatorAdapter implements InvoiceCreator
                 'base_tax' => 0,
                 'base_due_amount' => (int) round($amount * $exchangeRate),
                 'exchange_rate' => $exchangeRate,
-                'status' => Invoice::STATUS_SENT,
+                'status' => $isSent ? Invoice::STATUS_SENT : Invoice::STATUS_DRAFT,
                 'paid_status' => Invoice::STATUS_UNPAID,
                 'type' => Invoice::TYPE_INVOICE,
                 'related_invoice_id' => $data['related_invoice_id'],
                 'credit_reason' => null,
-                'sent' => true,
+                'sent' => $isSent,
                 'viewed' => false,
                 'creator_id' => auth()->id(),
                 'template_name' => 'invoice1',
