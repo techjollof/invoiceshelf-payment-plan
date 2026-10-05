@@ -171,7 +171,7 @@ onMounted(() => {
           </template>
           {{ showFilters ? 'Hide filters' : 'Filter' }}
         </BaseButton>
-        <BaseButton variant="primary" class="ml-3" @click="navigateToCreate">
+        <BaseButton variant="primary" class="ms-4" @click="navigateToCreate">
           <template #left="slotProps">
             <BaseIcon name="PlusIcon" :class="slotProps.class" />
           </template>
@@ -180,7 +180,7 @@ onMounted(() => {
       </template>
     </BasePageHeader>
 
-    <BaseFilterWrapper :show="showFilters" class="mt-5" @clear="clearFilter">
+    <BaseFilterWrapper :show="showFilters" @clear="clearFilter">
       <BaseInputGroup label="Search">
         <BaseInput
           v-model="search"
@@ -206,7 +206,6 @@ onMounted(() => {
 
     <BaseErrorAlert
       v-if="store.error"
-      class="mt-5"
       :errors="[store.error]"
     />
 
@@ -231,11 +230,10 @@ onMounted(() => {
       :columns="columns"
       :loading="loading"
       :placeholder-count="5"
-      class="mt-5"
     >
       <template #cell-reference="{ row }">
         <router-link
-              :to="`/admin/modules/payment-plan/${row.data.id}`"
+          :to="`/admin/modules/payment-plan/${row.data.id}`"
           class="font-medium text-primary-500 hover:text-primary-600"
         >
           {{ row.data.reference }}

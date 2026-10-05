@@ -21,7 +21,7 @@ final class PaymentReaderAdapter implements PaymentReader
             return [];
         }
 
-        return PaymentAllocation::query()
+        $rows = PaymentAllocation::query()
             ->with([
                 'payment:id,company_id,payment_number,payment_date,created_at,creator_id',
                 'payment.creator:id,name',
@@ -30,7 +30,6 @@ final class PaymentReaderAdapter implements PaymentReader
             ->whereIn('invoice_id', $ids)
             ->whereHas('payment', fn ($query) => $query->where('company_id', $companyId))
             ->whereHas('invoice', fn ($query) => $query->where('company_id', $companyId))
-            ->orderBy('payment_date')
             ->orderBy('id')
             ->get()
             ->map(function (PaymentAllocation $allocation): array {
@@ -49,6 +48,18 @@ final class PaymentReaderAdapter implements PaymentReader
                         : (int) $payment->creator_id,
                     'creator_name' => $payment?->creator?->name,
                 ];
+            });
+
+        return $rows
+            ->sort(function (array $left, array $right): int {
+                $dateComparison = strcmp(
+                    (string) ($left['payment_date'] ?? ''),
+                    (string) ($right['payment_date'] ?? ''),
+                );
+
+                return $dateComparison !== 0
+                    ? $dateComparison
+                    : $left['allocation_id'] <=> $right['allocation_id'];
             })
             ->groupBy('invoice_id')
             ->map(fn ($rows): array => $rows->values()->all())

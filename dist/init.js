@@ -643,7 +643,7 @@ var le = { class: "flex flex-wrap items-center justify-between gap-4" }, ue = { 
 			D.schedule_type === "manual" && At(j.value?.auto_distribute_manual_installments === !0);
 		}), (e, t) => {
 			let n = v("BaseBreadcrumbItem"), r = v("BaseBreadcrumb"), i = v("BasePageHeader"), a = v("BaseErrorAlert"), o = v("BaseMultiselect"), s = v("BaseInputGroup"), c = v("BaseInput"), j = v("BaseInputGrid"), M = v("BaseFormatMoney"), N = v("BaseRadio"), P = v("BaseSelectInput"), I = v("BaseButton"), z = v("BaseCard"), ee = v("BasePage");
-			return l(), b(ee, { class: "mx-auto w-full max-w-5xl" }, {
+			return l(), b(ee, null, {
 				default: y(() => [
 					f(i, { title: "Create Payment Plan" }, {
 						default: y(() => [f(r, null, {
@@ -668,10 +668,9 @@ var le = { class: "flex flex-wrap items-center justify-between gap-4" }, ue = { 
 					}),
 					w.value ? (l(), b(a, {
 						key: 0,
-						class: "mt-5",
 						errors: [w.value]
 					}, null, 8, ["errors"])) : _("", !0),
-					f(z, { class: "mt-5 w-full" }, {
+					f(z, null, {
 						header: y(() => [d("div", le, [d("h2", ue, " Step " + m(E.value) + " of " + m(mt), 1), d("div", de, [(l(), u(S, null, x(mt, (e) => (l(), u(S, { key: e }, [d("span", { class: h(["flex h-8 w-8 items-center justify-center rounded-full text-sm font-medium", e <= E.value ? "bg-primary-500 text-white" : "bg-surface-muted text-subtle"]) }, m(e), 3), e < mt ? (l(), u("span", {
 							key: 0,
 							class: h(["h-1 w-8", e < E.value ? "bg-primary-500" : "bg-line-default"])
@@ -2182,7 +2181,7 @@ var le = { class: "flex flex-wrap items-center justify-between gap-4" }, ue = { 
 			O.value || A.schedule_type !== "manual" || !k.value || _e(!0);
 		}), (e, t) => {
 			let n = v("BaseBreadcrumbItem"), r = v("BaseBreadcrumb"), i = v("BasePageHeader"), a = v("BaseErrorAlert"), o = v("BaseInput"), s = v("BaseInputGroup"), c = v("BaseInputGrid"), D = v("BaseRadio"), O = v("BaseSelectInput"), k = v("BaseFormatMoney"), M = v("BaseButton"), P = v("router-link"), z = v("BaseCard"), ee = v("BaseSpinner"), B = v("BasePage");
-			return l(), b(B, { class: "mx-auto w-full max-w-5xl" }, {
+			return l(), b(B, null, {
 				default: y(() => [
 					f(i, { title: "Edit Payment Plan" }, {
 						default: y(() => [f(r, null, {
@@ -2207,13 +2206,9 @@ var le = { class: "flex flex-wrap items-center justify-between gap-4" }, ue = { 
 					}),
 					E.value ? (l(), b(a, {
 						key: 0,
-						class: "mt-5",
 						errors: [E.value]
 					}, null, 8, ["errors"])) : _("", !0),
-					C.value ? (l(), b(z, {
-						key: 1,
-						class: "mt-5"
-					}, {
+					C.value ? (l(), b(z, { key: 1 }, {
 						header: y(() => [d("h2", Wn, [p(m(C.value.reference) + " ", 1), d("span", Gn, "(" + m(C.value.status) + ")", 1)])]),
 						footer: y(() => [d("div", xr, [f(P, { to: `/admin/modules/payment-plan/${g.value}` }, {
 							default: y(() => [f(M, { variant: "white" }, {
@@ -2712,7 +2707,7 @@ var le = { class: "flex flex-wrap items-center justify-between gap-4" }, ue = { 
 							_: 1
 						}), f(I, {
 							variant: "primary",
-							class: "ml-3",
+							class: "ms-4",
 							onClick: F
 						}, {
 							left: y((e) => [f(a, {
@@ -2737,7 +2732,6 @@ var le = { class: "flex flex-wrap items-center justify-between gap-4" }, ue = { 
 					}),
 					f(B, {
 						show: c.value,
-						class: "mt-5",
 						onClear: P
 					}, {
 						default: y(() => [f(z, { label: "Search" }, {
@@ -2768,7 +2762,6 @@ var le = { class: "flex flex-wrap items-center justify-between gap-4" }, ue = { 
 					}, 8, ["show"]),
 					T(i).error ? (l(), b(V, {
 						key: 0,
-						class: "mt-5",
 						errors: [T(i).error]
 					}, null, 8, ["errors"])) : _("", !0),
 					!x.value && !C.value.length ? (l(), b(te, {
@@ -2793,8 +2786,7 @@ var le = { class: "flex flex-wrap items-center justify-between gap-4" }, ue = { 
 						data: C.value,
 						columns: D,
 						loading: x.value,
-						"placeholder-count": 5,
-						class: "mt-5"
+						"placeholder-count": 5
 					}, {
 						"cell-reference": y(({ row: e }) => [f(H, {
 							to: `/admin/modules/payment-plan/${e.data.id}`,

@@ -513,7 +513,7 @@ watch(
 </script>
 
 <template>
-  <BasePage class="mx-auto w-full max-w-5xl">
+  <BasePage>
     <BasePageHeader title="Create Payment Plan">
       <BaseBreadcrumb>
         <BaseBreadcrumbItem title="Home" to="/admin/dashboard" />
@@ -522,9 +522,9 @@ watch(
       </BaseBreadcrumb>
     </BasePageHeader>
 
-    <BaseErrorAlert v-if="error" class="mt-5" :errors="[error]" />
+    <BaseErrorAlert v-if="error" :errors="[error]" />
 
-    <BaseCard class="mt-5 w-full">
+    <BaseCard>
       <template #header>
         <div class="flex flex-wrap items-center justify-between gap-4">
           <h2 class="text-lg font-medium text-heading">

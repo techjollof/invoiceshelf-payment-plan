@@ -405,7 +405,7 @@ watch(
 </script>
 
 <template>
-  <BasePage class="mx-auto w-full max-w-5xl">
+  <BasePage>
     <BasePageHeader title="Edit Payment Plan">
       <BaseBreadcrumb>
         <BaseBreadcrumbItem title="Home" to="/admin/dashboard" />
@@ -414,9 +414,9 @@ watch(
       </BaseBreadcrumb>
     </BasePageHeader>
 
-    <BaseErrorAlert v-if="error" class="mt-5" :errors="[error]" />
+    <BaseErrorAlert v-if="error" :errors="[error]" />
 
-    <BaseCard v-if="plan" class="mt-5">
+    <BaseCard v-if="plan">
       <template #header>
         <h2 class="text-base font-semibold text-heading">
           {{ plan.reference }}

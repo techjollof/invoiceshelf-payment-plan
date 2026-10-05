@@ -846,6 +846,64 @@ class PaymentPlanApiTest extends TestCase
         $this->assertFalse($history->pluck('invoice_id')->contains($this->invoice->id));
     }
 
+    public function test_payment_plan_index_reads_payment_allocations_without_using_payment_columns_on_allocation_table(): void
+    {
+        $this->setUpTestData();
+
+        $plan = PaymentPlan::factory()->create([
+            'company_id' => $this->company->id,
+            'original_invoice_id' => $this->invoice->id,
+            'customer_id' => $this->customer->id,
+            'status' => PaymentPlan::STATUS_ACTIVE,
+            'original_amount' => 10000,
+            'outstanding_amount' => 10000,
+            'plan_principal_amount' => 10000,
+            'financed_amount' => 10000,
+            'financed_total' => 10000,
+            'installment_count' => 1,
+        ]);
+        $installmentInvoice = Invoice::factory()->create([
+            'company_id' => $this->company->id,
+            'customer_id' => $this->customer->id,
+            'currency_id' => $this->currency->id,
+            'total' => 10000,
+            'due_amount' => 5000,
+            'status' => Invoice::STATUS_SENT,
+            'paid_status' => Invoice::STATUS_PARTIALLY_PAID,
+            'type' => Invoice::TYPE_INVOICE,
+        ]);
+        $installment = PaymentPlanInstallment::factory()->create([
+            'company_id' => $this->company->id,
+            'payment_plan_id' => $plan->id,
+            'installment_number' => 1,
+            'due_date' => now()->addMonth()->format('Y-m-d'),
+            'amount' => 10000,
+            'invoice_id' => $installmentInvoice->id,
+        ]);
+        $payment = Payment::factory()->create([
+            'company_id' => $this->company->id,
+            'customer_id' => $this->customer->id,
+            'currency_id' => $this->currency->id,
+            'payment_method_id' => PaymentMethod::factory()->create([
+                'company_id' => $this->company->id,
+            ])->id,
+            'payment_date' => '2026-10-05',
+            'amount' => 5000,
+            'creator_id' => $this->user->id,
+        ]);
+        PaymentAllocation::factory()->create([
+            'payment_id' => $payment->id,
+            'invoice_id' => $installment->invoice_id,
+            'amount' => 5000,
+            'base_amount' => 5000,
+        ]);
+
+        $this->withHeader('company', (string) $this->company->id)
+            ->getJson('/api/v1/payment-plans')
+            ->assertOk()
+            ->assertJsonPath('data.0.installments.0.payments.0.amount', 5000);
+    }
+
     public function test_payment_plan_state_becomes_completed_from_live_installment_balances(): void
     {
         $this->setUpTestData();
