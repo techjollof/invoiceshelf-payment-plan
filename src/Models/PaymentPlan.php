@@ -19,11 +19,21 @@ class PaymentPlan extends Model
 
     protected $casts = [
         'original_amount' => 'integer',
+        'already_paid_amount' => 'integer',
+        'outstanding_amount' => 'integer',
+        'plan_principal_amount' => 'integer',
+        'source_currency_id' => 'integer',
         'down_payment_amount' => 'integer',
         'interest_rate' => 'integer',
         'interest_amount' => 'integer',
         'financed_amount' => 'integer',
         'financed_total' => 'integer',
+        'requires_reconciliation_review' => 'boolean',
+        'overdue_penalty_enabled' => 'boolean',
+        'overdue_penalty_rate' => 'integer',
+        'overdue_penalty_amount' => 'integer',
+        'overdue_penalty_max_amount' => 'integer',
+        'overdue_grace_period_days' => 'integer',
         'installment_count' => 'integer',
         'first_due_date' => 'date',
         'last_due_date' => 'date',
@@ -45,6 +55,20 @@ class PaymentPlan extends Model
 
     public const INTEREST_FIXED = 'fixed';
 
+    public const OVERDUE_PENALTY_NONE = 'none';
+
+    public const OVERDUE_PENALTY_PERCENTAGE = 'percentage';
+
+    public const OVERDUE_PENALTY_FIXED = 'fixed';
+
+    public const OVERDUE_PENALTY_PER_INSTALLMENT = 'per_installment';
+
+    public const OVERDUE_PENALTY_REMAINING_BALANCE = 'remaining_balance';
+
+    public const OVERDUE_PENALTY_BASIS_INSTALLMENT_TOTAL = 'installment_total';
+
+    public const OVERDUE_PENALTY_BASIS_PRINCIPAL_ONLY = 'principal_only';
+
     public const SCHEDULE_AUTOMATIC = 'automatic';
 
     public const SCHEDULE_MANUAL = 'manual';
@@ -61,6 +85,11 @@ class PaymentPlan extends Model
     public function activities(): HasMany
     {
         return $this->hasMany(PaymentPlanActivity::class, 'payment_plan_id');
+    }
+
+    public function charges(): HasMany
+    {
+        return $this->hasMany(PaymentPlanCharge::class, 'payment_plan_id');
     }
 
     public function scopeWhereCompany($query)
@@ -100,6 +129,11 @@ class PaymentPlan extends Model
         return $this->installments()
             ->whereNotNull('invoice_id')
             ->exists();
+    }
+
+    public function requiresReconciliationReview(): bool
+    {
+        return (bool) $this->requires_reconciliation_review;
     }
 
     protected static function newFactory(): PaymentPlanFactory

@@ -9,6 +9,11 @@ namespace Modules\PaymentPlan\Contracts\Host;
  */
 interface SettingsStore
 {
+    /**
+     * @return array<string, mixed>
+     */
+    public function allCompany(int $companyId): array;
+
     public function getCompany(int $companyId, string $key, mixed $default = null): mixed;
 
     public function putCompany(int $companyId, string $key, mixed $value): void;

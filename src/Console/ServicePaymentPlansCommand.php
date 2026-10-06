@@ -1,0 +1,49 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\PaymentPlan\Console;
+
+use Illuminate\Console\Command;
+use Modules\PaymentPlan\Models\PaymentPlan;
+use Modules\PaymentPlan\Services\PaymentPlanChargeService;
+use Modules\PaymentPlan\Services\PaymentPlanNotificationService;
+use Modules\PaymentPlan\Services\PaymentPlanService;
+
+class ServicePaymentPlansCommand extends Command
+{
+    protected $signature = 'payment-plan:service';
+
+    protected $description = 'Reconcile active payment plans, check completion, and send due reminders';
+
+    public function __construct(
+        private readonly PaymentPlanService $paymentPlans,
+        private readonly PaymentPlanChargeService $charges,
+        private readonly PaymentPlanNotificationService $notifications,
+    ) {
+        parent::__construct();
+    }
+
+    public function handle(): int
+    {
+        $plans = PaymentPlan::query()
+            ->where('status', PaymentPlan::STATUS_ACTIVE)
+            ->get();
+
+        foreach ($plans as $plan) {
+            $assessed = $this->charges->assessOverduePenalties($plan);
+            foreach ($assessed as $charge) {
+                $this->paymentPlans->recordActivity($plan, 'overdue_penalty_assessed', [
+                    'charge_id' => (int) $charge->id,
+                    'amount' => (int) $charge->amount,
+                    'invoice_id' => (int) $charge->invoice_id,
+                ]);
+            }
+            $this->paymentPlans->checkAndUpdateCompletion($plan);
+        }
+
+        $this->info('Notifications delivered: '.$this->notifications->notifyDueInstallments());
+
+        return self::SUCCESS;
+    }
+}

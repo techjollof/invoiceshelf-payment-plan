@@ -2,26 +2,22 @@
 import { computed, onMounted, ref } from 'vue'
 import type { InvoiceActionContext } from '../host'
 import { paymentPlanApi } from '../services/api'
-import type { Invoice, PaymentPlan } from '../types'
+import type { Invoice, PaymentPlanInvoiceRelationship } from '../types'
 import { paymentPlanSettings } from '../runtime'
 
 const props = defineProps<{
   context: InvoiceActionContext
 }>()
 
-const loading = ref(true)
-const relationshipLoaded = ref(false)
-const linkedPlans = ref<PaymentPlan[]>([])
+const linkedPlans = ref<PaymentPlanInvoiceRelationship[]>([])
 const invoice = computed<Invoice | null>(() =>
   props.context.invoice() as unknown as Invoice | null,
 )
-const linkedPlan = computed<PaymentPlan | null>(() => linkedPlans.value[0] ?? null)
+const linkedPlan = computed<PaymentPlanInvoiceRelationship | null>(() => linkedPlans.value[0] ?? null)
 const canCreate = computed<boolean>(() => {
   const currentInvoice = invoice.value
 
-  return !loading.value
-    && relationshipLoaded.value
-    && linkedPlan.value === null
+  return linkedPlan.value === null
     && currentInvoice !== null
     && props.context.can('payment-plan:create')
     && paymentPlanSettings()?.enable_payment_plans === true
@@ -35,18 +31,14 @@ async function loadRelationship(): Promise<void> {
   const currentInvoice = invoice.value
 
   if (!currentInvoice || !props.context.can('payment-plan:view')) {
-    loading.value = false
     return
   }
 
   try {
     const response = await paymentPlanApi.byInvoice(currentInvoice.id)
     linkedPlans.value = response.data
-    relationshipLoaded.value = true
   } catch {
     linkedPlans.value = []
-  } finally {
-    loading.value = false
   }
 }
 

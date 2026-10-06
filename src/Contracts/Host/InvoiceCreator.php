@@ -4,9 +4,6 @@ declare(strict_types=1);
 
 namespace Modules\PaymentPlan\Contracts\Host;
 
-/**
- * Module-owned compatibility contract for normal InvoiceShelf invoice creation.
- */
 interface InvoiceCreator
 {
     /**
@@ -27,13 +24,25 @@ interface InvoiceCreator
      *     status?:'draft'|'sent',
      *     notes?:string|null,
      * } $data
-     * @return array{
-     *     id:int,
-     *     invoice_number:string|null,
-     *     reference_number:string|null,
-     *     total:int,
-     *     due_amount:int
-     * }
+     * @return array{id:int, invoice_number:string|null, reference_number:string|null, total:int, due_amount:int}
      */
     public function create(array $data): array;
+
+    /**
+     * @param array{
+     *     company_id:int,
+     *     customer_id:int,
+     *     currency_id:int,
+     *     exchange_rate:float,
+     *     amount:int,
+     *     invoice_date:string,
+     *     due_date:string,
+     *     reference:string,
+     *     item_name?:string,
+     *     description:string,
+     *     related_invoice_id:int
+     * } $data
+     * @return array{id:int, invoice_number:string|null, reference_number:string|null, total:int, due_amount:int}
+     */
+    public function createCharge(array $data): array;
 }

@@ -12,7 +12,8 @@ readonly class InstallmentData
         public int $installmentNumber,
         public string $dueDate,
         public int $amount,
-        public ?int $invoiceId = null,
+        public int $principalAmount = 0,
+        public int $interestAmount = 0,
     ) {}
 
     public static function fromArray(array $data): self
@@ -23,7 +24,8 @@ readonly class InstallmentData
             installmentNumber: $data['installment_number'],
             dueDate: $data['due_date'],
             amount: $data['amount'],
-            invoiceId: $data['invoice_id'] ?? null,
+            principalAmount: $data['principal_amount'] ?? 0,
+            interestAmount: $data['interest_amount'] ?? 0,
         );
     }
 
@@ -35,7 +37,8 @@ readonly class InstallmentData
             'installment_number' => $this->installmentNumber,
             'due_date' => $this->dueDate,
             'amount' => $this->amount,
-            'invoice_id' => $this->invoiceId,
+            'principal_amount' => $this->principalAmount,
+            'interest_amount' => $this->interestAmount,
         ];
     }
 }

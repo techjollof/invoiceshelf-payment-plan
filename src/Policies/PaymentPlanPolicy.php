@@ -64,10 +64,6 @@ class PaymentPlanPolicy
             return false;
         }
 
-        if (app(PaymentPlanBalanceService::class)->hasOriginalInvoicePayment($paymentPlan)) {
-            return false;
-        }
-
         if ($paymentPlan->hasGeneratedInvoices()) {
             return false;
         }
@@ -87,6 +83,29 @@ class PaymentPlanPolicy
 
         // Can only confirm draft plans
         return $paymentPlan->isDraft();
+    }
+
+    public function reconcile(Authenticatable $user, PaymentPlan $paymentPlan): bool
+    {
+        return BouncerFacade::can(self::ABILITY_PREFIX.'update')
+            && $this->sameCompany($user, $paymentPlan)
+            && ($paymentPlan->isDraft() || $paymentPlan->isActive())
+            && ! $paymentPlan->isCompleted()
+            && ! $paymentPlan->isCancelled();
+    }
+
+    public function generateInvoice(Authenticatable $user, PaymentPlan $paymentPlan): bool
+    {
+        return BouncerFacade::can(self::ABILITY_PREFIX.'generate-invoice')
+            && $this->sameCompany($user, $paymentPlan)
+            && $paymentPlan->isActive()
+            && ! $paymentPlan->requiresReconciliationReview()
+            && ! $this->isExpired($paymentPlan);
+    }
+
+    public function viewReconciliationReport(Authenticatable $user): bool
+    {
+        return BouncerFacade::can(self::ABILITY_PREFIX.'update');
     }
 
     public function cancel(Authenticatable $user, PaymentPlan $paymentPlan): bool
@@ -111,12 +130,7 @@ class PaymentPlanPolicy
             return false;
         }
 
-        // Cannot cancel if payments exist
         if (app(PaymentPlanBalanceService::class)->hasPayments($paymentPlan)) {
-            return false;
-        }
-
-        if (app(PaymentPlanBalanceService::class)->hasOriginalInvoicePayment($paymentPlan)) {
             return false;
         }
 
@@ -124,7 +138,6 @@ class PaymentPlanPolicy
             return false;
         }
 
-        // Cannot cancel completed or already cancelled
         if ($paymentPlan->isCompleted() || $paymentPlan->isCancelled()) {
             return false;
         }
@@ -143,24 +156,6 @@ class PaymentPlanPolicy
         }
 
         return app(PaymentPlanService::class)->canDelete($paymentPlan);
-    }
-
-    public function generateInvoice(Authenticatable $user, PaymentPlan $paymentPlan): bool
-    {
-        if (! BouncerFacade::can(self::ABILITY_PREFIX.'generate-invoice')) {
-            return false;
-        }
-
-        if (! $this->sameCompany($user, $paymentPlan)) {
-            return false;
-        }
-
-        if ($this->isExpired($paymentPlan)) {
-            return false;
-        }
-
-        // Can only generate invoices for active plans
-        return $paymentPlan->isActive();
     }
 
     private function isExpired(PaymentPlan $paymentPlan): bool

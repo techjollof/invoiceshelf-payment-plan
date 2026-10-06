@@ -9,6 +9,7 @@ use Illuminate\Routing\Controller;
 use Modules\PaymentPlan\Actions\GenerateInstallmentInvoice;
 use Modules\PaymentPlan\Actions\GenerateInstallmentInvoices;
 use Modules\PaymentPlan\Http\Requests\MergeInstallmentsRequest;
+use Modules\PaymentPlan\Http\Requests\ReconcilePaymentPlanRequest;
 use Modules\PaymentPlan\Http\Requests\RescheduleInstallmentsRequest;
 use Modules\PaymentPlan\Http\Requests\SplitInstallmentRequest;
 use Modules\PaymentPlan\Http\Resources\InstallmentResource;
@@ -100,7 +101,6 @@ class PaymentPlanInstallmentController extends Controller
     public function generate(PaymentPlan $paymentPlan, PaymentPlanInstallment $installment)
     {
         $this->authorize('generateInvoice', $paymentPlan);
-
         abort_if((int) $installment->payment_plan_id !== (int) $paymentPlan->id, 404);
 
         $wasGenerated = $installment->isInvoiceGenerated();
@@ -132,4 +132,19 @@ class PaymentPlanInstallmentController extends Controller
             'results' => $results,
         ]);
     }
+
+    public function reconcile(
+        ReconcilePaymentPlanRequest $request,
+        PaymentPlan $paymentPlan,
+    ): PaymentPlanResource {
+        $this->authorize('reconcile', $paymentPlan);
+
+        $plan = $this->paymentPlanService->reconcileActivePlan(
+            $paymentPlan,
+            $request->revisedInstallments(),
+        );
+
+        return new PaymentPlanResource($plan->load('installments'));
+    }
+
 }

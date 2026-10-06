@@ -22,13 +22,14 @@ class PaymentPlanBalanceService
     public function calculateFinancialProgress(PaymentPlan $plan): array
     {
         $paid = array_sum(array_column($this->getInstallmentStatuses($plan), 'paid_amount'));
+        $total = (int) $plan->financed_total;
 
         return [
-            'financed_total' => (int) $plan->financed_total,
+            'financed_total' => $total,
             'paid' => $paid,
-            'outstanding' => max(0, (int) $plan->financed_total - $paid),
-            'percentage' => $plan->financed_total > 0
-                ? round(($paid / $plan->financed_total) * 100, 2)
+            'outstanding' => max(0, $total - $paid),
+            'percentage' => $total > 0
+                ? round(($paid / $total) * 100, 2)
                 : 0,
         ];
     }
@@ -51,12 +52,11 @@ class PaymentPlanBalanceService
     public function getInstallmentStatuses(PaymentPlan $plan): array
     {
         $installments = $plan->installments()->orderBy('installment_number')->get();
+        $settings = $this->settings ?? app(PaymentPlanSettingsService::class);
         $invoices = app(InvoiceReader::class)->getInvoicesByIds(
             (int) $plan->company_id,
-            $installments->pluck('invoice_id')->filter()->all()
+            $installments->pluck('invoice_id')->filter()->all(),
         );
-
-        $settings = $this->settings ?? app(PaymentPlanSettingsService::class);
 
         return $installments->map(function (PaymentPlanInstallment $installment) use ($invoices, $plan, $settings): array {
             $invoice = $installment->invoice_id === null
@@ -82,12 +82,15 @@ class PaymentPlanBalanceService
                 'installment_number' => $installment->installment_number,
                 'due_date' => $installment->due_date,
                 'amount' => $installment->amount,
+                'principal_amount' => (int) $installment->principal_amount,
+                'interest_amount' => (int) $installment->interest_amount,
                 'invoice_id' => $installment->invoice_id,
                 'invoice_number' => $invoice['invoice_number'] ?? null,
                 'invoice_reference' => $invoice['reference_number'] ?? null,
                 'invoice_status' => $invoice['status'] ?? null,
                 'paid_status' => $invoice['paid_status'] ?? null,
                 'paid_amount' => $paidAmount,
+                'penalty_paid_amount' => 0,
                 'outstanding_amount' => $outstandingAmount,
                 'financial_status' => $financialStatus,
                 'is_overdue' => $invoice !== null
@@ -113,11 +116,14 @@ class PaymentPlanBalanceService
                 'installment_number' => $installment->installment_number,
                 'due_date' => $installment->due_date,
                 'amount' => $installment->amount,
+                'principal_amount' => (int) $installment->principal_amount,
+                'interest_amount' => (int) $installment->interest_amount,
                 'invoice_id' => $installment->invoice_id,
                 'invoice_number' => null,
                 'invoice_reference' => null,
                 'financial_status' => 'scheduled',
                 'paid_amount' => 0,
+                'penalty_paid_amount' => 0,
                 'outstanding_amount' => (int) $installment->amount,
                 'is_overdue' => false,
                 'is_generated' => $installment->isInvoiceGenerated(),
@@ -141,17 +147,7 @@ class PaymentPlanBalanceService
 
     public function hasOriginalInvoicePayment(PaymentPlan $plan): bool
     {
-        if ((int) $plan->down_payment_amount <= 0) {
-            return false;
-        }
-
-        $invoice = app(InvoiceReader::class)->getInvoice(
-            (int) $plan->company_id,
-            (int) $plan->original_invoice_id
-        );
-
-        return $invoice !== null
-            && ((int) $invoice['total'] - (int) $invoice['due_amount']) > 0;
+        return (int) $plan->already_paid_amount > 0;
     }
 
     public function checkCompletion(PaymentPlan $plan): bool

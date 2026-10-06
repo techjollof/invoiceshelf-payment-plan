@@ -7,19 +7,25 @@ namespace Modules\PaymentPlan\Http\Controllers;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Routing\Controller;
 use Modules\PaymentPlan\Actions\CancelPaymentPlan;
 use Modules\PaymentPlan\Actions\ConfirmPaymentPlan;
 use Modules\PaymentPlan\Actions\CreatePaymentPlan;
 use Modules\PaymentPlan\Contracts\Host\CustomerReader;
+use Modules\PaymentPlan\Contracts\Host\InvoiceReader;
 use Modules\PaymentPlan\DTOs\PaymentPlanData;
 use Modules\PaymentPlan\Http\Requests\ConfirmPaymentPlanRequest;
 use Modules\PaymentPlan\Http\Requests\StorePaymentPlanRequest;
 use Modules\PaymentPlan\Http\Requests\UpdatePaymentPlanRequest;
+use Modules\PaymentPlan\Http\Resources\EligiblePaymentPlanInvoiceResource;
 use Modules\PaymentPlan\Http\Resources\PaymentPlanCollection;
+use Modules\PaymentPlan\Http\Resources\PaymentPlanInvoiceRelationshipResource;
 use Modules\PaymentPlan\Http\Resources\PaymentPlanResource;
 use Modules\PaymentPlan\Models\PaymentPlan;
 use Modules\PaymentPlan\Services\PaymentPlanService;
+use Modules\PaymentPlan\Services\PaymentPlanEligibilityService;
+use Modules\PaymentPlan\Services\PaymentPlanReconciliationService;
 use Modules\PaymentPlan\Services\PaymentPlanSettingsService;
 
 class PaymentPlanController extends Controller
@@ -32,7 +38,10 @@ class PaymentPlanController extends Controller
         private readonly CancelPaymentPlan $cancelAction,
         private readonly PaymentPlanService $paymentPlanService,
         private readonly CustomerReader $customerReader,
+        private readonly InvoiceReader $invoiceReader,
         private readonly PaymentPlanSettingsService $settings,
+        private readonly PaymentPlanEligibilityService $eligibility,
+        private readonly PaymentPlanReconciliationService $reconciliation,
     ) {}
 
     public function index(Request $request): PaymentPlanCollection
@@ -185,20 +194,43 @@ class PaymentPlanController extends Controller
         );
     }
 
-    public function byInvoice(int $invoiceId): PaymentPlanCollection
+    public function byInvoice(int $invoiceId): AnonymousResourceCollection
     {
         $this->authorize('viewAny', PaymentPlan::class);
 
         $plans = PaymentPlan::whereCompany()
-            ->where(function ($query) use ($invoiceId) {
+            ->where(function ($query) use ($invoiceId): void {
                 $query->where('original_invoice_id', $invoiceId)
-                    ->orWhereHas('installments', fn ($installmentQuery) => $installmentQuery->where('invoice_id', $invoiceId));
+                    ->orWhereHas('installments', fn ($installments) => $installments
+                        ->where('invoice_id', $invoiceId));
             })
             ->with('installments')
             ->orderByDesc('created_at')
             ->get();
 
-        return new PaymentPlanCollection($plans);
+        return PaymentPlanInvoiceRelationshipResource::collection($plans);
+    }
+
+    public function eligibleInvoices(Request $request): AnonymousResourceCollection
+    {
+        $this->authorize('create', PaymentPlan::class);
+
+        $invoices = $this->eligibility->searchEligibleInvoices(
+            (int) $request->header('company'),
+            trim((string) $request->query('search', '')),
+            min(50, max(1, (int) $request->query('limit', 20))),
+        );
+
+        return EligiblePaymentPlanInvoiceResource::collection($invoices);
+    }
+
+    public function eligibleInvoice(Request $request, int $invoiceId): EligiblePaymentPlanInvoiceResource
+    {
+        $this->authorize('create', PaymentPlan::class);
+
+        return new EligiblePaymentPlanInvoiceResource(
+            $this->eligibility->getEligibleInvoice((int) $request->header('company'), $invoiceId),
+        );
     }
 
     public function confirm(ConfirmPaymentPlanRequest $request, PaymentPlan $paymentPlan): PaymentPlanResource
@@ -242,6 +274,45 @@ class PaymentPlanController extends Controller
             'financial' => $financialProgress,
             'schedule' => $installmentProgress,
             'installments' => $installments,
+        ]);
+    }
+
+    public function reconciliationReport(): JsonResponse
+    {
+        $this->authorize('viewReconciliationReport', PaymentPlan::class);
+
+        $plans = PaymentPlan::whereCompany()
+            ->whereIn('status', [PaymentPlan::STATUS_DRAFT, PaymentPlan::STATUS_ACTIVE])
+            ->with('installments')
+            ->orderByDesc('updated_at')
+            ->get();
+
+        return response()->json([
+            'data' => $plans->map(function (PaymentPlan $plan): ?array {
+                $sourceInvoice = $this->invoiceReader->getInvoice(
+                    (int) $plan->company_id,
+                    (int) $plan->original_invoice_id,
+                );
+                $status = $this->reconciliation->status($plan, $sourceInvoice);
+
+                if (! $status['requires_review']) {
+                    return null;
+                }
+
+                $this->reconciliation->markForReview($plan, (string) $status['reason']);
+
+                return [
+                    'payment_plan_id' => (int) $plan->id,
+                    'reference' => $plan->reference,
+                    'status' => $plan->status,
+                    'source_invoice_id' => (int) $plan->original_invoice_id,
+                    'source_invoice_total' => $sourceInvoice['total'] ?? null,
+                    'source_invoice_due_amount' => $sourceInvoice['due_amount'] ?? null,
+                    'plan_financed_total' => (int) $plan->financed_total,
+                    'reason' => $status['reason'],
+                    'recommended_action' => 'reconcile_source_invoice_schedule',
+                ];
+            })->filter()->values(),
         ]);
     }
 }

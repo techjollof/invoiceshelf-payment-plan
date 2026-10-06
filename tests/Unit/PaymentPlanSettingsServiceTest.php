@@ -35,13 +35,9 @@ class PaymentPlanSettingsServiceTest extends TestCase
         $settings = $this->service->all(1);
 
         $this->assertTrue($settings['enable_payment_plans']);
-        $this->assertSame('child', $settings['default_invoice_relationship']);
         $this->assertSame('automatic', $settings['default_schedule_mode']);
+        $this->assertTrue($settings['auto_distribute_manual_installments']);
         $this->assertSame(PaymentPlanSettingsService::SCHEDULE_MODES, $settings['allowed_schedule_modes']);
-        $this->assertSame(
-            PaymentPlanSettingsService::INVOICE_RELATIONSHIP_MODES,
-            $settings['allowed_invoice_relationship_modes'],
-        );
         $this->assertSame(
             PaymentPlanSettingsService::INTEREST_TYPES,
             $settings['allowed_interest_types'],
@@ -51,10 +47,11 @@ class PaymentPlanSettingsServiceTest extends TestCase
         $this->assertSame(12, $settings['default_installment_count']);
         $this->assertSame(36, $settings['maximum_installment_count']);
         $this->assertSame(0, $settings['overdue_grace_period_days']);
-        $this->assertTrue($settings['automatically_generate_due_invoices']);
+        $this->assertFalse($settings['enable_overdue_penalties']);
+        $this->assertSame('per_installment', $settings['overdue_penalty_scope']);
+        $this->assertSame('installment_total', $settings['overdue_penalty_basis']);
+        $this->assertSame(0.0, $settings['overdue_penalty_max_amount']);
         $this->assertFalse($settings['notify_before_installment_due']);
-        $this->assertFalse($settings['notify_when_installment_invoice_generated']);
-        $this->assertSame('parent', $settings['generated_invoice_template_source']);
         $this->assertFalse($settings['show_payment_plans_in_customer_portal']);
     }
 
@@ -65,6 +62,13 @@ class PaymentPlanSettingsServiceTest extends TestCase
 
         $this->assertSame('weekly', $this->service->get(1, 'default_frequency'));
         $this->assertSame('quarterly', $this->service->get(2, 'default_frequency'));
+    }
+
+    public function test_manual_installment_distribution_preference_can_be_disabled(): void
+    {
+        $this->service->update(1, ['auto_distribute_manual_installments' => false]);
+
+        $this->assertFalse($this->service->get(1, 'auto_distribute_manual_installments'));
     }
 
     public function test_invalid_saved_frequency_falls_back_to_first_allowed_frequency(): void
@@ -85,8 +89,6 @@ class PaymentPlanSettingsServiceTest extends TestCase
         $this->service->update(1, [
             'allowed_schedule_modes' => ['invalid'],
             'default_schedule_mode' => 'invalid',
-            'allowed_invoice_relationship_modes' => ['independent'],
-            'default_invoice_relationship' => 'child',
             'allowed_interest_types' => ['none'],
             'default_interest_type' => 'percentage',
             'default_installment_count' => 50,
@@ -97,8 +99,6 @@ class PaymentPlanSettingsServiceTest extends TestCase
 
         $this->assertSame(PaymentPlanSettingsService::SCHEDULE_MODES, $settings['allowed_schedule_modes']);
         $this->assertSame('automatic', $settings['default_schedule_mode']);
-        $this->assertSame(['independent'], $settings['allowed_invoice_relationship_modes']);
-        $this->assertSame('independent', $settings['default_invoice_relationship']);
         $this->assertSame(['none'], $settings['allowed_interest_types']);
         $this->assertSame('none', $settings['default_interest_type']);
         $this->assertSame(8, $settings['default_installment_count']);
@@ -119,41 +119,16 @@ class PaymentPlanSettingsServiceTest extends TestCase
         $this->assertSame(1250, $this->service->minimumDownPayment(1, 10000, 2));
     }
 
-    public function test_it_formats_configurable_references_and_item_names(): void
+    public function test_it_formats_configurable_plan_references(): void
     {
         CarbonImmutable::setTestNow('2026-09-26');
         $this->service->update(1, [
             'payment_plan_reference_format' => 'PLAN-{DATE}-{INVOICE_NUMBER}-{SEQ}',
-            'installment_invoice_reference_format' => '{PLAN_REFERENCE}-PART-{INSTALLMENT_NUMBER}',
-            'generated_invoice_item_name_template' => '{PLAN_REFERENCE}: installment {INSTALLMENT_NUMBER}/{INSTALLMENT_COUNT} for {PARENT_INVOICE_NUMBER}',
         ]);
 
         $planReference = $this->service->formatPlanReference(1, 'INV-000004', 2);
 
         $this->assertSame('PLAN-20260926-INV-000004-002', $planReference);
-        $this->assertSame(
-            'PLAN-20260926-INV-000004-002-PART-03',
-            $this->service->formatInstallmentReference(1, $planReference, 3),
-        );
-        $this->assertSame(
-            'PLAN-20260926-INV-000004-002: installment 3/6 for INV-000004',
-            $this->service->formatInstallmentItemName(1, $planReference, 'INV-000004', 3, 6),
-        );
-
-        $this->service->update(1, [
-            'generated_invoice_notes_template' => '{PLAN_REFERENCE} installment {INSTALLMENT_NUMBER}/{INSTALLMENT_COUNT}; parent {PARENT_INVOICE_NUMBER}; invoice {GENERATED_INVOICE_NUMBER}',
-        ]);
-        $this->assertSame(
-            'PLAN-20260926-INV-000004-002 installment 3/6; parent INV-000004; invoice INV-000010',
-            $this->service->formatGeneratedInvoiceNotes(
-                1,
-                $planReference,
-                'INV-000004',
-                'INV-000010',
-                3,
-                6,
-            ),
-        );
     }
 
     public function test_it_calculates_first_due_date_from_invoice_and_offset_rules(): void
@@ -183,6 +158,11 @@ final class InMemorySettingsStore implements SettingsStore
      * @var array<int, array<string, mixed>>
      */
     private array $values = [];
+
+    public function allCompany(int $companyId): array
+    {
+        return $this->values[$companyId] ?? [];
+    }
 
     public function getCompany(int $companyId, string $key, mixed $default = null): mixed
     {
