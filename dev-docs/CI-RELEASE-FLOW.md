@@ -1,5 +1,12 @@
 # CI and Release Flow
 
+**Status: [PENDING VERIFICATION]**
+
+The workflow files are present and their intended branch flow is documented
+below. Repository-level verification remains pending for GitHub environment
+approvals, branch protection, and the permission that allows
+`GITHUB_TOKEN` to create pull requests.
+
 This repository uses three long-lived branches:
 
 ```text
@@ -21,9 +28,9 @@ feature/* or fix/*
 
 ### Payment Plan CI
 
-`.github/workflows/ci.yml` runs automatically on pushes to `dev` and
-`staging`, and on pull requests targeting `dev`, `staging`, or `main`. It can
-also be run manually for diagnosis.
+`.github/workflows/ci.yml` runs automatically on every branch push and on pull
+requests targeting `dev`, `staging`, or `main`. It can also be run manually
+for diagnosis.
 
 It performs the following checks:
 
@@ -40,28 +47,32 @@ The required promotion checks are:
 - `Module validation`
 - `InvoiceShelf host integration`
 
-### Promote Payment Plan
+### Promote Feature to Dev
 
-`.github/workflows/promote.yml` is started manually from the GitHub Actions page.
+`.github/workflows/promote.yml` is started manually from the GitHub Actions
+page with a feature or fix branch selected in **Use workflow from**.
 
-Choose `staging` while running the workflow from `dev`. The workflow opens a `dev -> staging` pull request and does not merge it.
-
-Choose `main` while running the workflow from `staging`. The workflow opens a `staging -> main` pull request and does not merge it.
+It rejects `dev`, `staging`, and `main` as source branches, then opens or
+reuses a pull request from the selected branch to `dev`.
 
 The workflow reuses an existing open promotion pull request instead of creating a duplicate.
 
-It never pushes, merges, tags, or releases automatically. A maintainer must
-approve and merge each generated pull request.
+It does not push, merge, tag, or release automatically. A maintainer must
+review and merge the generated pull request.
 
 ### Promote Dev to Staging
 
 `.github/workflows/promote-dev-to-staging.yml` is a separate manual workflow
-with a fixed `dev -> staging` branch pair. Run it from `main`.
+with a fixed `dev -> staging` branch pair. Run it from `main`. It requires
+the `staging-promotion` environment approval and does not merge the pull
+request.
 
 ### Promote Staging to Main
 
 `.github/workflows/promote-staging-to-main.yml` is a separate manual workflow
-with a fixed `staging -> main` branch pair. Run it from `main`.
+with a fixed `staging -> main` branch pair. Run it from `main`. It requires
+the `production-promotion` environment approval and does not merge the pull
+request.
 
 Neither workflow accepts a promotion destination input or merges a pull request.
 
@@ -71,6 +82,9 @@ Neither workflow accepts a promotion destination input or merges a pull request.
 out the current `staging` commit, and publishes a prerelease tag in the form
 `v<version>-beta.<number>`. Enter a positive beta number; an existing tag is
 refused.
+
+**Status: [COMPLETE]** Workflow definition is present. A real beta release
+remains a release operation and must be run only after staging verification.
 
 ### Create PaymentPlan Release
 
@@ -88,6 +102,9 @@ The workflow refuses to overwrite an existing tag. Increase the version in
 `module.json` through the reviewed `staging -> main` promotion before creating
 the release.
 
+**Status: [COMPLETE]** Workflow definition is present. No production release
+has been declared by this document.
+
 ## GitHub Repository Configuration
 
 Configure these environments under **Settings -> Environments**:
@@ -101,6 +118,13 @@ Add the people who may approve a promotion into staging as required reviewers.
 Add the people who may approve a production promotion as required reviewers. This should be a smaller group than the staging group.
 
 The promotion workflow pauses at the environment approval before it can open the pull request. The pull request still requires normal branch review and successful CI checks before it can be merged.
+
+**Pending repository configuration:**
+
+- Confirm required reviewers are configured for both environments.
+- Confirm Actions are allowed to create pull requests with `GITHUB_TOKEN`.
+- Confirm required status-check names match the current workflow job names.
+- Confirm branch protection is enabled on `dev`, `staging`, and `main`.
 
 ## Branch Protection
 
@@ -134,9 +158,9 @@ The promotion workflow creates the correct source and target branch pair, but br
 ## Promotion Procedure
 
 1. Open a feature or fix branch from `dev`.
-2. Open a pull request into `dev`.
+2. Run **Promote Feature to Dev** with that branch selected as the workflow source.
 3. Wait for CI and review approval.
-4. Merge into `dev`.
+4. Merge the generated pull request into `dev`.
 5. Run **Promote Dev to Staging** manually from `main`.
 6. Approve the `staging-promotion` environment.
 7. Review and merge the generated `dev -> staging` pull request.
@@ -161,3 +185,15 @@ The repository is bootstrapped with:
 - `main`: unchanged until the first reviewed `staging -> main` promotion.
 
 The first promotion to `main` should be treated as the point where the branch-protection rules become mandatory. Configure those rules before merging that pull request.
+
+## Current Documentation Status
+
+- [x] Validation workflow exists and runs on branch pushes and promotion PRs.
+- [x] Feature-to-`dev` promotion workflow exists.
+- [x] `dev`-to-`staging` promotion workflow exists.
+- [x] `staging`-to-`main` promotion workflow exists.
+- [x] Beta and production release workflows exist.
+- [ ] GitHub environment reviewers verified.
+- [ ] GitHub Actions pull-request creation permission verified.
+- [ ] Branch protection and required status checks verified.
+- [ ] A complete promotion and release rehearsal completed.

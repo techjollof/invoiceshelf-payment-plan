@@ -1,5 +1,18 @@
 # Payment Plan Settings Audit and Hardening
 
+## Current Status
+
+**Implementation:** `[COMPLETE]` settings parity and hardening behavior
+**Verification:** `[PENDING VERIFICATION]` initialized-host browser and full
+host regression checks
+**Last module verification:** October 6, 2026
+**Current module result:** 121 tests passed with 573 assertions
+
+The settings implementation is complete in the standalone PaymentPlan module.
+The status of each setting is classified by lifecycle below. Remaining
+verification is environmental; no host application changes are required for
+this audit.
+
 ## Purpose
 
 This document records the systematic audit of Payment Plan company settings
@@ -56,7 +69,7 @@ here are resolved or explicitly accepted.
   invoice behavior.
 - Verified the full module suite after implementation:
   `php artisan test --compact Modules/PaymentPlan/tests`
-  passed with 114 tests and 538 assertions.
+  passed with the current module suite result of 121 tests and 573 assertions.
 - Verified the focused settings and accounting regression suite:
   `php artisan test --compact Modules/PaymentPlan/tests/Unit/PaymentPlanSettingsServiceTest.php Modules/PaymentPlan/tests/Feature/PaymentPlanAccountingTest.php Modules/PaymentPlan/tests/Feature/PaymentPlanApiTest.php`
   passed with 77 tests and 441 assertions.
@@ -64,9 +77,13 @@ here are resolved or explicitly accepted.
   `php vendor/laravel/pint/builds/pint --dirty --format agent` and
   `vite build --config Modules/PaymentPlan/vite.config.mjs`.
 
-### Remaining
+### Remaining verification
 
-- No further settings-hardening behavior is pending on this branch.
+- `[PENDING VERIFICATION]` Re-run the settings page on an initialized host and
+  compare browser behavior with the custom settings page.
+- `[PENDING VERIFICATION]` Re-run the full host regression suite with enough
+  memory for PDF/Dompdf tests.
+- `[DEFERRED]` Draft parent invoice support remains outside this audit.
 
 ## Current Coverage
 
@@ -94,6 +111,21 @@ Payment Plan already provides settings for:
 
 The custom settings page now includes the source-invoice status control that
 was missing from the initial audit.
+
+## Settings Lifecycle Reference
+
+| Setting group | Lifecycle | Effect on existing plans |
+| --- | --- | --- |
+| Source status, relationship, schedule, interest, down payment, frequency, and penalty terms | Snapshot at plan creation | Does not rewrite saved plan terms |
+| Enablement and penalty enablement | Snapshot at plan creation | Use the documented per-plan review/waiver path |
+| Penalty invoice status | Live when a new charge is assessed | Does not change existing penalty invoices |
+| Penalty delivery and recipient settings | Live at delivery time | Can skip a pending delivery; does not alter financial terms |
+| Generated-invoice and due-date notification policy | Live operational policy | Does not alter invoices or plan amounts |
+| Customer-portal visibility | Live response policy | Does not alter accounting records |
+
+Eligibility is a creation-time gate. Removing a source status from the
+allowed list does not rewrite existing plans, but later actions still enforce
+their own invoice and authorization rules.
 
 ## Critical Findings
 
@@ -318,6 +350,11 @@ are resolved.
 
 ## Open Decisions
 
+The D1-D9 behaviors described below are implemented and covered by module
+tests. The table remains `[PENDING PRODUCT APPROVAL]` where the owner, date,
+or wording has not been formally recorded. This documentation state must not
+be confused with missing code.
+
 These are product decisions, not implementation tasks. Until a decision is
 recorded here, the current behavior is retained and no related setting is added.
 
@@ -519,25 +556,21 @@ feature, not a settings-only option. It requires:
 - prevention of installment generation while the source remains draft;
 - tests for all transitions.
 
-## Required Implementation Order
+## Implementation Order Resolution
 
-1. Enforce `allowed_invoice_relationship_modes` in create and update requests
-   and in service guardrails.
-2. Normalize `allowed_parent_invoice_statuses` in the settings service.
-3. Add `allowed_parent_invoice_statuses` and relationship choices to the
-   relevant settings and plan forms.
-4. Maintain the lifecycle reference and add API and service tests for
-   allowed-value settings and existing-plan behavior.
-5. Correct frontend currency-precision handling using host currency metadata,
-   including zero- and three-decimal regression cases.
-6. Clarify the per-charge penalty cap in the UI, schema, tests, and
-   documentation; retain idempotent penalty assessment.
-7. Maintain the settings parity reference and add tenant-isolation and
-   settings-permission tests.
-8. Record approval or explicit deferral for each Open Decisions row, including
-   the owner and decision date.
-9. Implement the approved penalty status, delivery, waiver, and draft-balance
-   behavior with the D1-D9 required tests.
+The original implementation order is complete for the current module scope:
+
+1. `[COMPLETE]` Relationship restrictions and service guardrails.
+2. `[COMPLETE]` Allowed parent-status normalization and settings UI.
+3. `[COMPLETE]` Lifecycle classification and existing-plan protection.
+4. `[COMPLETE]` Currency precision and zero-/three-decimal coverage.
+5. `[COMPLETE]` Penalty cap semantics and idempotent assessment.
+6. `[COMPLETE]` Settings parity, authorization, and tenant isolation coverage.
+7. `[COMPLETE]` Approved D1-D9 penalty status, delivery, waiver, and
+   pending-draft behavior.
+8. `[PENDING VERIFICATION]` Initialized-host browser and full host regression
+   revalidation.
+9. `[DEFERRED]` Draft parent invoice support.
 
 ## Acceptance Criteria
 

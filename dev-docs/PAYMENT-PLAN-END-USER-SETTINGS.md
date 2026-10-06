@@ -1,5 +1,20 @@
 # Payment Plan End-User Settings
 
+## Current Status
+
+**Status:** `[COMPLETE]` module settings implementation
+**Verification:** `[PENDING VERIFICATION]` initialized-host browser and full
+host regression checks
+**Last module verification:** October 6, 2026
+**Current module branch:** `feature/payment-plan-settings-hardening`
+**Current module commit:** `b99c13d`
+
+The settings described as implemented below exist in the standalone
+PaymentPlan module. The remaining verification work is environmental and does
+not authorize changes to the host application. Historical branch names and
+test counts in older sections are retained only as implementation history and
+are not the current status.
+
 ## Purpose
 
 This document records the Payment Plan settings exposed to InvoiceShelf company
@@ -377,9 +392,9 @@ the generation notification event is invoked again.
 
 ## Remaining Proposed Settings Assessment
 
-The five settings that were previously deferred are now implemented in the
-module. Their host-facing behavior differs where SDK 3.4 does not expose an
-invoice extension hook.
+The settings that were previously deferred are now implemented in the module.
+Their host-facing behavior differs where SDK 3.4 does not expose an invoice
+extension hook.
 
 | Setting | Relevance | Decision |
 | --- | --- | --- |
@@ -491,6 +506,40 @@ before it is treated as operationally overdue.
 The grace period adjusts the operational overdue indicator. It does not change
 the installment's contractual due date.
 
+### 30. Penalty Invoice Status
+
+Controls whether a generated overdue-penalty invoice is issued immediately or
+created as a draft for review.
+
+- Type: selection
+- Options:
+  - `sent`: create and issue immediately
+  - `draft`: create a draft and wait for the host's normal send action
+- Default: `sent`
+- Lifecycle: live when a new penalty charge is assessed
+
+The effective status is recorded on each penalty charge. Changing this setting
+does not rewrite existing penalty invoices or change a plan's snapshotted
+financial terms.
+
+### 31. Penalty Invoice Delivery
+
+Controls live operational delivery policy for penalty invoices.
+
+- `Automatically notify for penalty invoices`: master switch, default disabled
+- `Notify customer about penalty invoices`: default enabled
+- `Notify company users about penalty invoices`: default disabled
+- `Attach PDF to penalty invoice email`: default enabled
+
+When automatic delivery is enabled, at least one recipient must be selected.
+Delivery is queued once when the penalty invoice first reaches `sent`. Draft
+penalty invoices are not delivered until a user releases them through the
+normal InvoiceShelf invoice action.
+
+Delivery attempts, failures, and duplicate suppression are recorded by the
+module. The module does not replace InvoiceShelf's invoice, payment, or queue
+systems.
+
 ## Implemented Extended Settings
 
 ### Notifications
@@ -526,10 +575,9 @@ because SDK 3.4 does not expose a customer-portal extension registration hook.
 ### Implementation Status
 
 The settings implementation is on the nested module branch
-`feature/payment-plan-settings-complete`, based on
-`feature/payment-plan-settings`. It is contained in `Modules/PaymentPlan` and
-does not require Payment Plan-specific changes to the parent InvoiceShelf
-application.
+`feature/payment-plan-settings-hardening` at commit `b99c13d`. It is contained
+in `Modules/PaymentPlan` and does not require Payment Plan-specific changes to
+the parent InvoiceShelf application.
 
 The first-release settings are now implemented as company-scoped defaults and
 guardrails through the module-owned settings API and company settings page.
@@ -566,11 +614,14 @@ invoice-number sequence remains unchanged.
 | Allowed Parent Invoice Statuses | Implemented |
 | Notify Before Installment Due Date | Implemented |
 | Notify When an Installment Invoice Is Generated | Implemented |
+| Penalty Invoice Status | Implemented |
+| Penalty Invoice Delivery | Implemented |
 
-All 24 settings in the original proposal are implemented. The additional
-recommended settings for installment defaults, allowed modes, grace periods,
-generated invoice delivery, and customer-portal visibility are implemented as
-well.
+The original proposal and the recommended settings for installment defaults,
+allowed modes, grace periods, generated invoice delivery, penalty invoice
+lifecycle, and customer-portal visibility are implemented as module settings.
+This does not mean that every host-dependent UI surface is available on every
+SDK version.
 
 The module settings page exposes the following implemented settings:
 
@@ -602,6 +653,8 @@ The module settings page exposes the following implemented settings:
 - Generated Invoice Notes Template
 - Automatically Email Generated Invoices
 - Generated Invoice Attachment
+- Penalty Invoice Status
+- Penalty Invoice Delivery, recipients, and PDF attachment
 
 **Automation, lifecycle, and notifications**
 
@@ -664,15 +717,16 @@ exposed through the module settings API and UI. Where a setting constrains a
 financial action, the module enforces it in backend validation or policy logic
 as well as in the relevant frontend controls.
 
-Verified on September 26, 2026:
+Latest module verification on October 6, 2026:
 
-- 84 Payment Plan tests passed with 348 assertions.
-- Pint and `pnpm lint` passed.
-- The Payment Plan frontend asset built successfully.
-- Module manifest and package validation passed.
-- `git diff --check` passed.
-- The repository-wide `pnpm typecheck` still reports existing InvoiceShelf and
-  dependency typing errors; no PaymentPlan-specific type errors remain.
+- 121 Payment Plan tests passed with 573 assertions.
+- Pint and the PaymentPlan Vite build passed.
+- The current module documentation and compiled module asset are present.
+
+`[PENDING VERIFICATION]` items are the initialized-host browser flow,
+responsive screenshot comparison, and a clean full InvoiceShelf regression
+run. The repository-wide typecheck remains a host/dependency check and is not
+a PaymentPlan-only release gate.
 
 The customer portal API visibility controls are implemented, but a customer
 portal page/menu integration remains unavailable on SDK 3.4 because it does not
@@ -681,6 +735,17 @@ portal navigation are follow-up tasks for a host SDK that provides those
 capabilities. Notification delivery failures are recorded; due reminders can
 retry on later daily runs, while generated-invoice notification failures do not
 have a dedicated retry worker yet.
+
+## Explicitly Deferred or Proposed
+
+- Draft parent invoice support is `[DEFERRED]`; only `SENT`, `VIEWED`, and
+  `PARTIALLY_PAID` source invoices are currently eligible.
+- PaymentPlan localization and settings information tooltips are
+  `[PROPOSED]`; no module `lang` directory or tooltip implementation exists.
+- A dedicated customer-portal navigation/page contribution is `[DEFERRED]`
+  until the host SDK exposes the required extension hook.
+- A two-column versus single-column edit-layout preference is
+  `[PROPOSED]` and is not a current setting.
 
 ## Validation and Safety Rules
 

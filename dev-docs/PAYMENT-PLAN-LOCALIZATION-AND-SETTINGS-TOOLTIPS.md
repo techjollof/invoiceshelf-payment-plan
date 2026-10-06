@@ -2,7 +2,15 @@
 
 ## Status
 
-**Planning document.**
+**Status:** `[PROPOSED] / [DEFERRED]`
+**Implementation:** Not started
+**Last reviewed:** October 6, 2026
+
+The PaymentPlan module currently has no `lang` directory and no registered
+PaymentPlan translation namespace. Settings labels and help text remain
+implemented with the current module schema/UI wording. No localization or
+settings-tooltip behavior should be reported as complete until this document's
+completion criteria are implemented and verified.
 
 This document defines the implementation approach for:
 
@@ -13,7 +21,8 @@ This document defines the implementation approach for:
   settings page consistent.
 
 No implementation is considered complete until both settings surfaces use the
-same translation keys and the same help content.
+same translation keys and the same help content. This is a future target, not
+the current module state.
 
 ## Goals
 
@@ -443,7 +452,7 @@ This is a presentation and translation change.
   supports the shared metadata, but both must consume the same translation
   keys.
 
-## Completion Criteria
+## Future Completion Criteria
 
 The work is complete when:
 
@@ -456,4 +465,11 @@ The work is complete when:
 - No stored setting or business rule changed.
 - Tests and frontend build pass.
 - The documentation and user-facing wording agree.
+
+## Current Decision
+
+Keep this work out of the current release scope. It must not change stored
+setting keys, defaults, validation, accounting behavior, or host application
+files. Reopen it when the module localization convention and host settings
+metadata contract are ready to be implemented together.
 
