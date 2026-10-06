@@ -107,6 +107,7 @@ final class PaymentPlanSettingsService
 
     public function __construct(
         private readonly SettingsStore $settings,
+        private readonly ?PaymentPlanGlobalSettingsService $globalSettings = null,
     ) {}
 
     /**
@@ -207,6 +208,17 @@ final class PaymentPlanSettingsService
     }
 
     /**
+     * @return array<string, mixed>
+     */
+    public function allWithGlobalState(int $companyId): array
+    {
+        return [
+            ...$this->all($companyId),
+            'global_enabled' => $this->globalSettings()->enabled(),
+        ];
+    }
+
+    /**
      * @param  array<string, mixed>  $values
      * @return array<string, mixed>
      */
@@ -246,9 +258,31 @@ final class PaymentPlanSettingsService
         return $this->all($companyId);
     }
 
+    /**
+     * @param  array<string, mixed>  $values
+     * @return array<string, mixed>
+     */
+    public function updateWithGlobalState(int $companyId, array $values): array
+    {
+        $this->update($companyId, $values);
+
+        return $this->allWithGlobalState($companyId);
+    }
+
     public function get(int $companyId, string $key): mixed
     {
         return $this->all($companyId)[$key] ?? null;
+    }
+
+    public function isEnabledForCompany(int $companyId): bool
+    {
+        return $this->globalSettings()->enabled()
+            && (bool) $this->get($companyId, 'enable_payment_plans');
+    }
+
+    private function globalSettings(): PaymentPlanGlobalSettingsService
+    {
+        return $this->globalSettings ?? app(PaymentPlanGlobalSettingsService::class);
     }
 
     public function minimumDownPayment(

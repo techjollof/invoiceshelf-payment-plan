@@ -83,6 +83,11 @@ export function paymentPlanSettings(): PaymentPlanSettings | null {
   return settings.value
 }
 
+export function paymentPlanAvailable(): boolean {
+  return settings.value?.global_enabled === true
+    && settings.value?.enable_payment_plans === true
+}
+
 export function calculateFirstDueDate(
   value: PaymentPlanSettings | null,
   invoiceDate?: string | null,

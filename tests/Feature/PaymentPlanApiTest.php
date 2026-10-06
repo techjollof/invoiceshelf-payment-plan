@@ -1993,6 +1993,95 @@ class PaymentPlanApiTest extends TestCase
             ->assertForbidden();
     }
 
+    public function test_disabled_company_payment_plans_lock_other_company_settings(): void
+    {
+        $this->setUpTestData();
+        $settings = $this->settingsPayload();
+        $settings['enable_payment_plans'] = false;
+
+        $this->withHeader('company', (string) $this->company->id)
+            ->putJson('/api/v1/payment-plans/settings', $settings)
+            ->assertOk();
+
+        $blocked = $settings;
+        $blocked['enable_payment_plans'] = false;
+        $blocked['default_installment_count'] = 24;
+
+        $this->withHeader('company', (string) $this->company->id)
+            ->putJson('/api/v1/payment-plans/settings', $blocked)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('default_installment_count');
+
+        $reenable = $settings;
+        $reenable['enable_payment_plans'] = true;
+
+        $this->withHeader('company', (string) $this->company->id)
+            ->putJson('/api/v1/payment-plans/settings', $reenable)
+            ->assertOk()
+            ->assertJsonPath('data.enable_payment_plans', true);
+    }
+
+    public function test_super_admin_can_disable_payment_plans_globally(): void
+    {
+        $this->setUpTestData();
+
+        $this->withHeader('company', (string) $this->company->id)
+            ->getJson('/api/v1/payment-plans/administration')
+            ->assertOk()
+            ->assertJsonPath('data.enabled', true);
+
+        $this->withHeader('company', (string) $this->company->id)
+            ->putJson('/api/v1/payment-plans/administration', ['enabled' => false])
+            ->assertOk()
+            ->assertJsonPath('data.enabled', false);
+
+        $this->withHeader('company', (string) $this->company->id)
+            ->getJson('/api/v1/payment-plans/settings')
+            ->assertOk()
+            ->assertJsonPath('data.global_enabled', false);
+    }
+
+    public function test_global_disable_blocks_company_payment_plan_writes(): void
+    {
+        $this->setUpTestData();
+
+        $plan = PaymentPlan::factory()->create([
+            'company_id' => $this->company->id,
+            'original_invoice_id' => $this->invoice->id,
+            'customer_id' => $this->customer->id,
+            'status' => PaymentPlan::STATUS_ACTIVE,
+            'installment_count' => 1,
+            'last_due_date' => now()->addMonth(),
+        ]);
+        $installment = PaymentPlanInstallment::factory()->create([
+            'company_id' => $this->company->id,
+            'payment_plan_id' => $plan->id,
+            'installment_number' => 1,
+            'due_date' => now()->addWeek(),
+            'amount' => 25000,
+        ]);
+
+        $this->withHeader('company', (string) $this->company->id)
+            ->putJson('/api/v1/payment-plans/administration', ['enabled' => false])
+            ->assertOk();
+
+        $this->withHeader('company', (string) $this->company->id)
+            ->postJson('/api/v1/payment-plans', [
+                'original_invoice_id' => $this->invoice->id,
+                'down_payment_amount' => 0,
+                'installment_count' => 2,
+            ])
+            ->assertForbidden();
+
+        $this->withHeader('company', (string) $this->company->id)
+            ->postJson("/api/v1/payment-plans/{$plan->id}/installments/{$installment->id}/generate-invoice")
+            ->assertForbidden();
+
+        $this->withHeader('company', (string) $this->company->id)
+            ->postJson("/api/v1/payment-plans/{$plan->id}/cancel")
+            ->assertForbidden();
+    }
+
     public function test_new_plan_uses_company_defaults_and_reference_template(): void
     {
         $this->setUpTestData();
@@ -2137,6 +2226,17 @@ class PaymentPlanApiTest extends TestCase
         $settings['automatically_generate_due_invoices'] = true;
         $this->withHeader('company', (string) $this->company->id)
             ->putJson('/api/v1/payment-plans/settings', $settings)
+            ->assertOk();
+
+        $this->withHeader('company', (string) $this->company->id)
+            ->putJson('/api/v1/payment-plans/administration', ['enabled' => false])
+            ->assertOk();
+
+        Artisan::call('payment-plan:generate-invoices');
+        $this->assertNull($installment->fresh()->invoice_id);
+
+        $this->withHeader('company', (string) $this->company->id)
+            ->putJson('/api/v1/payment-plans/administration', ['enabled' => true])
             ->assertOk();
 
         Artisan::call('payment-plan:generate-invoices');

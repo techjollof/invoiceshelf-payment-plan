@@ -6,6 +6,7 @@ import InvoicePaymentPlanAction from '../components/InvoicePaymentPlanAction.vue
 import { paymentPlanApi } from '../services/api'
 import {
   invoiceCreatePaymentPlanState,
+  paymentPlanAvailable,
   paymentPlanSettings,
   paymentPlanRouter,
 } from '../runtime'
@@ -22,7 +23,7 @@ export function registerPaymentPlanInvoiceExtensions(
     icon: 'DocumentTextIcon',
     to: '/admin/modules/payment-plan/create',
     ability: 'payment-plan:create',
-    visible: () => paymentPlanSettings()?.enable_payment_plans === true,
+    visible: paymentPlanAvailable,
   })
 
   extensions.registerInvoiceAction?.({
@@ -64,7 +65,7 @@ export function registerPaymentPlanInvoiceExtensions(
           || context.isEdit()
           || context.isRecurring()
           || !context.can('payment-plan:create')
-          || paymentPlanSettings()?.enable_payment_plans !== true
+          || !paymentPlanAvailable()
           || paymentPlanSettings()?.show_create_payment_plan_on_invoice_create !== true
         ) {
           return false

@@ -134,6 +134,7 @@ export interface Invoice {
 export type PaymentPlanFrequency = 'weekly' | 'biweekly' | 'monthly' | 'quarterly' | 'days'
 
 export interface PaymentPlanSettings {
+  global_enabled: boolean
   enable_payment_plans: boolean
   default_invoice_relationship: 'child' | 'independent'
   default_schedule_mode: 'automatic' | 'manual'

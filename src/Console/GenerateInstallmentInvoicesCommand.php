@@ -38,6 +38,10 @@ class GenerateInstallmentInvoicesCommand extends Command
 
         foreach ($plans as $plan) {
             try {
+                if (! $this->settings->isEnabledForCompany((int) $plan->company_id)) {
+                    continue;
+                }
+
                 if (! (bool) $this->settings->get((int) $plan->company_id, 'automatically_generate_due_invoices')) {
                     continue;
                 }

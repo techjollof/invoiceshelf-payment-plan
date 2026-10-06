@@ -17,6 +17,7 @@ const error = ref<string | null>(null)
 const saved = ref(false)
 
 const form = reactive<PaymentPlanSettings>({
+  global_enabled: true,
   enable_payment_plans: true,
   default_invoice_relationship: 'child',
   allowed_interest_types: ['none', 'percentage', 'fixed'],
@@ -94,6 +95,7 @@ const parentInvoiceStatusOptions: Array<{ id: ParentInvoiceStatus; label: string
 const defaultFrequencyOptions = computed(() =>
   frequencyOptions.filter((option) => form.allowed_frequencies.includes(option.id)),
 )
+const settingsLocked = computed(() => !form.global_enabled || !form.enable_payment_plans)
 
 function toggleValue<T>(values: T[], value: T): void {
   const index = values.indexOf(value)
@@ -181,25 +183,42 @@ onMounted(load)
       <BaseCard>
         <template #header><h3 class="font-semibold text-heading">Feature availability</h3></template>
         <div class="space-y-4">
+          <div
+            v-if="!form.global_enabled"
+            class="rounded-lg bg-alert-warning-bg p-3 text-sm text-alert-warning-text"
+          >
+            Payment Plans are disabled globally by a super administrator. Company settings cannot be changed until global access is restored.
+          </div>
+          <div
+            v-else-if="!form.enable_payment_plans"
+            class="rounded-lg bg-alert-warning-bg p-3 text-sm text-alert-warning-text"
+          >
+            Payment Plans are disabled for this company. Enable them to edit configuration and use module actions.
+          </div>
           <div class="flex items-center justify-between gap-4 rounded-lg border border-line-light p-4">
             <div>
-              <div class="font-medium text-heading">Enable Payment Plans</div>
-              <div class="text-sm text-muted">Controls whether this company may create new plans.</div>
+              <div class="font-medium text-heading">Enable Payment Plans for this company</div>
+              <div class="text-sm text-muted">Controls whether this company can use Payment Plan actions and edit Payment Plan configuration.</div>
             </div>
-            <BaseSwitch v-model="form.enable_payment_plans" />
-          </div>
-          <div class="grid gap-4 md:grid-cols-2">
-            <div class="flex items-center justify-between gap-4 rounded-lg border border-line-light p-4">
-              <div class="font-medium text-heading">Invoice detail panel</div>
-              <BaseSwitch v-model="form.show_payment_plan_panel_on_invoice_detail" />
-            </div>
-            <div class="flex items-center justify-between gap-4 rounded-lg border border-line-light p-4">
-              <div class="font-medium text-heading">Invoice-create option</div>
-              <BaseSwitch v-model="form.show_create_payment_plan_on_invoice_create" />
-            </div>
+            <BaseSwitch v-model="form.enable_payment_plans" :disabled="!form.global_enabled" />
           </div>
         </div>
       </BaseCard>
+
+      <fieldset :disabled="settingsLocked" class="space-y-6 disabled:opacity-60">
+        <BaseCard>
+          <template #header><h3 class="font-semibold text-heading">Feature display</h3></template>
+          <div class="grid gap-4 md:grid-cols-2">
+              <div class="flex items-center justify-between gap-4 rounded-lg border border-line-light p-4">
+                <div class="font-medium text-heading">Invoice detail panel</div>
+                <BaseSwitch v-model="form.show_payment_plan_panel_on_invoice_detail" />
+              </div>
+              <div class="flex items-center justify-between gap-4 rounded-lg border border-line-light p-4">
+                <div class="font-medium text-heading">Invoice-create option</div>
+                <BaseSwitch v-model="form.show_create_payment_plan_on_invoice_create" />
+              </div>
+          </div>
+        </BaseCard>
 
       <BaseCard>
         <template #header><h3 class="font-semibold text-heading">Schedule defaults</h3></template>
@@ -408,6 +427,7 @@ onMounted(load)
           <div class="flex items-center justify-between gap-4 rounded-lg border border-line-light p-4"><div><div class="font-medium text-heading">Allow cancelling active plans</div><div class="text-sm text-muted">Plans with collected installments remain protected.</div></div><BaseSwitch v-model="form.allow_cancelling_active_plans" /></div>
         </div>
       </BaseCard>
+      </fieldset>
 
       <div class="flex justify-end">
         <BaseButton type="submit" variant="primary" :loading="saving" :disabled="saving">Save settings</BaseButton>

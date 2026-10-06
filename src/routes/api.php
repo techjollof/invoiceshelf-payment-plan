@@ -2,6 +2,7 @@
 
 use Illuminate\Support\Facades\Route;
 use Modules\PaymentPlan\Http\Controllers\CustomerPortalPaymentPlanController;
+use Modules\PaymentPlan\Http\Controllers\PaymentPlanAdministrationController;
 use Modules\PaymentPlan\Http\Controllers\PaymentPlanController;
 use Modules\PaymentPlan\Http\Controllers\PaymentPlanInstallmentController;
 use Modules\PaymentPlan\Http\Controllers\PaymentPlanSettingsController;
@@ -16,6 +17,11 @@ Route::bind('installment', fn ($value) => PaymentPlanInstallment::query()
 Route::middleware(['api', 'auth:sanctum', 'company', 'bouncer'])
     ->prefix('api/v1')
     ->group(function () {
+        Route::get('payment-plans/administration', [PaymentPlanAdministrationController::class, 'show'])
+            ->name('payment-plans.administration.show');
+        Route::put('payment-plans/administration', [PaymentPlanAdministrationController::class, 'update'])
+            ->name('payment-plans.administration.update');
+
         Route::get('payment-plans/settings', [PaymentPlanSettingsController::class, 'show'])
             ->name('payment-plans.settings.show');
         Route::put('payment-plans/settings', [PaymentPlanSettingsController::class, 'update'])

@@ -63,6 +63,15 @@ export interface PaymentPlanExtensionApi {
     component: unknown
     meta?: Record<string, unknown>
   }) => () => void
+  registerAdminSettingsPage?: (contribution: {
+    id: string
+    path: string
+    title: string
+    icon: string
+    priority?: number
+    component: unknown
+    meta?: Record<string, unknown>
+  }) => () => void
   registerCreateAction?: (contribution: {
     id: string
     label: string

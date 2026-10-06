@@ -30,6 +30,7 @@ final class PaymentPlanChargeService
     {
         if (
             ! $plan->isActive()
+            || ! $this->settings->isEnabledForCompany((int) $plan->company_id)
             || ! $plan->overdue_penalty_enabled
             || $plan->overdue_penalty_type === PaymentPlan::OVERDUE_PENALTY_NONE
         ) {

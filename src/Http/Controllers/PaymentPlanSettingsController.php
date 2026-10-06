@@ -24,14 +24,14 @@ final class PaymentPlanSettingsController extends Controller
         $this->authorize('manage module settings');
 
         return response()->json([
-            'data' => $this->settings->all((int) $request->header('company')),
+            'data' => $this->settings->allWithGlobalState((int) $request->header('company')),
         ]);
     }
 
     public function update(UpdatePaymentPlanSettingsRequest $request): JsonResponse
     {
         return response()->json([
-            'data' => $this->settings->update(
+            'data' => $this->settings->updateWithGlobalState(
                 (int) $request->header('company'),
                 $request->validated(),
             ),

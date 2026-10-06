@@ -31,10 +31,7 @@ class PaymentPlanPolicy
             return false;
         }
 
-        $companyId = (int) request()->header('company');
-
-        return (bool) app(PaymentPlanSettingsService::class)
-            ->get($companyId, 'enable_payment_plans');
+        return $this->enabled((int) request()->header('company'));
     }
 
     public function update(Authenticatable $user, PaymentPlan $paymentPlan): bool
@@ -44,6 +41,10 @@ class PaymentPlanPolicy
         }
 
         if (! $this->sameCompany($user, $paymentPlan)) {
+            return false;
+        }
+
+        if (! $this->enabled((int) $paymentPlan->company_id)) {
             return false;
         }
 
@@ -81,6 +82,10 @@ class PaymentPlanPolicy
             return false;
         }
 
+        if (! $this->enabled((int) $paymentPlan->company_id)) {
+            return false;
+        }
+
         // Can only confirm draft plans
         return $paymentPlan->isDraft();
     }
@@ -89,6 +94,7 @@ class PaymentPlanPolicy
     {
         return BouncerFacade::can(self::ABILITY_PREFIX.'update')
             && $this->sameCompany($user, $paymentPlan)
+            && $this->enabled((int) $paymentPlan->company_id)
             && ($paymentPlan->isDraft() || $paymentPlan->isActive())
             && ! $paymentPlan->isCompleted()
             && ! $paymentPlan->isCancelled();
@@ -98,6 +104,7 @@ class PaymentPlanPolicy
     {
         return BouncerFacade::can(self::ABILITY_PREFIX.'generate-invoice')
             && $this->sameCompany($user, $paymentPlan)
+            && $this->enabled((int) $paymentPlan->company_id)
             && $paymentPlan->isActive()
             && ! $paymentPlan->requiresReconciliationReview()
             && ! $this->isExpired($paymentPlan);
@@ -105,7 +112,8 @@ class PaymentPlanPolicy
 
     public function viewReconciliationReport(Authenticatable $user): bool
     {
-        return BouncerFacade::can(self::ABILITY_PREFIX.'update');
+        return BouncerFacade::can(self::ABILITY_PREFIX.'update')
+            && $this->enabled((int) request()->header('company'));
     }
 
     public function cancel(Authenticatable $user, PaymentPlan $paymentPlan): bool
@@ -115,6 +123,10 @@ class PaymentPlanPolicy
         }
 
         if (! $this->sameCompany($user, $paymentPlan)) {
+            return false;
+        }
+
+        if (! $this->enabled((int) $paymentPlan->company_id)) {
             return false;
         }
 
@@ -155,7 +167,16 @@ class PaymentPlanPolicy
             return false;
         }
 
+        if (! $this->enabled((int) $paymentPlan->company_id)) {
+            return false;
+        }
+
         return app(PaymentPlanService::class)->canDelete($paymentPlan);
+    }
+
+    private function enabled(int $companyId): bool
+    {
+        return app(PaymentPlanSettingsService::class)->isEnabledForCompany($companyId);
     }
 
     private function isExpired(PaymentPlan $paymentPlan): bool

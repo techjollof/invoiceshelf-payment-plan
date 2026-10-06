@@ -4,6 +4,7 @@ import type { InvoiceCreateContext } from '../host'
 import {
   calculateFirstDueDate,
   invoiceCreatePaymentPlanState,
+  paymentPlanAvailable,
   paymentPlanSettings,
   resetInvoiceCreatePaymentPlanState,
   setPaymentPlanSettings,
@@ -91,7 +92,7 @@ const canCreate = computed<boolean>(() =>
   !props.context.isEdit()
   && !props.context.isRecurring()
   && props.context.can('payment-plan:create')
-  && paymentPlanSettings()?.enable_payment_plans === true
+  && paymentPlanAvailable()
   && paymentPlanSettings()?.show_create_payment_plan_on_invoice_create === true,
 )
 

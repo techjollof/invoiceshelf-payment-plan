@@ -118,6 +118,8 @@ final class UpdatePaymentPlanSettingsRequest extends FormRequest
     public function withValidator($validator): void
     {
         $validator->after(function ($validator): void {
+            $this->validateDisabledStateLock($validator);
+
             if (! in_array($this->input('default_frequency'), $this->input('allowed_frequencies', []), true)) {
                 $validator->errors()->add('default_frequency', 'The default frequency must be one of the allowed frequencies.');
             }
@@ -203,6 +205,65 @@ final class UpdatePaymentPlanSettingsRequest extends FormRequest
                 [],
             );
         });
+    }
+
+    private function validateDisabledStateLock(mixed $validator): void
+    {
+        $settings = app(PaymentPlanSettingsService::class)->allWithGlobalState((int) $this->header('company'));
+
+        if (! (bool) $settings['global_enabled']) {
+            $validator->errors()->add('enable_payment_plans', 'Payment Plans are disabled globally.');
+
+            return;
+        }
+
+        if ((bool) $settings['enable_payment_plans']) {
+            return;
+        }
+
+        $checked = [];
+
+        foreach (array_keys($this->rules()) as $key) {
+            $key = strtok($key, '.');
+            if (
+                $key === false
+                || $key === 'enable_payment_plans'
+                || isset($checked[$key])
+                || ! $this->has($key)
+            ) {
+                continue;
+            }
+
+            $checked[$key] = true;
+
+            if (! $this->settingValuesMatch($this->input($key), $settings[$key] ?? null)) {
+                $validator->errors()->add(
+                    $key,
+                    'Enable Payment Plans for this company before changing other settings.',
+                );
+            }
+        }
+    }
+
+    private function settingValuesMatch(mixed $incoming, mixed $current): bool
+    {
+        if (is_bool($current)) {
+            return filter_var($incoming, FILTER_VALIDATE_BOOLEAN) === $current;
+        }
+
+        if (is_int($current)) {
+            return (int) $incoming === $current;
+        }
+
+        if (is_float($current)) {
+            return abs((float) $incoming - $current) < 0.000001;
+        }
+
+        if (is_array($current)) {
+            return array_values((array) $incoming) === array_values($current);
+        }
+
+        return (string) $incoming === (string) $current;
     }
 
     /**

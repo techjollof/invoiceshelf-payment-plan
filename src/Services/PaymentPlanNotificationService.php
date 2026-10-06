@@ -115,6 +115,10 @@ final class PaymentPlanNotificationService
         foreach ($plans as $plan) {
             $companyId = (int) $plan->company_id;
 
+            if (! $this->settings->isEnabledForCompany($companyId)) {
+                continue;
+            }
+
             if (! (bool) $this->settings->get($companyId, 'notify_before_installment_due')) {
                 continue;
             }

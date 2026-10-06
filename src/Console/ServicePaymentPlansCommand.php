@@ -9,6 +9,7 @@ use Modules\PaymentPlan\Models\PaymentPlan;
 use Modules\PaymentPlan\Services\PaymentPlanChargeService;
 use Modules\PaymentPlan\Services\PaymentPlanNotificationService;
 use Modules\PaymentPlan\Services\PaymentPlanService;
+use Modules\PaymentPlan\Services\PaymentPlanSettingsService;
 
 class ServicePaymentPlansCommand extends Command
 {
@@ -20,6 +21,7 @@ class ServicePaymentPlansCommand extends Command
         private readonly PaymentPlanService $paymentPlans,
         private readonly PaymentPlanChargeService $charges,
         private readonly PaymentPlanNotificationService $notifications,
+        private readonly PaymentPlanSettingsService $settings,
     ) {
         parent::__construct();
     }
@@ -31,6 +33,10 @@ class ServicePaymentPlansCommand extends Command
             ->get();
 
         foreach ($plans as $plan) {
+            if (! $this->settings->isEnabledForCompany((int) $plan->company_id)) {
+                continue;
+            }
+
             $assessed = $this->charges->assessOverduePenalties($plan);
             foreach ($assessed as $charge) {
                 $this->paymentPlans->recordActivity($plan, 'overdue_penalty_assessed', [
