@@ -4192,7 +4192,10 @@ var wi = {
 			}, 8, ["to"])) : _("", !0);
 		};
 	}
-}), ua = { class: "flex flex-wrap items-center justify-between gap-3" }, da = { class: "divide-y divide-line-light" }, fa = { class: "mt-1 text-xs text-muted" }, pa = { class: "flex items-center gap-2" }, ma = /* @__PURE__ */ c({
+}), ua = { class: "flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3" }, da = {
+	key: 0,
+	class: "min-w-0 flex-1 divide-y divide-line-light"
+}, fa = { class: "shrink-0 font-medium text-primary-600 hover:text-primary-700" }, pa = { class: "min-w-0 truncate text-muted" }, ma = /* @__PURE__ */ c({
 	__name: "InvoiceDetailPaymentPlans",
 	props: {
 		context: {},
@@ -4212,49 +4215,39 @@ var wi = {
 				o.value = [];
 			}
 		}
-		function g() {
-			return a.value?.currency ?? a.value?.customer?.currency ?? null;
+		function g(e) {
+			return e.original_invoice.id === a.value?.id ? "Parent invoice" : e.invoice_generation_mode === "child" ? "Child invoice" : "Independent installment";
 		}
 		return i(() => a.value?.id, (e) => {
 			e ? h(e) : (o.value = [], s.value = !1);
 		}, { immediate: !0 }), (e, t) => {
-			let n = v("BaseButton"), r = v("router-link"), i = v("BaseFormatMoney"), s = v("BaseCard");
-			return T(F)()?.show_payment_plan_panel_on_invoice_detail === !0 && a.value && (c.value || o.value.length) ? (l(), b(s, { key: 0 }, {
-				header: y(() => [d("div", ua, [t[1] ||= d("div", null, [d("h2", { class: "text-base font-semibold text-heading" }, "Payment Plans"), d("p", { class: "mt-1 text-sm text-muted" }, " View the financing relationship for this invoice. ")], -1), c.value ? (l(), b(r, {
-					key: 0,
-					to: `/admin/modules/payment-plan/create?invoice=${a.value.id}`,
-					class: "inline-flex rounded-lg"
-				}, {
-					default: y(() => [f(n, {
-						tag: "span",
-						variant: "primary-outline"
-					}, {
-						default: y(() => [...t[0] ||= [p(" Create Payment Plan ", -1)]]),
-						_: 1
-					})]),
-					_: 1
-				}, 8, ["to"])) : _("", !0)])]),
-				default: y(() => [d("div", da, [(l(!0), u(S, null, x(o.value, (e) => (l(), u("div", {
+			let n = v("BaseIcon"), r = v("router-link"), i = v("BaseCard");
+			return T(F)()?.show_payment_plan_panel_on_invoice_detail === !0 && a.value && (c.value || o.value.length) ? (l(), b(i, {
+				key: 0,
+				"container-class": "p-0"
+			}, {
+				default: y(() => [d("div", ua, [t[1] ||= d("span", { class: "shrink-0 text-sm font-medium text-heading" }, " Payment Plans ", -1), o.value.length ? (l(), u("div", da, [(l(!0), u(S, null, x(o.value, (e) => (l(), b(r, {
 					key: e.id,
-					class: "flex flex-wrap items-center justify-between gap-4 py-3 text-sm"
-				}, [d("div", null, [f(r, {
 					to: `/admin/modules/payment-plan/${e.id}`,
-					class: "font-medium text-primary-600 hover:text-primary-700"
+					class: "flex min-w-0 items-center gap-2 py-1 text-sm first:pt-0 last:pb-0"
 				}, {
-					default: y(() => [p(m(e.reference), 1)]),
+					default: y(() => [
+						d("span", fa, m(e.reference), 1),
+						d("span", pa, m(e.status) + " · " + m(e.installment_progress.paid) + " / " + m(e.installment_progress.total) + " installments | " + m(g(e)) + ". ", 1),
+						f(n, {
+							name: "ChevronRightIcon",
+							class: "ms-auto h-4 w-4 shrink-0 text-subtle"
+						})
+					]),
 					_: 2
-				}, 1032, ["to"]), d("div", fa, m(e.status) + " · " + m(e.installment_progress.paid) + " / " + m(e.installment_progress.total) + " installments ", 1)]), d("div", pa, [f(i, {
-					amount: e.financed_total,
-					currency: g(),
-					class: "font-medium text-heading"
-				}, null, 8, ["amount", "currency"]), e.actions.edit ? (l(), b(r, {
-					key: 0,
-					to: `/admin/modules/payment-plan/${e.id}/edit`,
+				}, 1032, ["to"]))), 128))])) : c.value ? (l(), b(r, {
+					key: 1,
+					to: `/admin/modules/payment-plan/create?invoice=${a.value.id}`,
 					class: "text-sm font-medium text-primary-600 hover:text-primary-700"
 				}, {
-					default: y(() => [...t[2] ||= [p(" Edit ", -1)]]),
+					default: y(() => [...t[0] ||= [p(" Create Payment Plan ", -1)]]),
 					_: 1
-				}, 8, ["to"])) : _("", !0)])]))), 128))])]),
+				}, 8, ["to"])) : _("", !0)])]),
 				_: 1
 			})) : _("", !0);
 		};
