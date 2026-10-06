@@ -19,8 +19,12 @@ final class UpdatePaymentPlanSettingsRequest extends FormRequest
     {
         return [
             'enable_payment_plans' => ['required', 'boolean'],
-            'default_invoice_relationship' => ['required', Rule::in(['child', 'independent'])],
-            'default_schedule_mode' => ['required', Rule::in(['automatic', 'manual'])],
+            'default_invoice_relationship' => [
+                'required',
+                Rule::in(PaymentPlanSettingsService::INVOICE_RELATIONSHIP_MODES),
+            ],
+            'default_schedule_mode' => ['required', Rule::in(PaymentPlanSettingsService::SCHEDULE_MODES)],
+            'auto_distribute_manual_installments' => ['required', 'boolean'],
             'allowed_schedule_modes' => ['required', 'array', 'min:1'],
             'allowed_schedule_modes.*' => ['required', Rule::in(PaymentPlanSettingsService::SCHEDULE_MODES)],
             'allowed_invoice_relationship_modes' => ['required', 'array', 'min:1'],
@@ -28,8 +32,6 @@ final class UpdatePaymentPlanSettingsRequest extends FormRequest
                 'required',
                 Rule::in(PaymentPlanSettingsService::INVOICE_RELATIONSHIP_MODES),
             ],
-            'allowed_interest_types' => ['required', 'array', 'min:1'],
-            'allowed_interest_types.*' => ['required', Rule::in(PaymentPlanSettingsService::INTEREST_TYPES)],
             'allowed_frequencies' => ['required', 'array', 'min:1'],
             'allowed_frequencies.*' => ['required', Rule::in(PaymentPlanSettingsService::FREQUENCIES)],
             'default_frequency' => ['required', Rule::in(PaymentPlanSettingsService::FREQUENCIES)],
@@ -39,7 +41,9 @@ final class UpdatePaymentPlanSettingsRequest extends FormRequest
                 Rule::in(['today', 'invoice_due_date', 'days_after_confirmation', 'days_after_invoice_date']),
             ],
             'default_first_due_date_days' => ['required', 'integer', 'min:0', 'max:3650'],
-            'default_interest_type' => ['required', Rule::in(['none', 'percentage', 'fixed'])],
+            'allowed_interest_types' => ['required', 'array', 'min:1'],
+            'allowed_interest_types.*' => ['required', Rule::in(PaymentPlanSettingsService::INTEREST_TYPES)],
+            'default_interest_type' => ['required', Rule::in(PaymentPlanSettingsService::INTEREST_TYPES)],
             'maximum_interest_percentage' => ['required', 'numeric', 'min:0', 'max:100'],
             'require_down_payment' => ['required', 'boolean'],
             'minimum_down_payment_type' => ['required', Rule::in(['amount', 'percentage'])],
@@ -54,13 +58,17 @@ final class UpdatePaymentPlanSettingsRequest extends FormRequest
             'allow_editing_active_plans' => ['required', 'boolean'],
             'allow_cancelling_active_plans' => ['required', 'boolean'],
             'allowed_parent_invoice_statuses' => ['required', 'array', 'min:1'],
-            'allowed_parent_invoice_statuses.*' => [
-                'required',
-                Rule::in(PaymentPlanSettingsService::PARENT_STATUSES),
-            ],
+            'allowed_parent_invoice_statuses.*' => ['required', Rule::in(PaymentPlanSettingsService::PARENT_STATUSES)],
             'show_payment_plan_panel_on_invoice_detail' => ['required', 'boolean'],
             'show_create_payment_plan_on_invoice_create' => ['required', 'boolean'],
             'overdue_grace_period_days' => ['required', 'integer', 'min:0', 'max:3650'],
+            'enable_overdue_penalties' => ['required', 'boolean'],
+            'overdue_penalty_type' => ['required', Rule::in(['percentage', 'fixed'])],
+            'overdue_penalty_percentage' => ['required', 'numeric', 'min:0', 'max:100'],
+            'overdue_penalty_amount' => ['required', 'numeric', 'min:0'],
+            'overdue_penalty_max_amount' => ['required', 'numeric', 'min:0'],
+            'overdue_penalty_scope' => ['required', Rule::in(PaymentPlanSettingsService::OVERDUE_PENALTY_SCOPES)],
+            'overdue_penalty_basis' => ['required', Rule::in(PaymentPlanSettingsService::OVERDUE_PENALTY_BASES)],
             'notify_before_installment_due' => ['required', 'boolean'],
             'notify_before_installment_due_days' => ['required', 'integer', 'min:1', 'max:365'],
             'notify_before_installment_due_recipients' => ['required', 'array', 'min:1'],
@@ -99,10 +107,7 @@ final class UpdatePaymentPlanSettingsRequest extends FormRequest
     {
         $validator->after(function ($validator): void {
             if (! in_array($this->input('default_frequency'), $this->input('allowed_frequencies', []), true)) {
-                $validator->errors()->add(
-                    'default_frequency',
-                    'The default frequency must be one of the allowed frequencies.',
-                );
+                $validator->errors()->add('default_frequency', 'The default frequency must be one of the allowed frequencies.');
             }
 
             foreach ([
@@ -118,23 +123,15 @@ final class UpdatePaymentPlanSettingsRequest extends FormRequest
                 }
             }
 
-            if (
-                (int) $this->input('default_installment_count') > (int) $this->input('maximum_installment_count')
-            ) {
-                $validator->errors()->add(
-                    'default_installment_count',
-                    'The default installment count cannot exceed the maximum installment count.',
-                );
+            if ((int) $this->input('default_installment_count') > (int) $this->input('maximum_installment_count')) {
+                $validator->errors()->add('default_installment_count', 'The default installment count cannot exceed the maximum installment count.');
             }
 
             if (
                 $this->input('minimum_down_payment_type') === 'percentage'
                 && (float) $this->input('minimum_down_payment_value') > 100
             ) {
-                $validator->errors()->add(
-                    'minimum_down_payment_value',
-                    'A percentage minimum down payment cannot exceed 100%.',
-                );
+                $validator->errors()->add('minimum_down_payment_value', 'A percentage minimum initial payment cannot exceed 100%.');
             }
 
             $this->validateTemplate(
@@ -184,7 +181,8 @@ final class UpdatePaymentPlanSettingsRequest extends FormRequest
         string $field,
         array $allowed,
         array $required,
-    ): void {
+    ): void
+    {
         $value = (string) $this->input($field, '');
         preg_match_all('/\{[A-Z_]+\}/', $value, $matches);
 

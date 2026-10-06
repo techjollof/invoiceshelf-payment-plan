@@ -1,262 +1,214 @@
-# Payment Plans API
+# Payment Plan API
 
-This document describes the Payment Plans API exposed by the module. All company endpoints use InvoiceShelf API authentication and company context.
+All staff endpoints use the `/api/v1` prefix and require Sanctum
+authentication, the active `company` request header, and the matching
+Payment Plan ability. Amounts are integer minor units. Percentage interest and
+percentage overdue penalties use basis points: `1000` means `10%`.
+Paths in the staff endpoint lists below omit the `/api/v1` prefix.
 
-## Authentication
-
-Company endpoints require a Sanctum bearer token and the active company header:
-
-```http
-Authorization: Bearer <token>
-company: <company-id>
-Accept: application/json
-```
-
-Customer portal endpoints use InvoiceShelf customer authentication and the company route parameter.
-
-## Amounts and percentages
-
-The API uses integer minor currency units for monetary values. For a currency with two decimal places, `500.00` is sent as `50000`.
-
-Percentage interest is represented in basis points:
+## Staff endpoints
 
 ```text
-10% = 1000
-25% = 2500
-100% = 10000
+GET    /payment-plans
+POST   /payment-plans
+GET    /payment-plans/{paymentPlan}
+PUT    /payment-plans/{paymentPlan}
+DELETE /payment-plans/{paymentPlan}
+
+POST   /payment-plans/{paymentPlan}/confirm
+POST   /payment-plans/{paymentPlan}/cancel
+GET    /payment-plans/{paymentPlan}/progress
+POST   /payment-plans/{paymentPlan}/reconcile
+
+GET    /payment-plans/by-invoice/{invoiceId}
+GET    /payment-plans/eligible-invoices?search=&limit=
+GET    /payment-plans/eligible-invoices/{invoiceId}
+GET    /payment-plans/reconciliation-report
+
+GET    /payment-plans/settings
+PUT    /payment-plans/settings
 ```
 
-The UI converts these values to normal currency and percentage displays.
+### Schedule and invoice endpoints
 
-## Company endpoints
+```text
+GET    /payment-plans/{paymentPlan}/installments
+POST   /payment-plans/{paymentPlan}/installments/merge
+PUT    /payment-plans/{paymentPlan}/installments/reschedule
+POST   /payment-plans/{paymentPlan}/installments/recalculate
+DELETE /payment-plans/{paymentPlan}/installments/{installment}
+POST   /payment-plans/{paymentPlan}/installments/{installment}/split
+POST   /payment-plans/{paymentPlan}/installments/{installment}/generate-invoice
+POST   /payment-plans/{paymentPlan}/installments/generate-batch
+```
 
-| Method | Endpoint | Required ability | Purpose |
-| --- | --- | --- | --- |
-| `GET` | `/api/v1/payment-plans` | `payment-plan:view` | List Payment Plans |
-| `POST` | `/api/v1/payment-plans` | `payment-plan:create` | Create a draft Payment Plan |
-| `GET` | `/api/v1/payment-plans/{paymentPlan}` | `payment-plan:view` | Show a Payment Plan |
-| `PUT` or `PATCH` | `/api/v1/payment-plans/{paymentPlan}` | `payment-plan:update` | Update a Payment Plan |
-| `DELETE` | `/api/v1/payment-plans/{paymentPlan}` | `payment-plan:delete` | Delete a draft plan with no protected activity |
-| `GET` | `/api/v1/payment-plans/by-invoice/{invoiceId}` | `payment-plan:view` | Find plans related to an invoice |
-| `POST` | `/api/v1/payment-plans/{paymentPlan}/confirm` | `payment-plan:update` | Confirm a draft |
-| `POST` | `/api/v1/payment-plans/{paymentPlan}/cancel` | `payment-plan:cancel` | Cancel a plan |
-| `GET` | `/api/v1/payment-plans/{paymentPlan}/progress` | `payment-plan:view` | Read financial and schedule progress |
-| `GET` | `/api/v1/payment-plans/{paymentPlan}/installments` | `payment-plan:view` | List installments |
-| `DELETE` | `/api/v1/payment-plans/{paymentPlan}/installments/{installment}` | `payment-plan:update` | Delete an ungenerated draft installment and carry its amount forward |
-| `POST` | `/api/v1/payment-plans/{paymentPlan}/installments/merge` | `payment-plan:update` | Merge ungenerated draft installments |
-| `POST` | `/api/v1/payment-plans/{paymentPlan}/installments/{installment}/split` | `payment-plan:update` | Split an ungenerated draft installment |
-| `PUT` | `/api/v1/payment-plans/{paymentPlan}/installments/reschedule` | `payment-plan:update` | Change due dates for ungenerated draft installments |
-| `POST` | `/api/v1/payment-plans/{paymentPlan}/installments/recalculate` | `payment-plan:update` | Rebuild an automatic draft schedule |
-| `POST` | `/api/v1/payment-plans/{paymentPlan}/installments/{installment}/generate-invoice` | `payment-plan:generate-invoice` | Generate one installment invoice |
-| `POST` | `/api/v1/payment-plans/{paymentPlan}/installments/generate-batch` | `payment-plan:generate-invoice` | Generate pending installment invoices |
-| `GET` | `/api/v1/payment-plans/settings` | `manage module settings` | Read company settings |
-| `PUT` | `/api/v1/payment-plans/settings` | `manage module settings` | Update company settings |
+## Create a plan
 
-All records are restricted to the active company. Route model binding does not expose another company's Payment Plans or installments.
-
-## Customer portal endpoints
-
-| Method | Endpoint | Purpose |
-| --- | --- | --- |
-| `GET` | `/api/v1/{company}/customer/payment-plans` | List visible plans for the authenticated customer |
-| `GET` | `/api/v1/{company}/customer/payment-plans/{portalPaymentPlan}` | Show one visible plan |
-
-Customer portal responses are restricted to the authenticated customer and respect the company's portal settings. SDK 3.4 provides API access but does not provide a module navigation hook for adding a new customer portal menu item.
-
-## Create a Payment Plan
-
-`POST /api/v1/payment-plans` creates a draft. The source invoice determines the customer, currency, precision, and original total. `original_amount` is accepted for compatibility but the backend validates the source invoice.
-
-Example automatic schedule:
+The server locks the source invoice and calculates the plan principal from its
+current `due_amount`. `original_amount` and `financed_amount` are response
+fields, not required create fields.
 
 ```json
 {
   "original_invoice_id": 42,
-  "down_payment_amount": 20000,
+  "reference": "PP-INV-000042-001",
+  "down_payment_amount": 10000,
   "interest_type": "percentage",
   "interest_rate": 1000,
+  "interest_amount": 0,
   "schedule_type": "automatic",
   "invoice_generation_mode": "child",
-  "installment_count": 4,
+  "installment_count": 3,
   "frequency": "monthly",
-  "first_due_date": "2026-10-01"
+  "first_due_date": "2026-11-01"
 }
 ```
 
-Example manual schedule:
+For a manual schedule, include `installments` and ensure the row count matches
+`installment_count` and the amount total equals principal plus interest:
 
 ```json
 {
-  "original_invoice_id": 42,
-  "down_payment_amount": 0,
-  "interest_type": "none",
   "schedule_type": "manual",
-  "invoice_generation_mode": "child",
   "installment_count": 2,
-  "frequency": "monthly",
   "installments": [
-    {
-      "due_date": "2026-10-01",
-      "amount": 50000
-    },
-    {
-      "due_date": "2026-11-01",
-      "amount": 50000
-    }
+    { "due_date": "2026-11-01", "amount": 25000 },
+    { "due_date": "2026-12-01", "amount": 25000 }
   ]
 }
 ```
 
-Supported values:
+An initial/down payment is the planned first schedule row, not a recorded
+payment. When the source invoice already has payments, its already-paid amount
+is captured and the outstanding balance is financed.
+
+## Plan and installment responses
+
+The plan response includes:
 
 ```text
-interest_type: none, percentage, fixed
-schedule_type: automatic, manual
-invoice_generation_mode: child, independent
-frequency: weekly, biweekly, monthly, quarterly
+original_amount
+already_paid_amount
+outstanding_amount
+plan_principal_amount
+down_payment_amount
+interest_type
+interest_rate
+interest_amount
+financed_total
+invoice_generation_mode
+reconciliation
+overdue_penalty
+financial_progress
+installment_progress
+installments[]
+charges[]
+actions
+activities[]
 ```
 
-The allowed values, defaults, limits, and required fields are company settings. The backend rejects values disabled by those settings.
+Each installment exposes its generated invoice metadata and current host
+payment state:
 
-## Create validation
+```text
+amount
+principal_amount
+interest_amount
+invoice_id
+invoice_number
+invoice_reference
+paid_amount
+outstanding_amount
+financial_status
+is_overdue
+is_generated
+```
 
-The source invoice must:
+`actions` reflects the active user's authorization and the plan state. A plan
+requiring reconciliation blocks invoice generation until it is resolved.
 
-- Belong to the active company.
-- Be a normal invoice.
-- Have a positive total and outstanding balance.
-- Have an allowed invoice or paid status.
-- Not already be used by another Payment Plan.
-- Not be a generated installment invoice.
-- Not already have a parent invoice relationship.
+## Generated invoices and payment
 
-Down payment validation:
+Use the generate endpoints to create normal InvoiceShelf installment invoices.
+The response returns the generated invoice identifier, number, reference, total,
+and amount due.
 
-- Must not be negative.
-- Must not exceed the source invoice total.
-- Must satisfy the company minimum when configured.
-- Must be greater than zero when required by company settings.
+Record settlement through InvoiceShelf's normal invoice payment endpoints and
+screens against the generated installment invoice. Payment Plans reads that
+invoice's payment state; it does not provide a payment-recording endpoint or a
+parallel ledger.
 
-Schedule validation:
+Overdue penalties appear in `charges[]` as separate linked normal InvoiceShelf
+invoices and are settled through the same host payment flow.
 
-- Installment count must be positive and within the company maximum.
-- Frequency must be allowed when there is a financed balance.
-- Automatic schedules require a first due date.
-- Manual rows must match the installment count.
-- Manual dates must be valid.
-- Every manual amount must be positive.
-- Manual amounts must equal the financed total exactly.
+## Schedule requests
 
-## Update, confirm, delete, and cancel
-
-`PUT` or `PATCH /api/v1/payment-plans/{paymentPlan}` updates a plan when its policy allows editing. Financial terms cannot be changed after generated invoices or payment activity make the change unsafe.
-
-`POST /api/v1/payment-plans/{paymentPlan}/confirm` changes a draft to active.
-
-`DELETE /api/v1/payment-plans/{paymentPlan}` deletes a draft plan only when no installment invoice, installment payment, or source-invoice payment activity exists.
-
-`POST /api/v1/payment-plans/{paymentPlan}/cancel` cancels a plan when it has no protected invoice or payment activity. Cancellation does not delete normal InvoiceShelf invoices.
-
-## Schedule mutations
-
-Deleting, merging, splitting, rescheduling, and recalculating installments are draft-only operations. Every selected installment must belong to the plan and have no generated invoice. The plan total is preserved:
-
-- Deleting an installment carries its amount into the nearest remaining ungenerated installment.
-- Merging sums selected installment amounts and uses the supplied due date or the latest selected due date.
-- Splitting requires the replacement amounts to equal the original installment amount.
-- Rescheduling changes due dates only.
-- Recalculation is only available for automatic schedules.
-
-Every schedule mutation writes a Payment Plan activity entry.
-
-## Installment invoice generation
-
-`POST /api/v1/payment-plans/{paymentPlan}/installments/{installment}/generate-invoice` generates one pending installment invoice.
-
-`POST /api/v1/payment-plans/{paymentPlan}/installments/generate-batch` generates all pending installments for the plan.
-
-Only active plans can generate invoices. Repeating a generation request for an installment that already has an invoice returns the existing invoice data and does not create a duplicate.
-
-Generated invoices:
-
-- Use the source invoice currency and exchange rate.
-- Calculate base-currency totals through InvoiceShelf's money conversion.
-- Use InvoiceShelf's normal invoice-number sequence.
-- Store the Payment Plan installment reference separately.
-- Link to the source invoice in child mode.
-- Have no parent relationship in independent mode.
-
-## Progress response
-
-`GET /api/v1/payment-plans/{paymentPlan}/progress` returns financial progress, installment progress, and installment statuses.
-
-Financial progress includes:
+Merge selected draft installments:
 
 ```json
 {
-  "paid": 0,
-  "outstanding": 100000,
-  "total": 100000
+  "installment_ids": [11, 12],
+  "due_date": "2026-12-01"
 }
 ```
 
-Installment progress includes:
+Split one draft installment:
 
 ```json
 {
-  "paid": 0,
-  "total": 4
+  "installments": [
+    { "due_date": "2026-12-01", "amount": 12500 },
+    { "due_date": "2027-01-01", "amount": 12500 }
+  ]
 }
 ```
 
-The values are derived from InvoiceShelf generated invoice balances and payment allocations. The module does not maintain a second payment balance.
+Reschedule draft installments:
 
-## List filters
-
-`GET /api/v1/payment-plans` supports these query parameters:
-
-| Parameter | Purpose |
-| --- | --- |
-| `status` | Filter by draft, active, completed, cancelled, or all |
-| `customer_id` | Filter by customer |
-| `search` | Search customers in the active company |
-| `from_date` | Lower bound for created date filtering |
-| `to_date` | Upper bound for created date filtering |
-| `orderByField` | `reference`, `status`, `created_at`, or `updated_at` |
-| `orderBy` | `asc` or `desc` |
-| `limit` | Page size or `all` |
-
-## Settings endpoints
-
-`GET /api/v1/payment-plans/settings` returns the effective settings for the active company, including defaults and normalized allowed-value lists.
-
-`PUT /api/v1/payment-plans/settings` accepts only settings exposed by the module settings request. Settings are company-scoped and affect new plans and future actions; they do not rewrite existing plan terms.
-
-The full setting catalog is documented in [Payment Plans Settings](SETTINGS.md).
-
-## Scheduled generation
-
-The module registers:
-
-```bash
-php artisan payment-plan:generate-invoices
+```json
+{
+  "installments": [
+    { "id": 11, "due_date": "2026-12-15" }
+  ]
+}
 ```
 
-The command processes active plans, generates installments due today or within the configured lead time, checks completion, and sends configured due-date notifications. The host Laravel scheduler must be running.
+Schedule mutation is blocked after a generated installment invoice or payment
+activity exists.
 
-## Error handling
+## Reconciliation
 
-Validation failures return the host's normal Laravel validation response. Common validation errors include:
+`GET /payment-plans/reconciliation-report` returns active and draft plans whose
+source invoice no longer matches their snapshot.
 
-- The selected invoice is not eligible.
-- The invoice already has a Payment Plan.
-- The down payment exceeds the invoice total.
-- The manual schedule total does not equal the financed total.
-- The selected value is disabled in company settings.
-- The plan is not in a state that permits the requested action.
+Use `POST /payment-plans/{paymentPlan}/reconcile` after a lower source balance
+is verified:
 
-## Related documentation
+```json
+{
+  "installments": [
+    { "id": 11, "amount": 10000 },
+    { "id": 12, "amount": 10000 }
+  ]
+}
+```
 
-- [README](../README.md)
-- [Payment Plans User Guide](USER-GUIDE.md)
-- [Payment Plans Settings](SETTINGS.md)
+For an automatic schedule without generated installment invoices, omit
+`installments` and the module reduces the future schedule. Manual schedules
+require every current schedule row and amounts that equal the revised total.
+Plans with generated installment invoices, source identity changes, and source
+balance increases require manual administrative review; the API does not
+rewrite issued invoices.
+
+## Customer portal endpoints
+
+Customer portal routes require the `customer` guard and a company slug:
+
+```text
+GET /api/v1/{company}/customer/payment-plans
+GET /api/v1/{company}/customer/payment-plans/{portalPaymentPlan}
+```
+
+They return only the authenticated customer's plans. Portal visibility,
+future-installment visibility, financial breakdowns, and generated invoice
+download URLs are controlled by Payment Plan company settings.

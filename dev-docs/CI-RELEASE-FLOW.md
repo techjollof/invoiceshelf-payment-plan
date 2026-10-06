@@ -21,7 +21,9 @@ feature/* or fix/*
 
 ### Payment Plan CI
 
-`.github/workflows/ci.yml` runs on pull requests and pushes affecting `dev`, `staging`, or `main`.
+`.github/workflows/ci.yml` runs automatically on pushes to `dev` and
+`staging`, and on pull requests targeting `dev`, `staging`, or `main`. It can
+also be run manually for diagnosis.
 
 It performs the following checks:
 
@@ -47,6 +49,44 @@ Choose `staging` while running the workflow from `dev`. The workflow opens a `de
 Choose `main` while running the workflow from `staging`. The workflow opens a `staging -> main` pull request and does not merge it.
 
 The workflow reuses an existing open promotion pull request instead of creating a duplicate.
+
+It never pushes, merges, tags, or releases automatically. A maintainer must
+approve and merge each generated pull request.
+
+### Promote Dev to Staging
+
+`.github/workflows/promote-dev-to-staging.yml` is a separate manual workflow
+with a fixed `dev -> staging` branch pair. Run it from `main`.
+
+### Promote Staging to Main
+
+`.github/workflows/promote-staging-to-main.yml` is a separate manual workflow
+with a fixed `staging -> main` branch pair. Run it from `main`.
+
+Neither workflow accepts a promotion destination input or merges a pull request.
+
+### Create PaymentPlan Beta Release
+
+`.github/workflows/release-beta.yml` is started manually from `main`, checks
+out the current `staging` commit, and publishes a prerelease tag in the form
+`v<version>-beta.<number>`. Enter a positive beta number; an existing tag is
+refused.
+
+### Create PaymentPlan Release
+
+`.github/workflows/release.yml` is started manually from the `main` branch.
+It reads the version from `module.json`, requires `dist/init.js`, creates the
+matching `v<version>` tag, and publishes a GitHub Release with a drop-in module
+archive.
+
+The archive contains the runtime files required by InvoiceShelf:
+
+- `config/`, `database/`, `dist/`, `resources/`, and `src/`
+- `LICENSE`, `README.md`, `composer.json`, `module.json`, and `vite.config.mjs`
+
+The workflow refuses to overwrite an existing tag. Increase the version in
+`module.json` through the reviewed `staging -> main` promotion before creating
+the release.
 
 ## GitHub Repository Configuration
 
@@ -97,14 +137,18 @@ The promotion workflow creates the correct source and target branch pair, but br
 2. Open a pull request into `dev`.
 3. Wait for CI and review approval.
 4. Merge into `dev`.
-5. Run **Promote Payment Plan** manually from `dev` with target `staging`.
+5. Run **Promote Dev to Staging** manually from `main`.
 6. Approve the `staging-promotion` environment.
 7. Review and merge the generated `dev -> staging` pull request.
 8. Deploy and verify the staging environment.
-9. Run **Promote Payment Plan** manually from `staging` with target `main`.
+9. Run **Promote Staging to Main** manually from `main`.
 10. Approve the `production-promotion` environment.
 11. Review and merge the generated `staging -> main` pull request.
-12. Create the release tag or run the production release process from `main`.
+12. Update `module.json` to the intended release version through the reviewed
+    promotion.
+13. Run **Create PaymentPlan Release** manually from `main`.
+14. Approve the `production-promotion` environment.
+15. Confirm the created GitHub Release and attached module archive.
 
 No workflow in this repository automatically merges or pushes to `main`.
 

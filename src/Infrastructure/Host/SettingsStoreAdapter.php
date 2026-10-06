@@ -9,6 +9,11 @@ use Modules\PaymentPlan\Contracts\Host\SettingsStore;
 
 final class SettingsStoreAdapter implements SettingsStore
 {
+    public function allCompany(int $companyId): array
+    {
+        return CompanySetting::getAllSettings($companyId)->all();
+    }
+
     public function getCompany(int $companyId, string $key, mixed $default = null): mixed
     {
         return CompanySetting::getSetting($key, $companyId) ?? $default;

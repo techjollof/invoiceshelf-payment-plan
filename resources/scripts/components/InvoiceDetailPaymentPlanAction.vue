@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import type { InvoiceDetailContext } from '../host'
 import { paymentPlanApi } from '../services/api'
-import type { Invoice, PaymentPlan } from '../types'
+import type { Invoice, PaymentPlanInvoiceRelationship } from '../types'
 import { paymentPlanSettings } from '../runtime'
 
 const props = defineProps<{
@@ -12,7 +12,7 @@ const props = defineProps<{
 const invoice = computed<Invoice | null>(() =>
   props.context.invoice() as unknown as Invoice | null,
 )
-const linkedPlans = ref<PaymentPlan[]>([])
+const linkedPlans = ref<PaymentPlanInvoiceRelationship[]>([])
 const relationshipLoaded = ref(false)
 
 const canCreate = computed<boolean>(() => {

@@ -39,6 +39,8 @@ class PaymentPlanInvoiceService
                 return $this->existingInvoiceData($installment);
             }
 
+            $this->assertSourceInvoiceSnapshot($plan);
+
             $invoice = $this->invoiceCreator->create($this->buildInvoiceData($plan, $installment));
 
             $installment->invoice_id = $invoice['id'];
@@ -211,5 +213,32 @@ class PaymentPlanInvoiceService
         }
 
         return $invoice;
+    }
+
+    private function assertSourceInvoiceSnapshot(PaymentPlan $plan): void
+    {
+        $invoice = $this->originalInvoice($plan);
+
+        if ((int) $plan->outstanding_amount === 0 && $plan->source_currency_id === null) {
+            return;
+        }
+
+        if (
+            (int) $invoice['total'] !== (int) $plan->original_amount
+            || (int) $invoice['due_amount'] !== (int) $plan->outstanding_amount
+            || (int) $invoice['customer_id'] !== (int) $plan->customer_id
+            || (
+                $plan->source_currency_id !== null
+                && (int) $invoice['currency_id'] !== (int) $plan->source_currency_id
+            )
+        ) {
+            $plan->requires_reconciliation_review = true;
+            $plan->reconciliation_reason = 'source_invoice_changed';
+            $plan->save();
+
+            throw new \InvalidArgumentException(
+                'Source invoice changed and must be reconciled before generating installment invoices.',
+            );
+        }
     }
 }
