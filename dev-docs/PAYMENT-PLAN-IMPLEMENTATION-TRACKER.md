@@ -4,7 +4,7 @@
 
 **Repository:** `techjollof/InvoiceShelf`
 **Current Module Branch:** `feature/payment-plan-settings-hardening`
-**Current Module Commit:** `b99c13d`
+**Implementation Baseline Commit:** `912b7b0`
 **Architecture:** Payment Plan scheduling layer + real InvoiceShelf invoices
 **Status:** `[COMPLETE]` standalone module implementation and focused
 verification. `[PENDING VERIFICATION]` initialized-host browser flow, complete
@@ -13,7 +13,7 @@ host regression, and GitHub promotion/release rehearsal.
 current status is defined by the dashboard below and the dedicated test report;
 older branch names and test counts are historical, not current requirements.
 No commit, merge, push, or release is part of this documentation update.
-**Latest verification (October 6, 2026):** PaymentPlan suite: 121 tests, 573
+**Latest verification (October 7, 2026):** PaymentPlan suite: 124 tests, 592
 assertions passed; Pint and the module Vite build passed.
 **Test report:** `Modules/PaymentPlan/dev-docs/PAYMENT-PLAN-TEST-REPORT.md`
 **Pending/deferred index:** `Modules/PaymentPlan/dev-docs/PAYMENT-PLAN-PENDING-DEFERRED-REFERENCE.md`
@@ -34,6 +34,19 @@ assertions passed; Pint and the module Vite build passed.
 - `[DEFERRED]` Dedicated customer-portal navigation/page integration until the
   host SDK exposes the required hook.
 - `[PROPOSED]` PaymentPlan localization and settings tooltips.
+
+## Global and Tenant Availability Controls — October 7, 2026
+
+- ✅ Added a module-owned super-admin administration page for global Payment
+  Plan availability.
+- ✅ Added company-level `Enable Payment Plans` locking so disabled companies
+  may only re-enable the feature and cannot change other settings.
+- ✅ Kept existing plans viewable while blocking create, update, confirm,
+  cancel, delete, reconcile, invoice generation, automatic generation,
+  reminders, and penalty assessment when Payment Plans are unavailable.
+- ✅ Added API guardrails and tests for global disable, company disable, and
+  settings lock behavior.
+- ✅ Rebuilt the module frontend bundle.
 
 The numbered sections below preserve the implementation history. Their older
 unchecked rows are historical context; they do not override this current
@@ -1964,7 +1977,7 @@ The recommended implementation order is:
 - ✅ Removed dependencies on unavailable SDK 3.4 `CustomerReader`, `InvoiceReader`, and `InvoiceCreator` contracts.
 - ✅ Rebuilt `Modules/PaymentPlan/dist/init.js` successfully.
 - ✅ Rebuilt the module frontend successfully.
-- ✅ Current module suite passed: 121 tests, 573 assertions.
+- ✅ Current module suite passed: 124 tests, 592 assertions.
 - ✅ Clean untouched-host Composer install passed after removing module `require-dev`
   dependencies that conflicted with the host Pest 4 requirements.
 - ✅ Clean untouched-host package discovery, module discovery, module enablement,

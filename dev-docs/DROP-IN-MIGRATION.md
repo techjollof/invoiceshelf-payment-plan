@@ -69,7 +69,7 @@ latest payment-reader and UI changes.
 
 Validation completed for the standalone implementation:
 
-- 121 Payment Plan tests passed, 573 assertions
+- 124 Payment Plan tests passed, 592 assertions
 - PHP syntax checks passed
 - Pint passed
 - module frontend lint passed

@@ -8,9 +8,16 @@ later setting changes do not rewrite an existing plan.
 Changing Payment Plan settings requires InvoiceShelf's existing **manage module
 settings** permission.
 
+Super administrators may also disable Payment Plans globally from the module's
+administration settings page. A global disable leaves existing plans viewable
+but blocks new write actions for every company. When a company disables Payment
+Plans, only the company enable switch remains editable until the feature is
+enabled again.
+
 ## Payment Plans
 
-- **Enable Payment Plans** allows users with the create ability to make plans.
+- **Enable Payment Plans** allows users with the create ability to make plans
+  for the current company.
 - **Show invoice detail panel** shows payment-plan relationships on invoices.
 - **Show invoice-create option** shows the create-payment-plan option while
   creating an invoice.

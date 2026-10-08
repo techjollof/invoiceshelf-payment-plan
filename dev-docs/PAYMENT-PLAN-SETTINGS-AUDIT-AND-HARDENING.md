@@ -6,7 +6,7 @@
 **Verification:** `[PENDING VERIFICATION]` initialized-host browser and full
 host regression checks
 **Last module verification:** October 6, 2026
-**Current module result:** 121 tests passed with 573 assertions
+**Current module result:** 124 tests passed with 592 assertions
 
 The settings implementation is complete in the standalone PaymentPlan module.
 The status of each setting is classified by lifecycle below. Remaining
@@ -69,7 +69,7 @@ here are resolved or explicitly accepted.
   invoice behavior.
 - Verified the full module suite after implementation:
   `php artisan test --compact Modules/PaymentPlan/tests`
-  passed with the current module suite result of 121 tests and 573 assertions.
+  passed with the current module suite result of 124 tests and 592 assertions.
 - Verified the focused settings and accounting regression suite:
   `php artisan test --compact Modules/PaymentPlan/tests/Unit/PaymentPlanSettingsServiceTest.php Modules/PaymentPlan/tests/Feature/PaymentPlanAccountingTest.php Modules/PaymentPlan/tests/Feature/PaymentPlanApiTest.php`
   passed with 77 tests and 441 assertions.

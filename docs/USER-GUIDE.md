@@ -8,6 +8,11 @@ company, have a positive amount due, be in an allowed status, and not already
 have a payment plan. Credit notes, fully paid invoices, invoices with a parent
 relationship, and generated installment invoices are not eligible.
 
+If a super administrator disables Payment Plans globally, companies can still
+view existing plans but cannot create or change plans. If Payment Plans are
+disabled for only the current company, the company settings page allows only
+the enable switch until the feature is turned back on.
+
 ## Create a plan
 
 The creation form uses the current source invoice balance:

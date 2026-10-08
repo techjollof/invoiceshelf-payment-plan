@@ -6,7 +6,7 @@
 **Verification:** `[PENDING VERIFICATION]` for initialized-host browser,
 responsive screenshot, and full host regression checks
 **Last module verification:** October 6, 2026
-**Current result:** 121 PaymentPlan tests passed with 573 assertions
+**Current result:** 124 PaymentPlan tests passed with 592 assertions
 
 This document records the review requirements and their implementation status.
 The requirements below were implemented in the standalone module. Earlier
@@ -57,7 +57,7 @@ compiled module asset:
   and manual totals must exactly reconcile with the financed total.
 * `dist/init.js` was rebuilt after the source changes.
 
-Focused validation passes: 121 PaymentPlan tests (573 assertions), formatting,
+Focused validation passes: 124 PaymentPlan tests (592 assertions), formatting,
 the module asset build, and the module/package boundary checks.
 Browser screenshot comparison and a complete initialized-database flow remain
 pending and are intentionally not marked complete below.

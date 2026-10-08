@@ -104,7 +104,7 @@ settings pages.
 
 Run the complete host test suite in an environment with enough memory for the
 PDF/Dompdf tests. The module result is already verified separately at
-`121 tests` and `573 assertions`; this item concerns host-wide regression only.
+`124 tests` and `592 assertions`; this item concerns host-wide regression only.
 
 ### 4. Current drop-in package revalidation
 
@@ -238,4 +238,4 @@ The following are complete in the module and are not pending feature work:
 - settings guardrails and penalty delivery policy;
 - module API, permissions, frontend, migrations, and focused tests.
 
-Current module verification: **121 tests passed, 573 assertions**.
+Current module verification: **124 tests passed, 592 assertions**.

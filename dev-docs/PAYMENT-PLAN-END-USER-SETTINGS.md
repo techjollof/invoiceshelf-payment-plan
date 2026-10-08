@@ -7,7 +7,7 @@
 host regression checks
 **Last module verification:** October 6, 2026
 **Current module branch:** `feature/payment-plan-settings-hardening`
-**Current module commit:** `b99c13d`
+**Implementation baseline commit:** `912b7b0`
 
 The settings described as implemented below exist in the standalone
 PaymentPlan module. The remaining verification work is environmental and does
@@ -575,7 +575,7 @@ because SDK 3.4 does not expose a customer-portal extension registration hook.
 ### Implementation Status
 
 The settings implementation is on the nested module branch
-`feature/payment-plan-settings-hardening` at commit `b99c13d`. It is contained
+`feature/payment-plan-settings-hardening` at commit `912b7b0`. It is contained
 in `Modules/PaymentPlan` and does not require Payment Plan-specific changes to
 the parent InvoiceShelf application.
 
@@ -719,7 +719,7 @@ as well as in the relevant frontend controls.
 
 Latest module verification on October 6, 2026:
 
-- 121 Payment Plan tests passed with 573 assertions.
+- 124 Payment Plan tests passed with 592 assertions.
 - Pint and the PaymentPlan Vite build passed.
 - The current module documentation and compiled module asset are present.
 

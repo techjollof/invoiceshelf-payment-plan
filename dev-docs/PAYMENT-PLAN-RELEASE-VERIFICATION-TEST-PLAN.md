@@ -10,7 +10,7 @@ feature scope.
 Do not promote or release the current module until every **required** automated
 check passes and every **required** manual scenario is recorded as passed.
 
-The current focused module baseline is **121 tests passed with 573
+The current focused module baseline is **124 tests passed with 592
 assertions**. Re-run it before beginning manual verification.
 
 ## 1. Required Automated Checks

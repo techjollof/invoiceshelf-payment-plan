@@ -5,9 +5,9 @@
 **Status:** `[COMPLETE]` module-focused verification
 **Pending:** `[PENDING VERIFICATION]` initialized-host browser verification and
 full host regression
-**Last verified:** October 6, 2026
+**Last verified:** October 7, 2026
 **Branch:** `feature/payment-plan-settings-hardening`
-**Commit:** `b99c13d`
+**Implementation baseline commit:** `912b7b0`
 
 This report describes the current standalone PaymentPlan module checkout. It
 does not claim that the host repository has passed its complete regression
@@ -20,7 +20,7 @@ to close the remaining release blockers.
 
 | Check | Result | Details |
 | --- | --- | --- |
-| PaymentPlan test suite | Passed | 121 tests, 573 assertions |
+| PaymentPlan test suite | Passed | 124 tests, 592 assertions |
 | PHP formatting | Passed | `php vendor/bin/pint --dirty --format agent` |
 | PaymentPlan frontend build | Passed | `vite build --config Modules/PaymentPlan/vite.config.mjs` |
 | Module package boundary | Complete | Module-owned routes, services, migrations, assets, and tests |
@@ -54,6 +54,8 @@ vite build --config Modules/PaymentPlan/vite.config.mjs
 - Sent/draft penalty invoice lifecycle, delivery settings, idempotent
   assessment, waiver behavior, and exclusion of pending drafts from balances.
 - Customer-portal Payment Plan API visibility controls.
+- Global super-admin availability controls and company-level settings lock
+  behavior.
 
 ## Verification Still Pending
 
@@ -81,6 +83,6 @@ host environment or repository-level configuration:
 
 ## Interpretation
 
-The module-specific result is **121 passed tests and 573 assertions**. A
+The module-specific result is **124 passed tests and 592 assertions**. A
 successful module run does not certify the host application, deployment
 workflow, or browser presentation until the pending checks above are rerun.

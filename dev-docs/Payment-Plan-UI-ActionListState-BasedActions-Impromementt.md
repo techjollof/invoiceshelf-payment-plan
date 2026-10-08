@@ -6,7 +6,7 @@
 **Verification:** `[PENDING VERIFICATION]` for initialized-host browser,
 responsive layout, and screenshot comparison
 **Last module verification:** October 6, 2026
-**Current result:** 121 PaymentPlan tests passed with 573 assertions
+**Current result:** 124 PaymentPlan tests passed with 592 assertions
 
 This document contains both historical UI requirements and the current
 state-driven behavior. A checked implementation item means the module code
@@ -56,7 +56,7 @@ Implemented in the PaymentPlan module and rebuilt into `dist/init.js`:
 * Child and independent generated-invoice modes with explicit relationship
   display and `PP-[Invoice Number]-[Sequence]` references.
 
-Focused validation passes: 121 PaymentPlan tests (573 assertions), formatting,
+Focused validation passes: 124 PaymentPlan tests (592 assertions), formatting,
 the module asset build, PHP syntax, and module/package validation.
 Browser-level visual verification and the full initialized-database workflow
 remain pending.
