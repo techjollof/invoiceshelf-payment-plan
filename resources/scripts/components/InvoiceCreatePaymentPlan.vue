@@ -4,6 +4,7 @@ import type { InvoiceCreateContext } from '../host'
 import {
   calculateFirstDueDate,
   invoiceCreatePaymentPlanState,
+  paymentPlanAvailable,
   paymentPlanSettings,
   resetInvoiceCreatePaymentPlanState,
   setPaymentPlanSettings,
@@ -12,7 +13,12 @@ import {
 } from '../runtime'
 import { paymentPlanApi } from '../services/api'
 import type { InvoiceCurrency } from '../types'
-import { formatPaymentPlanMoney } from '../utils/money'
+import {
+  formatPaymentPlanMoney,
+  fromPaymentPlanMinorUnits,
+  paymentPlanAmountStep,
+  toPaymentPlanMinorUnits,
+} from '../utils/money'
 
 const props = defineProps<{
   context: InvoiceCreateContext
@@ -26,6 +32,7 @@ const allFrequencyOptions: Array<{ id: PaymentPlanFrequency; label: string }> = 
   { id: 'biweekly', label: 'Bi-weekly' },
   { id: 'monthly', label: 'Monthly' },
   { id: 'quarterly', label: 'Quarterly' },
+  { id: 'days', label: 'Every N days' },
 ]
 const frequencyOptions = computed(() => {
   const allowed = paymentPlanSettings()?.allowed_frequencies
@@ -34,11 +41,25 @@ const frequencyOptions = computed(() => {
     ? allFrequencyOptions.filter((option) => allowed.includes(option.id))
     : allFrequencyOptions
 })
+const invoiceRelationshipOptions = computed(() => {
+  const allowed = paymentPlanSettings()?.allowed_invoice_relationship_modes
+  const options = [
+    { id: 'child' as const, label: 'Child invoice of parent' },
+    { id: 'independent' as const, label: 'Independent invoice' },
+  ]
+
+  return allowed?.length
+    ? options.filter((option) => allowed.includes(option.id))
+    : options
+})
 const maximumInterestPercentage = computed(
   () => paymentPlanSettings()?.maximum_interest_percentage ?? 100,
 )
 const maximumInstallmentCount = computed(
   () => paymentPlanSettings()?.maximum_installment_count ?? 36,
+)
+const currency = computed<InvoiceCurrency | null>(() =>
+  props.context.currency() as InvoiceCurrency | null,
 )
 const minimumDownPayment = computed(() => {
   const settings = paymentPlanSettings()
@@ -48,7 +69,7 @@ const minimumDownPayment = computed(() => {
     return Math.round(invoiceTotal.value * settings.minimum_down_payment_value / 100)
   }
 
-  return Math.round(settings.minimum_down_payment_value * 100)
+  return toPaymentPlanMinorUnits(settings.minimum_down_payment_value, currency.value)
 })
 
 const allInterestOptions: Array<{ id: PaymentPlanInterestType; label: string }> = [
@@ -71,15 +92,20 @@ const canCreate = computed<boolean>(() =>
   !props.context.isEdit()
   && !props.context.isRecurring()
   && props.context.can('payment-plan:create')
-  && paymentPlanSettings()?.enable_payment_plans === true
+  && paymentPlanAvailable()
   && paymentPlanSettings()?.show_create_payment_plan_on_invoice_create === true,
 )
 
 const invoiceTotal = computed<number>(() => Math.max(0, Math.round(props.context.total())))
 const downPaymentAmount = computed<number>(() =>
-  Math.min(invoiceTotal.value, toMinor(state.downPaymentAmount)),
+  Math.min(
+    invoiceTotal.value,
+    toPaymentPlanMinorUnits(state.downPaymentAmount, currency.value),
+  ),
 )
-const downPaymentMinimumMajor = computed(() => minimumDownPayment.value / 100)
+const downPaymentMinimumMajor = computed(() =>
+  fromPaymentPlanMinorUnits(minimumDownPayment.value, currency.value),
+)
 const financedAmount = computed<number>(() =>
   Math.max(0, invoiceTotal.value - downPaymentAmount.value),
 )
@@ -88,7 +114,9 @@ const interestAmount = computed<number>(() => {
     return Math.round(financedAmount.value * parsePercentage(state.interestRate) / 100)
   }
 
-  return state.interestType === 'fixed' ? toMinor(state.interestAmount) : 0
+  return state.interestType === 'fixed'
+    ? toPaymentPlanMinorUnits(state.interestAmount, currency.value)
+    : 0
 })
 const financedTotal = computed<number>(() => financedAmount.value + interestAmount.value)
 const installmentAmount = computed<number>(() => {
@@ -98,23 +126,13 @@ const installmentAmount = computed<number>(() => {
 })
 const manualScheduleTotal = computed<number>(() =>
   state.manualInstallments.reduce(
-    (total, installment) => total + toMinor(installment.amount),
+    (total, installment) => total + toPaymentPlanMinorUnits(installment.amount, currency.value),
     0,
   ),
 )
 const manualRemainingBalance = computed<number>(() =>
   financedTotal.value - manualScheduleTotal.value,
 )
-const currency = computed<InvoiceCurrency | null>(() =>
-  props.context.currency() as InvoiceCurrency | null,
-)
-
-function toMinor(amount: string | number): number {
-  const parsed = Number(String(amount || 0).replace(/,/g, ''))
-
-  return Number.isFinite(parsed) ? Math.max(0, Math.round(parsed * 100)) : 0
-}
-
 function parsePercentage(rate: string | number): number {
   const parsed = Number(String(rate || 0).replace(/,/g, ''))
 
@@ -150,6 +168,9 @@ function manualDueDate(index: number): string {
   if (state.frequency === 'biweekly') date.setDate(date.getDate() + index * 14)
   if (state.frequency === 'monthly') date.setMonth(date.getMonth() + index)
   if (state.frequency === 'quarterly') date.setMonth(date.getMonth() + index * 3)
+  if (state.frequency === 'days') {
+    date.setDate(date.getDate() + index * Math.max(1, Number(state.frequencyIntervalDays) || 1))
+  }
 
   return formatDateInput(date)
 }
@@ -164,7 +185,10 @@ function distributeManualAmounts(): void {
       ? financedTotal.value - allocated
       : baseAmount
 
-    installment.amount = String(Math.max(0, amount) / 100)
+    installment.amount = fromPaymentPlanMinorUnits(
+      Math.max(0, amount),
+      currency.value,
+    )
     allocated += amount
   })
 }
@@ -196,11 +220,17 @@ function syncManualInstallments(
   }
 }
 
-function manualRowMaximum(index: number): number {
-  const currentAmount = toMinor(state.manualInstallments[index]?.amount ?? 0)
+function manualRowMaximum(index: number): string {
+  const currentAmount = toPaymentPlanMinorUnits(
+    state.manualInstallments[index]?.amount ?? 0,
+    currency.value,
+  )
   const otherRowsTotal = manualScheduleTotal.value - currentAmount
 
-  return Math.max(0, financedTotal.value - otherRowsTotal) / 100
+  return fromPaymentPlanMinorUnits(
+    Math.max(0, financedTotal.value - otherRowsTotal),
+    currency.value,
+  )
 }
 
 watch(
@@ -213,7 +243,7 @@ watch(
 )
 
 watch(
-  () => [state.frequency, state.firstDueDate] as const,
+  () => [state.frequency, state.frequencyIntervalDays, state.firstDueDate] as const,
   () => {
     if (state.scheduleType === 'manual') {
       syncManualInstallments(true, false)
@@ -302,8 +332,8 @@ onBeforeUnmount(resetInvoiceCreatePaymentPlanState)
             v-model="state.downPaymentAmount"
             type="number"
             :min="downPaymentMinimumMajor"
-            :max="invoiceTotal / 100"
-            step="0.01"
+            :max="fromPaymentPlanMinorUnits(invoiceTotal, currency)"
+            :step="paymentPlanAmountStep(currency)"
           />
         </BaseInputGroup>
         <BaseInputGroup label="Interest">
@@ -320,7 +350,7 @@ onBeforeUnmount(resetInvoiceCreatePaymentPlanState)
             type="number"
             min="0"
             :max="maximumInterestPercentage"
-            step="0.01"
+            :step="paymentPlanAmountStep(currency)"
             inline-addon="%"
           />
         </BaseInputGroup>
@@ -362,10 +392,21 @@ onBeforeUnmount(resetInvoiceCreatePaymentPlanState)
           </div>
         </div>
 
+        <div class="mt-4 max-w-md">
+          <BaseInputGroup label="Invoice relationship">
+            <BaseSelectInput
+              v-model="state.invoiceGenerationMode"
+              :options="invoiceRelationshipOptions"
+              value-prop="id"
+              label-key="label"
+            />
+          </BaseInputGroup>
+        </div>
+
         <div class="mt-4">
           <div
             v-if="state.scheduleType === 'automatic'"
-            class="grid gap-3 md:grid-cols-3"
+            class="grid gap-3 md:grid-cols-4"
           >
             <BaseInputGroup label="Installments">
               <BaseInput
@@ -384,6 +425,15 @@ onBeforeUnmount(resetInvoiceCreatePaymentPlanState)
                 label-key="label"
               />
             </BaseInputGroup>
+            <BaseInputGroup v-if="state.frequency === 'days'" label="Days between installments" required>
+              <BaseInput
+                v-model="state.frequencyIntervalDays"
+                type="number"
+                min="1"
+                max="3650"
+                step="1"
+              />
+            </BaseInputGroup>
             <BaseInputGroup label="First due date">
               <BaseInput
                 v-model="state.firstDueDate"
@@ -397,7 +447,7 @@ onBeforeUnmount(resetInvoiceCreatePaymentPlanState)
             v-if="state.scheduleType === 'manual'"
             class="space-y-3"
           >
-            <div class="grid gap-3 md:grid-cols-3">
+            <div class="grid gap-3 md:grid-cols-4">
               <BaseInputGroup label="Installments">
                 <BaseInput
                   v-model="state.installmentCount"
@@ -413,6 +463,15 @@ onBeforeUnmount(resetInvoiceCreatePaymentPlanState)
                   :options="frequencyOptions"
                   value-prop="id"
                   label-key="label"
+                />
+              </BaseInputGroup>
+              <BaseInputGroup v-if="state.frequency === 'days'" label="Days between installments" required>
+                <BaseInput
+                  v-model="state.frequencyIntervalDays"
+                  type="number"
+                  min="1"
+                  max="3650"
+                  step="1"
                 />
               </BaseInputGroup>
               <BaseInputGroup label="First due date">
@@ -446,9 +505,9 @@ onBeforeUnmount(resetInvoiceCreatePaymentPlanState)
                       <BaseInput
                         v-model="installment.amount"
                         type="number"
-                        min="0.01"
+                        :min="paymentPlanAmountStep(currency)"
                         :max="manualRowMaximum(index)"
-                        step="0.01"
+                        :step="paymentPlanAmountStep(currency)"
                       />
                     </td>
                   </tr>

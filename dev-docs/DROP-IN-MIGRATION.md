@@ -1,7 +1,10 @@
 # Payment Plan Drop-in Migration
 
+**Status: [COMPLETE] package boundary; [PENDING VERIFICATION] current host
+revalidation**
+
 Date started: 2026-09-24
-Last verified: 2026-09-26
+Last verified: 2026-10-06
 Verified source: the current standalone `Modules/PaymentPlan` working tree and
 its committed `dist/init.js`
 
@@ -59,14 +62,14 @@ frontend files, host route files, host scheduler files, host Composer files, or
 the host extension runtime. Optional invoice-page contributions are consumed
 only through an official host extension contract when that contract exists.
 
-Implementation status: standalone module implementation and clean-host
-verification complete.
+Implementation status: standalone module boundary and clean-host package
+verification are complete. The current branch still requires a fresh
+initialized-host browser and full host-regression revalidation after the
+latest payment-reader and UI changes.
 
 Validation completed for the standalone implementation:
 
-- 25 unit tests passed, 52 assertions
-- 39 feature tests passed, 198 assertions
-- 31 API tests passed, 167 assertions
+- 124 Payment Plan tests passed, 592 assertions
 - PHP syntax checks passed
 - Pint passed
 - module frontend lint passed
@@ -80,14 +83,23 @@ Validation completed for the standalone implementation:
 - untouched host PaymentPlan command and daily scheduler loaded
 - untouched host PaymentPlan migrations executed on in-memory SQLite
 - initialized MySQL host ability synchronization passed
-- initialized MySQL host browser navigation and module pages passed
+- initialized MySQL host browser navigation and module pages passed in the
+  historical September verification run
 - plan creation, confirmation, installment generation, and payment allocation
-  passed
-- scheduled generation and repeat-run idempotency passed
+  passed in the historical September verification run
+- scheduled generation and repeat-run idempotency passed in the historical
+  September verification run
 - uninstall with preserved data and uninstall with data cleanup passed
 - rollback restoration, reinstallation, routes, scheduler, abilities, API, and
   browser page verification passed
 - no parent InvoiceShelf files were committed or pushed
+
+### Current verification gaps
+
+- [ ] Re-run initialized-host browser verification against the current branch.
+- [ ] Re-run the complete create, confirm, generate, payment, and allocation
+      flow after the latest UI and payment-reader changes.
+- [ ] Re-run the full host regression with sufficient memory for Dompdf tests.
 
 ## Host changes required
 
@@ -202,7 +214,7 @@ The standalone target does not require the earlier parent-host prototype:
 
 ### Phase 6: Clean-install verification
 
-Status: complete
+Status: historical verification complete; current revalidation pending
 
 Verify by copying or installing the module into an untouched compatible
 InvoiceShelf installation:
@@ -221,6 +233,15 @@ InvoiceShelf installation:
 12. [complete] verify generated invoice delivery and notification
     de-duplication
 13. [complete] verify customer portal API isolation and visibility controls
+
+The checklist above records the September 25, 2026 clean-host evidence. For
+the current module checkout, the following items remain
+`[PENDING VERIFICATION]`:
+
+- ability synchronization against an initialized host;
+- browser verification of the current compiled module asset;
+- complete create, confirm, generate, payment, and allocation flow;
+- current host regression and responsive screenshot comparison.
 
 Verification environment and evidence, September 25, 2026:
 
@@ -283,6 +304,9 @@ Existing module tables remain owned by the Payment Plan package:
 - [complete] `payment_plans`
 - [complete] `payment_plan_installments`
 - [complete] `payment_plan_notification_deliveries`
+- [complete] `payment_plan_activities`
+- [complete] `payment_plan_charges`
+- [complete] `payment_plan_penalty_deliveries`
 
 - [complete] Existing rows must remain available after the host integration is
   moved.
@@ -341,10 +365,13 @@ page were verified again.
 
 ## Acceptance rule
 
-Current status: [complete].
+Current status: [complete] for the drop-in package boundary and migration
+ownership. The historical clean-host evidence is retained above; current host
+browser and full-regression revalidation remain [pending verification].
 
 The implementation no longer requires manual Payment Plan-specific edits to
-InvoiceShelf core files. Phase 6 clean installation, initialized-database,
-browser, lifecycle, scheduler, uninstall, cleanup, and restoration checks have
-passed. No parent-host Payment Plan commit or submodule-pointer update is part
-of this target.
+InvoiceShelf core files. The historical Phase 6 clean installation,
+initialized-database, browser, lifecycle, scheduler, uninstall, cleanup, and
+restoration checks passed; they must be rerun against the current checkout
+before release. No parent-host Payment Plan commit or submodule-pointer update
+is part of this target.

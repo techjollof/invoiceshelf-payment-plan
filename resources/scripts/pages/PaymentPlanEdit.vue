@@ -10,9 +10,15 @@ import {
 import { usePaymentPlanStore } from '../stores/payment-plan'
 import { paymentPlanApi } from '../services/api'
 import type { PaymentPlan, PaymentPlanSettings } from '../types'
-import { formatPaymentPlanMoney } from '../utils/money'
+import {
+  formatPaymentPlanMoney,
+  fromPaymentPlanMinorUnits,
+  paymentPlanAmountStep,
+  toPaymentPlanMinorUnits,
+} from '../utils/money'
 
-type Frequency = 'weekly' | 'biweekly' | 'monthly' | 'quarterly'
+type Frequency = 'weekly' | 'biweekly' | 'monthly' | 'quarterly' | 'days'
+type InvoiceGenerationMode = 'child' | 'independent'
 
 const route = computed(() => paymentPlanRoute())
 const router = paymentPlanRouter()
@@ -34,26 +40,36 @@ const form = reactive({
   interest_rate: '0',
   interest_amount: '0',
   schedule_type: 'automatic' as 'automatic' | 'manual',
+  invoice_generation_mode: 'child' as InvoiceGenerationMode,
   installment_count: 12,
   frequency: 'monthly' as Frequency,
+  frequency_interval_days: 30,
   first_due_date: getDefaultFirstDueDate(),
 })
 
 const manualInstallments = ref<Array<{ due_date: string; amount: string }>>([])
 const installmentCount = computed(() => toCount(form.installment_count))
 const alreadyPaidAmount = computed(() => plan.value?.already_paid_amount ?? 0)
-const downPaymentAmountMinor = computed(() => toMinor(form.down_payment_amount))
+const planCurrency = computed(() => plan.value?.original_invoice?.currency ?? paymentPlanCurrency())
+const downPaymentAmountMinor = computed(() =>
+  toPaymentPlanMinorUnits(form.down_payment_amount, planCurrency.value),
+)
 const financedBalance = computed(() => plan.value?.plan_principal_amount ?? 0)
 const interestAmount = computed(() => {
   if (form.interest_type === 'percentage') {
     return Math.round((financedBalance.value * parsePercentage(form.interest_rate)) / 100)
   }
 
-  return form.interest_type === 'fixed' ? toMinor(form.interest_amount) : 0
+  return form.interest_type === 'fixed'
+    ? toPaymentPlanMinorUnits(form.interest_amount, planCurrency.value)
+    : 0
 })
 const financedTotal = computed(() => financedBalance.value + interestAmount.value)
 const manualScheduleTotal = computed(() =>
-  manualInstallments.value.reduce((total, installment) => total + toMinor(installment.amount), 0),
+  manualInstallments.value.reduce(
+    (total, installment) => total + toPaymentPlanMinorUnits(installment.amount, planCurrency.value),
+    0,
+  ),
 )
 const manualRemainingBalance = computed(() => financedTotal.value - manualScheduleTotal.value)
 const automaticInstallmentAmount = computed(() => {
@@ -62,18 +78,39 @@ const automaticInstallmentAmount = computed(() => {
 
   return remainingCount > 0 ? Math.round(remainingAmount / remainingCount) : 0
 })
+const frequencyIntervalValid = computed(() =>
+  form.frequency !== 'days'
+  || (
+    Number.isInteger(Number(form.frequency_interval_days))
+    && Number(form.frequency_interval_days) >= 1
+    && Number(form.frequency_interval_days) <= 3650
+  ),
+)
 
 const allFrequencyOptions: Array<{ id: Frequency; label: string }> = [
   { id: 'weekly', label: 'Weekly' },
   { id: 'biweekly', label: 'Bi-weekly' },
   { id: 'monthly', label: 'Monthly' },
   { id: 'quarterly', label: 'Quarterly' },
+  { id: 'days', label: 'Every N days' },
+]
+const allInvoiceRelationshipOptions: Array<{ id: InvoiceGenerationMode; label: string }> = [
+  { id: 'child', label: 'Child invoice of parent' },
+  { id: 'independent', label: 'Independent invoice' },
 ]
 const frequencyOptions = computed(() => {
   const allowed = settings.value?.allowed_frequencies ?? allFrequencyOptions.map((option) => option.id)
 
   return allFrequencyOptions.filter(
     (option) => allowed.includes(option.id) || option.id === form.frequency,
+  )
+})
+const invoiceRelationshipOptions = computed(() => {
+  const allowed = settings.value?.allowed_invoice_relationship_modes
+    ?? allInvoiceRelationshipOptions.map((option) => option.id)
+
+  return allInvoiceRelationshipOptions.filter(
+    (option) => allowed.includes(option.id) || option.id === form.invoice_generation_mode,
   )
 })
 const scheduleModeOptions = computed(
@@ -106,17 +143,25 @@ async function loadPlan(): Promise<void> {
     if (currentPlan) {
       form.reference = currentPlan.reference
       form.original_amount = currentPlan.original_amount
-      form.down_payment_amount = String(currentPlan.down_payment_amount / 100)
+      form.down_payment_amount = fromPaymentPlanMinorUnits(
+        currentPlan.down_payment_amount,
+        planCurrency.value,
+      )
       form.interest_type = currentPlan.interest_type
       form.interest_rate = String(currentPlan.interest_rate / 100)
-      form.interest_amount = String(currentPlan.interest_amount / 100)
+      form.interest_amount = fromPaymentPlanMinorUnits(
+        currentPlan.interest_amount,
+        planCurrency.value,
+      )
       form.schedule_type = currentPlan.schedule_type
+      form.invoice_generation_mode = currentPlan.invoice_generation_mode
       form.installment_count = currentPlan.installment_count
       form.frequency = (currentPlan.frequency as typeof form.frequency) || 'monthly'
+      form.frequency_interval_days = currentPlan.frequency_interval_days ?? 30
       form.first_due_date = currentPlan.first_due_date || getDefaultFirstDueDate()
       manualInstallments.value = (currentPlan.installments || []).map((installment) => ({
         due_date: installment.due_date,
-        amount: String(installment.amount / 100),
+        amount: fromPaymentPlanMinorUnits(installment.amount, planCurrency.value),
       }))
       manualScheduleAutoManaged.value = true
     }
@@ -129,13 +174,7 @@ async function loadPlan(): Promise<void> {
 }
 
 function formatMoney(amount: number): string {
-  return formatPaymentPlanMoney(amount, paymentPlanCurrency())
-}
-
-function toMinor(amount: string | number): number {
-  const parsed = Number(String(amount || 0).replace(/,/g, ''))
-
-  return Number.isFinite(parsed) ? Math.round(parsed * 100) : 0
+  return formatPaymentPlanMoney(amount, planCurrency.value)
 }
 
 function parsePercentage(rate: string | number): number {
@@ -172,15 +211,24 @@ function getManualDueDate(index: number): string {
   if (form.frequency === 'biweekly') date.setDate(date.getDate() + index * 14)
   if (form.frequency === 'monthly') date.setMonth(date.getMonth() + index)
   if (form.frequency === 'quarterly') date.setMonth(date.getMonth() + index * 3)
+  if (form.frequency === 'days') {
+    date.setDate(date.getDate() + index * Math.max(1, Number(form.frequency_interval_days) || 1))
+  }
 
   return formatDateInput(date)
 }
 
-function manualRowMaximum(index: number): number {
-  const currentAmount = toMinor(manualInstallments.value[index]?.amount || 0)
+function manualRowMaximum(index: number): string {
+  const currentAmount = toPaymentPlanMinorUnits(
+    manualInstallments.value[index]?.amount || 0,
+    planCurrency.value,
+  )
   const otherRowsTotal = manualScheduleTotal.value - currentAmount
 
-  return Math.max(0, financedTotal.value - otherRowsTotal) / 100
+  return fromPaymentPlanMinorUnits(
+    Math.max(0, financedTotal.value - otherRowsTotal),
+    planCurrency.value,
+  )
 }
 
 function distributeManualInstallments(): void {
@@ -202,7 +250,7 @@ function distributeManualInstallments(): void {
         ? financedTotal.value - allocated
         : baseAmount
 
-    installment.amount = String(amount / 100)
+    installment.amount = fromPaymentPlanMinorUnits(amount, planCurrency.value)
     if (!(index === 0 && initialPayment > 0)) {
       allocated += amount
     }
@@ -241,6 +289,12 @@ function markManualScheduleCustom(): void {
 async function submit(): Promise<void> {
   if (!plan.value) return
 
+  if (!frequencyIntervalValid.value) {
+    error.value = 'Days frequency requires an interval between 1 and 3650 days.'
+
+    return
+  }
+
   loading.value = true
   error.value = null
 
@@ -251,18 +305,27 @@ async function submit(): Promise<void> {
 
     await store.updatePlan(planId.value, {
       reference: form.reference,
-      down_payment_amount: toMinor(form.down_payment_amount),
+      down_payment_amount: toPaymentPlanMinorUnits(
+        form.down_payment_amount,
+        planCurrency.value,
+      ),
       interest_type: form.interest_type,
       interest_rate: form.interest_type === 'percentage' ? Math.round(parsePercentage(form.interest_rate) * 100) : 0,
-      interest_amount: form.interest_type === 'fixed' ? toMinor(form.interest_amount) : 0,
+      interest_amount: form.interest_type === 'fixed'
+        ? toPaymentPlanMinorUnits(form.interest_amount, planCurrency.value)
+        : 0,
       schedule_type: form.schedule_type,
+      invoice_generation_mode: form.invoice_generation_mode,
       installment_count: installmentCount.value,
       frequency: form.frequency,
+      frequency_interval_days: form.frequency === 'days'
+        ? Math.max(1, Math.trunc(Number(form.frequency_interval_days) || 1))
+        : undefined,
       first_due_date: firstDueDate,
       installments: form.schedule_type === 'manual'
         ? manualInstallments.value.map((installment) => ({
           due_date: installment.due_date,
-          amount: toMinor(installment.amount),
+          amount: toPaymentPlanMinorUnits(installment.amount, planCurrency.value),
         }))
         : undefined,
     })
@@ -299,7 +362,21 @@ watch(
 )
 
 watch(
-  () => [form.frequency, form.first_due_date] as const,
+  () => form.frequency,
+  (frequency) => {
+    if (
+      frequency === 'days'
+      && (!form.frequency_interval_days
+        || form.frequency_interval_days < 1
+        || form.frequency_interval_days > 3650)
+    ) {
+      form.frequency_interval_days = settings.value?.default_frequency_interval_days ?? 30
+    }
+  },
+)
+
+watch(
+  () => [form.frequency, form.frequency_interval_days, form.first_due_date] as const,
   () => {
     if (hydrating.value || form.schedule_type !== 'manual') {
       return
@@ -328,7 +405,7 @@ watch(
 </script>
 
 <template>
-  <BasePage class="mx-auto w-full max-w-5xl">
+  <BasePage>
     <BasePageHeader title="Edit Payment Plan">
       <BaseBreadcrumb>
         <BaseBreadcrumbItem title="Home" to="/admin/dashboard" />
@@ -337,9 +414,9 @@ watch(
       </BaseBreadcrumb>
     </BasePageHeader>
 
-    <BaseErrorAlert v-if="error" class="mt-5" :errors="[error]" />
+    <BaseErrorAlert v-if="error" :errors="[error]" />
 
-    <BaseCard v-if="plan" class="mt-5">
+    <BaseCard v-if="plan">
       <template #header>
         <h2 class="text-base font-semibold text-heading">
           {{ plan.reference }}
@@ -371,8 +448,8 @@ watch(
               v-model="form.down_payment_amount"
               type="number"
               min="0"
-              :max="financedBalance / 100"
-              step="0.01"
+              :max="fromPaymentPlanMinorUnits(financedBalance, planCurrency)"
+              :step="paymentPlanAmountStep(planCurrency)"
             />
           </BaseInputGroup>
         </BaseInputGrid>
@@ -410,13 +487,26 @@ watch(
               label="Fixed amount"
             />
             <BaseInputGroup v-if="form.interest_type === 'fixed'" label="Interest amount">
-              <BaseInput v-model="form.interest_amount" type="number" min="0" step="0.01" />
+              <BaseInput
+                v-model="form.interest_amount"
+                type="number"
+                min="0"
+                :step="paymentPlanAmountStep(planCurrency)"
+              />
             </BaseInputGroup>
           </div>
         </section>
 
         <section v-if="plan.actions.edit" class="space-y-4 border-t border-line-default pt-6">
           <h3 class="text-base font-semibold text-heading">Schedule</h3>
+          <BaseInputGroup label="Invoice relationship">
+            <BaseSelectInput
+              v-model="form.invoice_generation_mode"
+              :options="invoiceRelationshipOptions"
+              value-prop="id"
+              label-key="label"
+            />
+          </BaseInputGroup>
           <BaseRadio
             v-if="scheduleModeOptions.includes('automatic')"
             id="edit-schedule-automatic"
@@ -439,6 +529,15 @@ watch(
                   label-key="label"
                 />
               </BaseInputGroup>
+              <BaseInputGroup v-if="form.frequency === 'days'" label="Days between installments" required>
+                <BaseInput
+                  v-model="form.frequency_interval_days"
+                  type="number"
+                  min="1"
+                  max="3650"
+                  step="1"
+                />
+              </BaseInputGroup>
               <BaseInputGroup label="First due date" required>
                 <BaseInput v-model="form.first_due_date" type="date" />
               </BaseInputGroup>
@@ -447,27 +546,37 @@ watch(
             <div class="grid gap-3 rounded-lg bg-surface-secondary p-4 text-sm sm:grid-cols-2">
               <div class="flex items-center justify-between gap-3">
                 <span class="text-body">Principal</span>
-                <BaseFormatMoney :amount="financedBalance" :currency="paymentPlanCurrency()" class="font-semibold text-heading" />
+                <BaseFormatMoney :amount="financedBalance" :currency="planCurrency" class="font-semibold text-heading" />
               </div>
               <div class="flex items-center justify-between gap-3">
                 <span class="text-body">Already paid on source invoice</span>
-                <BaseFormatMoney :amount="alreadyPaidAmount" :currency="paymentPlanCurrency()" class="font-semibold text-heading" />
+                <BaseFormatMoney :amount="alreadyPaidAmount" :currency="planCurrency" class="font-semibold text-heading" />
               </div>
               <div class="flex items-center justify-between gap-3">
                 <span class="text-body">Additional down payment</span>
-                <BaseFormatMoney :amount="downPaymentAmountMinor" :currency="paymentPlanCurrency()" class="font-semibold text-heading" />
+                <BaseFormatMoney :amount="downPaymentAmountMinor" :currency="planCurrency" class="font-semibold text-heading" />
               </div>
               <div class="flex items-center justify-between gap-3">
                 <span class="text-body">Interest</span>
-                <BaseFormatMoney :amount="interestAmount" :currency="paymentPlanCurrency()" class="font-semibold text-heading" />
+                <BaseFormatMoney :amount="interestAmount" :currency="planCurrency" class="font-semibold text-heading" />
               </div>
               <div class="flex items-center justify-between gap-3 sm:col-span-2">
                 <span class="font-medium text-heading">Financed total</span>
-                <BaseFormatMoney :amount="financedTotal" :currency="paymentPlanCurrency()" class="font-semibold text-primary-500" />
+                <BaseFormatMoney :amount="financedTotal" :currency="planCurrency" class="font-semibold text-primary-500" />
+              </div>
+              <div class="flex items-center justify-between gap-3 sm:col-span-2">
+                <span class="text-body">Frequency</span>
+                <span class="font-medium capitalize text-heading">
+                  {{
+                    form.frequency === 'days'
+                      ? `Every ${form.frequency_interval_days} days`
+                      : form.frequency
+                  }}
+                </span>
               </div>
               <div class="flex items-center justify-between gap-3 sm:col-span-2">
                 <span class="text-body">Approximate installment</span>
-                <BaseFormatMoney :amount="automaticInstallmentAmount" :currency="paymentPlanCurrency()" class="font-semibold text-heading" />
+                <BaseFormatMoney :amount="automaticInstallmentAmount" :currency="planCurrency" class="font-semibold text-heading" />
               </div>
             </div>
           </div>
@@ -494,6 +603,15 @@ watch(
                   label-key="label"
                 />
               </BaseInputGroup>
+              <BaseInputGroup v-if="form.frequency === 'days'" label="Days between installments" required>
+                <BaseInput
+                  v-model="form.frequency_interval_days"
+                  type="number"
+                  min="1"
+                  max="3650"
+                  step="1"
+                />
+              </BaseInputGroup>
               <BaseInputGroup label="First due date" required>
                 <BaseInput v-model="form.first_due_date" type="date" />
               </BaseInputGroup>
@@ -518,9 +636,9 @@ watch(
                       <BaseInput
                         v-model="installment.amount"
                         type="number"
-                        min="0.01"
+                        :min="paymentPlanAmountStep(planCurrency)"
                         :max="manualRowMaximum(index)"
-                        step="0.01"
+                        :step="paymentPlanAmountStep(planCurrency)"
                         @update:model-value="markManualScheduleCustom"
                       />
                     </td>
@@ -532,17 +650,17 @@ watch(
             <div class="space-y-2 rounded-lg bg-surface-secondary p-4 text-sm">
               <div class="flex justify-between">
                 <span class="text-body">Manual schedule total</span>
-                <BaseFormatMoney :amount="manualScheduleTotal" :currency="paymentPlanCurrency()" class="font-semibold text-heading" />
+                <BaseFormatMoney :amount="manualScheduleTotal" :currency="planCurrency" class="font-semibold text-heading" />
               </div>
               <div class="flex justify-between">
                 <span class="text-body">Financed total</span>
-                <BaseFormatMoney :amount="financedTotal" :currency="paymentPlanCurrency()" class="font-semibold text-heading" />
+                <BaseFormatMoney :amount="financedTotal" :currency="planCurrency" class="font-semibold text-heading" />
               </div>
               <div class="flex justify-between">
                 <span class="text-body">Remaining balance</span>
                 <BaseFormatMoney
                   :amount="Math.max(0, manualRemainingBalance)"
-                  :currency="paymentPlanCurrency()"
+                  :currency="planCurrency"
                   class="font-semibold"
                   :class="manualRemainingBalance < 0 ? 'text-alert-error-text' : 'text-heading'"
                 />

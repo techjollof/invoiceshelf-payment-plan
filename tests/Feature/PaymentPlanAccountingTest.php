@@ -11,10 +11,13 @@ use App\Domains\Money\Models\Currency;
 use App\Domains\Receivables\Models\Payment;
 use App\Domains\Receivables\Models\PaymentAllocation;
 use App\Domains\Sales\Application\InvoiceBalanceService;
+use App\Domains\Sales\Application\InvoiceService;
 use App\Domains\Sales\Models\Invoice;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Queue;
 use Laravel\Sanctum\Sanctum;
+use Modules\PaymentPlan\Jobs\DeliverPaymentPlanPenaltyInvoice;
 use Modules\PaymentPlan\Models\PaymentPlan;
 use Modules\PaymentPlan\Models\PaymentPlanCharge;
 use Modules\PaymentPlan\PaymentPlanServiceProvider;
@@ -195,7 +198,7 @@ final class PaymentPlanAccountingTest extends TestCase
 
         $service = app(PaymentPlanChargeService::class);
         $service->assessOverduePenalties($plan->fresh());
-        $service->assessOverduePenalties($plan->fresh());
+        $this->assertSame([], $service->assessOverduePenalties($plan->fresh()));
 
         $charge = PaymentPlanCharge::query()
             ->where('payment_plan_id', $plan->id)
@@ -287,6 +290,170 @@ final class PaymentPlanAccountingTest extends TestCase
         $this->assertSame(500000, (int) $charge->basis_amount);
         $this->assertSame(30000, (int) $charge->amount);
         $this->assertSame(30000, (int) Invoice::findOrFail($charge->invoice_id)->total);
+    }
+
+    public function test_draft_penalty_is_excluded_until_released_and_uses_the_host_invoice_lifecycle(): void
+    {
+        $this->updateSettings([
+            'enable_overdue_penalties' => true,
+            'overdue_penalty_type' => 'fixed',
+            'overdue_penalty_amount' => 25,
+            'overdue_penalty_scope' => PaymentPlan::OVERDUE_PENALTY_PER_INSTALLMENT,
+            'penalty_invoice_status' => 'draft',
+        ]);
+
+        $plan = $this->createPlan($this->invoice(), [
+            'installment_count' => 1,
+            'first_due_date' => now()->subDay()->toDateString(),
+        ]);
+        $this->confirmPlan($plan);
+        $installment = $plan->fresh()->installments()->firstOrFail();
+        $this->generateInstallmentInvoice($plan, $installment);
+
+        app(PaymentPlanChargeService::class)->assessOverduePenalties($plan->fresh());
+
+        $charge = PaymentPlanCharge::query()->where('payment_plan_id', $plan->id)->firstOrFail();
+        $penaltyInvoice = Invoice::findOrFail($charge->invoice_id);
+        $this->assertSame(Invoice::STATUS_DRAFT, $penaltyInvoice->status);
+        $this->assertNull($charge->released_at);
+        $this->assertSame([], app(PaymentPlanChargeService::class)->outstandingCharges($plan->fresh()));
+
+        $this->withHeader('company', (string) $this->company->id)
+            ->getJson("/api/v1/payment-plans/{$plan->id}")
+            ->assertOk()
+            ->assertJsonPath('data.pending_penalty_drafts.count', 1)
+            ->assertJsonPath('data.charges.0.is_pending_draft', true);
+
+        $this->payInvoice(Invoice::findOrFail($installment->fresh()->invoice_id));
+        app(PaymentPlanService::class)->checkAndUpdateCompletion($plan->fresh());
+        $this->assertSame(PaymentPlan::STATUS_COMPLETED, $plan->fresh()->status);
+
+        app(InvoiceService::class)->changeStatus($penaltyInvoice->fresh(), Invoice::STATUS_SENT);
+
+        $charge->refresh();
+        $penaltyInvoice->refresh();
+        $this->assertSame(Invoice::STATUS_SENT, $penaltyInvoice->status);
+        $this->assertSame(now()->toDateString(), substr((string) $penaltyInvoice->due_date, 0, 10));
+        $this->assertSame('sent', $charge->invoice_status);
+        $this->assertNotNull($charge->released_at);
+        $this->assertSame(PaymentPlan::STATUS_ACTIVE, $plan->fresh()->status);
+        $this->assertSame(
+            0,
+            app(PaymentPlanChargeService::class)->pendingDrafts($plan->fresh())['count'],
+        );
+        $this->assertDatabaseCount('payment_plan_penalty_deliveries', 0);
+    }
+
+    public function test_sent_penalty_delivery_is_queued_once_when_enabled(): void
+    {
+        Queue::fake();
+        $this->updateSettings([
+            'enable_overdue_penalties' => true,
+            'overdue_penalty_type' => 'fixed',
+            'overdue_penalty_amount' => 25,
+            'overdue_penalty_scope' => PaymentPlan::OVERDUE_PENALTY_PER_INSTALLMENT,
+            'penalty_invoice_auto_email' => true,
+        ]);
+
+        $plan = $this->createPlan($this->invoice(), [
+            'installment_count' => 1,
+            'first_due_date' => now()->subDay()->toDateString(),
+        ]);
+        $this->confirmPlan($plan);
+        $installment = $plan->fresh()->installments()->firstOrFail();
+        $this->generateInstallmentInvoice($plan, $installment);
+
+        app(PaymentPlanChargeService::class)->assessOverduePenalties($plan->fresh());
+        app(PaymentPlanChargeService::class)->assessOverduePenalties($plan->fresh());
+
+        $charge = PaymentPlanCharge::query()->where('payment_plan_id', $plan->id)->firstOrFail();
+        $this->assertDatabaseHas('payment_plan_penalty_deliveries', [
+            'payment_plan_charge_id' => $charge->id,
+            'recipient_type' => 'customer',
+            'channel' => 'email',
+            'status' => 'pending',
+        ]);
+        Queue::assertPushed(
+            DeliverPaymentPlanPenaltyInvoice::class,
+            fn (DeliverPaymentPlanPenaltyInvoice $job): bool => $job->chargeId === $charge->id,
+        );
+        Queue::assertPushed(DeliverPaymentPlanPenaltyInvoice::class, 1);
+    }
+
+    public function test_penalty_delivery_uses_three_host_queue_attempts_before_failing(): void
+    {
+        Queue::fake();
+        $this->customer->update(['email' => null]);
+        $this->updateSettings([
+            'enable_overdue_penalties' => true,
+            'overdue_penalty_type' => 'fixed',
+            'overdue_penalty_amount' => 25,
+            'overdue_penalty_scope' => PaymentPlan::OVERDUE_PENALTY_PER_INSTALLMENT,
+            'penalty_invoice_auto_email' => true,
+        ]);
+
+        $plan = $this->createPlan($this->invoice(), [
+            'installment_count' => 1,
+            'first_due_date' => now()->subDay()->toDateString(),
+        ]);
+        $this->confirmPlan($plan);
+        $installment = $plan->fresh()->installments()->firstOrFail();
+        $this->generateInstallmentInvoice($plan, $installment);
+        app(PaymentPlanChargeService::class)->assessOverduePenalties($plan->fresh());
+
+        $charge = PaymentPlanCharge::query()->where('payment_plan_id', $plan->id)->firstOrFail();
+        $deliveries = app(\Modules\PaymentPlan\Services\PaymentPlanPenaltyDeliveryService::class);
+
+        foreach ([1, 2] as $attempt) {
+            try {
+                $deliveries->deliver($charge->id);
+                $this->fail("Penalty delivery attempt {$attempt} should fail.");
+            } catch (\RuntimeException) {
+                $this->assertDatabaseHas('payment_plan_penalty_deliveries', [
+                    'payment_plan_charge_id' => $charge->id,
+                    'status' => 'pending',
+                    'attempt_count' => $attempt,
+                ]);
+            }
+        }
+
+        $deliveries->deliver($charge->id);
+
+        $this->assertDatabaseHas('payment_plan_penalty_deliveries', [
+            'payment_plan_charge_id' => $charge->id,
+            'status' => 'failed',
+            'attempt_count' => 3,
+        ]);
+    }
+
+    public function test_deleting_a_draft_penalty_records_a_waiver_without_touching_sent_penalties(): void
+    {
+        $this->updateSettings([
+            'enable_overdue_penalties' => true,
+            'overdue_penalty_type' => 'fixed',
+            'overdue_penalty_amount' => 25,
+            'overdue_penalty_scope' => PaymentPlan::OVERDUE_PENALTY_PER_INSTALLMENT,
+            'penalty_invoice_status' => 'draft',
+        ]);
+
+        $plan = $this->createPlan($this->invoice(), [
+            'installment_count' => 1,
+            'first_due_date' => now()->subDay()->toDateString(),
+        ]);
+        $this->confirmPlan($plan);
+        $installment = $plan->fresh()->installments()->firstOrFail();
+        $this->generateInstallmentInvoice($plan, $installment);
+        app(PaymentPlanChargeService::class)->assessOverduePenalties($plan->fresh());
+
+        $charge = PaymentPlanCharge::query()->where('payment_plan_id', $plan->id)->firstOrFail();
+        Invoice::findOrFail($charge->invoice_id)->delete();
+
+        $charge->refresh();
+        $this->assertNotNull($charge->waived_at);
+        $this->assertSame(
+            'Draft penalty invoice deleted through InvoiceShelf.',
+            $charge->waiver_reason,
+        );
     }
 
     public function test_draft_reconciliation_rebuilds_an_unissued_schedule_after_a_source_payment(): void

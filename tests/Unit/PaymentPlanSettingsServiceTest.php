@@ -43,7 +43,12 @@ class PaymentPlanSettingsServiceTest extends TestCase
             $settings['allowed_interest_types'],
         );
         $this->assertSame('monthly', $settings['default_frequency']);
+        $this->assertSame(30, $settings['default_frequency_interval_days']);
         $this->assertSame(PaymentPlanSettingsService::FREQUENCIES, $settings['allowed_frequencies']);
+        $this->assertSame(
+            PaymentPlanSettingsService::PARENT_STATUSES,
+            $settings['allowed_parent_invoice_statuses'],
+        );
         $this->assertSame(12, $settings['default_installment_count']);
         $this->assertSame(36, $settings['maximum_installment_count']);
         $this->assertSame(0, $settings['overdue_grace_period_days']);
@@ -51,6 +56,10 @@ class PaymentPlanSettingsServiceTest extends TestCase
         $this->assertSame('per_installment', $settings['overdue_penalty_scope']);
         $this->assertSame('installment_total', $settings['overdue_penalty_basis']);
         $this->assertSame(0.0, $settings['overdue_penalty_max_amount']);
+        $this->assertSame('sent', $settings['penalty_invoice_status']);
+        $this->assertFalse($settings['penalty_invoice_auto_email']);
+        $this->assertTrue($settings['penalty_invoice_notify_customer']);
+        $this->assertFalse($settings['penalty_invoice_notify_company_users']);
         $this->assertFalse($settings['notify_before_installment_due']);
         $this->assertFalse($settings['show_payment_plans_in_customer_portal']);
     }
@@ -89,6 +98,7 @@ class PaymentPlanSettingsServiceTest extends TestCase
         $this->service->update(1, [
             'allowed_schedule_modes' => ['invalid'],
             'default_schedule_mode' => 'invalid',
+            'allowed_parent_invoice_statuses' => ['invalid'],
             'allowed_interest_types' => ['none'],
             'default_interest_type' => 'percentage',
             'default_installment_count' => 50,
@@ -99,6 +109,10 @@ class PaymentPlanSettingsServiceTest extends TestCase
 
         $this->assertSame(PaymentPlanSettingsService::SCHEDULE_MODES, $settings['allowed_schedule_modes']);
         $this->assertSame('automatic', $settings['default_schedule_mode']);
+        $this->assertSame(
+            PaymentPlanSettingsService::PARENT_STATUSES,
+            $settings['allowed_parent_invoice_statuses'],
+        );
         $this->assertSame(['none'], $settings['allowed_interest_types']);
         $this->assertSame('none', $settings['default_interest_type']);
         $this->assertSame(8, $settings['default_installment_count']);
@@ -117,6 +131,40 @@ class PaymentPlanSettingsServiceTest extends TestCase
             'minimum_down_payment_value' => 12.5,
         ]);
         $this->assertSame(1250, $this->service->minimumDownPayment(1, 10000, 2));
+    }
+
+    public function test_it_converts_fixed_settings_with_the_source_currency_precision(): void
+    {
+        $this->service->update(1, [
+            'minimum_down_payment_type' => 'amount',
+            'minimum_down_payment_value' => 26,
+            'overdue_penalty_amount' => 25.555,
+            'overdue_penalty_max_amount' => 99.999,
+        ]);
+
+        $this->assertSame(26, $this->service->minimumDownPayment(1, 1000, 0));
+        $this->assertSame(25555, $this->service->overduePenaltyAmount(1, 3));
+        $this->assertSame(99999, $this->service->overduePenaltyMaxAmount(1, 3));
+    }
+
+    public function test_penalty_invoice_status_is_normalized_and_delivery_requires_a_recipient(): void
+    {
+        $this->store->putCompany(
+            1,
+            PaymentPlanSettingsService::PREFIX.'penalty_invoice_status',
+            'unsupported',
+        );
+
+        $this->assertSame('sent', $this->service->get(1, 'penalty_invoice_status'));
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('At least one penalty invoice notification recipient');
+
+        $this->service->update(1, [
+            'penalty_invoice_auto_email' => true,
+            'penalty_invoice_notify_customer' => false,
+            'penalty_invoice_notify_company_users' => false,
+        ]);
     }
 
     public function test_it_formats_configurable_plan_references(): void

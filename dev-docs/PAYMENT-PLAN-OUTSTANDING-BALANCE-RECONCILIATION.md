@@ -1,8 +1,13 @@
 # Payment Plan Outstanding Balance, Interest, and Penalty Reconciliation
 
-**Status:** Implemented  
-**Date:** October 3, 2026  
+**Status:** `[COMPLETE]` implementation; `[PENDING VERIFICATION]` initialized
+host and full-regression revalidation
+**Date:** October 6, 2026
 **Scope:** Payment Plan financial model
+
+The behavior in this document is implemented in the standalone PaymentPlan
+module. It must not be interpreted as permission to modify InvoiceShelf host
+accounting tables or replace host payment behavior.
 
 ## Invariants
 
@@ -77,11 +82,48 @@ When an external payment reduces source due:
 For a stale draft, percentage interest is recalculated against the revised
 principal. Fixed interest remains the entered fixed amount.
 
+## Host payment and activity behavior
+
+Generated installment invoices and penalty invoices are paid through normal
+InvoiceShelf payment and allocation flows. The module derives payment history
+from host allocations, including payments allocated across multiple invoices;
+it does not create a second Payment Plan payment ledger.
+
+Installment actions follow the host invoice state:
+
+- no generated invoice: `Generate`;
+- draft invoice: view or release through the host;
+- sent or partially paid invoice with an outstanding amount: `Make Payment`;
+- fully paid invoice: `Paid` and `View invoice`.
+
+## Penalty invoice lifecycle
+
+Penalty invoice status is a live company policy at charge creation:
+
+- `sent` is the default and queues configured delivery immediately;
+- `draft` creates a pending host invoice and queues no delivery;
+- releasing a draft through the host records the release and queues delivery
+  once, subject to the current live delivery settings.
+
+Pending draft penalties are excluded from plan and customer-portal amount due.
+They are shown as pending release until the host invoice is sent. Sent penalty
+invoices remain normal host invoices and cannot be waived by the module.
+
 ## Migration notes
 
 The module is unreleased. Migration `2026_10_02_000006` adds source balance
 snapshots and reconciliation review fields. Migration `2026_10_03_000008`
 adds installment component amounts and linked overdue-penalty charges.
+Migration `2026_10_04_000009` adds penalty basis and per-charge cap data.
+Migration `2026_10_04_000010` adds penalty invoice lifecycle and delivery
+records. Migration `2026_10_05_000011` adds day-based frequency intervals.
 
 No migration resets InvoiceShelf data or deletes normal invoices, payments,
 allocations, customers, or companies.
+
+## Verification
+
+The current module verification is `124 tests passed (592 assertions)` with
+formatting and the PaymentPlan Vite build passing. Initialized-host browser
+verification, responsive screenshot comparison, and the complete host
+regression remain `[PENDING VERIFICATION]`.

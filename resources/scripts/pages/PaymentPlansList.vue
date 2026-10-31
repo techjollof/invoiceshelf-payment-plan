@@ -171,7 +171,7 @@ onMounted(() => {
           </template>
           {{ showFilters ? 'Hide filters' : 'Filter' }}
         </BaseButton>
-        <BaseButton variant="primary" class="ml-3" @click="navigateToCreate">
+        <BaseButton variant="primary" class="ms-4" @click="navigateToCreate">
           <template #left="slotProps">
             <BaseIcon name="PlusIcon" :class="slotProps.class" />
           </template>
@@ -180,7 +180,7 @@ onMounted(() => {
       </template>
     </BasePageHeader>
 
-    <BaseFilterWrapper :show="showFilters" class="mt-5" @clear="clearFilter">
+    <BaseFilterWrapper :show="showFilters" @clear="clearFilter">
       <BaseInputGroup label="Search">
         <BaseInput
           v-model="search"
@@ -206,7 +206,6 @@ onMounted(() => {
 
     <BaseErrorAlert
       v-if="store.error"
-      class="mt-5"
       :errors="[store.error]"
     />
 
@@ -231,11 +230,10 @@ onMounted(() => {
       :columns="columns"
       :loading="loading"
       :placeholder-count="5"
-      class="mt-5"
     >
       <template #cell-reference="{ row }">
         <router-link
-              :to="`/admin/modules/payment-plan/${row.data.id}`"
+          :to="`/admin/modules/payment-plan/${row.data.id}`"
           class="font-medium text-primary-500 hover:text-primary-600"
         >
           {{ row.data.reference }}
@@ -259,16 +257,23 @@ onMounted(() => {
         <div class="min-w-36">
           <BaseFormatMoney
             :amount="row.data.financed_total"
+            :currency="row.data.original_invoice.currency"
             class="font-medium text-heading"
           />
           <p class="mt-1 text-xs text-muted">Financed total</p>
           <p v-if="row.data.already_paid_amount > 0" class="mt-1 text-xs text-muted">
             Source paid:
-            <BaseFormatMoney :amount="row.data.already_paid_amount" />
+            <BaseFormatMoney
+              :amount="row.data.already_paid_amount"
+              :currency="row.data.original_invoice.currency"
+            />
           </p>
           <p v-if="row.data.down_payment_amount > 0" class="text-xs text-muted">
             Extra down payment:
-            <BaseFormatMoney :amount="row.data.down_payment_amount" />
+            <BaseFormatMoney
+              :amount="row.data.down_payment_amount"
+              :currency="row.data.original_invoice.currency"
+            />
           </p>
         </div>
       </template>
@@ -296,11 +301,17 @@ onMounted(() => {
           </div>
           <p class="mt-1 text-xs text-muted">
             Paid:
-            <BaseFormatMoney :amount="row.data.financial_progress.paid" />
+            <BaseFormatMoney
+              :amount="row.data.financial_progress.paid"
+              :currency="row.data.original_invoice.currency"
+            />
           </p>
           <p class="text-xs text-muted">
             Balance:
-            <BaseFormatMoney :amount="row.data.financial_progress.outstanding" />
+            <BaseFormatMoney
+              :amount="row.data.financial_progress.outstanding"
+              :currency="row.data.original_invoice.currency"
+            />
           </p>
         </div>
       </template>

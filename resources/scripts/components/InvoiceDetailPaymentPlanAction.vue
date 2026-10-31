@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue'
 import type { InvoiceDetailContext } from '../host'
 import { paymentPlanApi } from '../services/api'
 import type { Invoice, PaymentPlanInvoiceRelationship } from '../types'
-import { paymentPlanSettings } from '../runtime'
+import { paymentPlanAvailable } from '../runtime'
 
 const props = defineProps<{
   context: InvoiceDetailContext
@@ -22,7 +22,7 @@ const canCreate = computed<boolean>(() => {
     && linkedPlans.value.length === 0
     && currentInvoice !== null
     && props.context.can('payment-plan:create')
-    && paymentPlanSettings()?.enable_payment_plans === true
+    && paymentPlanAvailable()
     && currentInvoice.type === 'INVOICE'
     && currentInvoice.due_amount > 0
     && currentInvoice.paid_status !== 'PAID'

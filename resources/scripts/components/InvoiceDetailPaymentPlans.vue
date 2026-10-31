@@ -2,10 +2,9 @@
 import { computed, ref, watch } from 'vue'
 import type { InvoiceDetailContext } from '../host'
 import { paymentPlanApi } from '../services/api'
-import { paymentPlanSettings } from '../runtime'
+import { paymentPlanAvailable, paymentPlanSettings } from '../runtime'
 import type {
   Invoice,
-  InvoiceCurrency,
   PaymentPlanInvoiceRelationship,
 } from '../types'
 
@@ -28,7 +27,7 @@ const canStartPaymentPlan = computed<boolean>(() => {
     || !relationshipLoaded.value
     || !currentInvoice
     || !props.context.can('payment-plan:create')
-    || paymentPlanSettings()?.enable_payment_plans !== true
+    || !paymentPlanAvailable()
     || paymentPlanSettings()?.show_payment_plan_panel_on_invoice_detail !== true
   ) {
     return false
@@ -55,8 +54,14 @@ async function loadLinkedPlans(invoiceId: number): Promise<void> {
   }
 }
 
-function planCurrency(): InvoiceCurrency | null {
-  return invoice.value?.currency ?? invoice.value?.customer?.currency ?? null
+function relationshipLabel(plan: PaymentPlanInvoiceRelationship): string {
+  if (plan.original_invoice.id === invoice.value?.id) {
+    return 'Parent invoice'
+  }
+
+  return plan.invoice_generation_mode === 'child'
+    ? 'Child invoice'
+    : 'Independent installment'
 }
 
 watch(
@@ -80,59 +85,45 @@ watch(
       && invoice
       && (canStartPaymentPlan || linkedPlans.length)
     "
+    :container-class="'p-0'"
   >
-    <template #header>
-      <div class="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 class="text-base font-semibold text-heading">Payment Plans</h2>
-          <p class="mt-1 text-sm text-muted">
-            View the financing relationship for this invoice.
-          </p>
-        </div>
+    <div class="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
+      <span class="shrink-0 text-sm font-medium text-heading">
+        Payment Plans
+      </span>
+
+      <div
+        v-if="linkedPlans.length"
+        class="min-w-0 flex-1 divide-y divide-line-light"
+      >
         <router-link
-          v-if="canStartPaymentPlan"
-          :to="`/admin/modules/payment-plan/create?invoice=${invoice.id}`"
-          class="inline-flex rounded-lg"
+          v-for="plan in linkedPlans"
+          :key="plan.id"
+          :to="`/admin/modules/payment-plan/${plan.id}`"
+          class="flex min-w-0 items-center gap-2 py-1 text-sm first:pt-0 last:pb-0"
         >
-          <BaseButton tag="span" variant="primary-outline">
-            Create Payment Plan
-          </BaseButton>
+          <span class="shrink-0 font-medium text-primary-600 hover:text-primary-700">
+            {{ plan.reference }}
+          </span>
+          <span class="min-w-0 truncate text-muted">
+            {{ plan.status }} ·
+            {{ plan.installment_progress.paid }} / {{ plan.installment_progress.total }}
+            installments | {{ relationshipLabel(plan) }}.
+          </span>
+          <BaseIcon
+            name="ChevronRightIcon"
+            class="ms-auto h-4 w-4 shrink-0 text-subtle"
+          />
         </router-link>
       </div>
-    </template>
 
-    <div class="divide-y divide-line-light">
-      <div
-        v-for="plan in linkedPlans"
-        :key="plan.id"
-        class="flex flex-wrap items-center justify-between gap-4 py-3 text-sm"
+      <router-link
+        v-else-if="canStartPaymentPlan"
+        :to="`/admin/modules/payment-plan/create?invoice=${invoice.id}`"
+        class="text-sm font-medium text-primary-600 hover:text-primary-700"
       >
-        <div>
-          <router-link
-              :to="`/admin/modules/payment-plan/${plan.id}`"
-            class="font-medium text-primary-600 hover:text-primary-700"
-          >
-            {{ plan.reference }}
-          </router-link>
-          <div class="mt-1 text-xs text-muted">
-            {{ plan.status }} · {{ plan.installment_progress.paid }} / {{ plan.installment_progress.total }} installments
-          </div>
-        </div>
-        <div class="flex items-center gap-2">
-          <BaseFormatMoney
-            :amount="plan.financed_total"
-            :currency="planCurrency()"
-            class="font-medium text-heading"
-          />
-          <router-link
-            v-if="plan.actions.edit"
-            :to="`/admin/modules/payment-plan/${plan.id}/edit`"
-            class="text-sm font-medium text-primary-600 hover:text-primary-700"
-          >
-            Edit
-          </router-link>
-        </div>
-      </div>
+        Create Payment Plan
+      </router-link>
     </div>
   </BaseCard>
 </template>

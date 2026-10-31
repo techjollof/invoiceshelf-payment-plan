@@ -3,18 +3,81 @@
 ## Implementation Tracking Document
 
 **Repository:** `techjollof/InvoiceShelf`
-**Base Branch:** `feature/payment-plan-settings`
-**Feature Branch:** `feature/payment-plan-settings-complete`
+**Current Module Branch:** `feature/payment-plan-settings-hardening`
+**Implementation Baseline Commit:** `912b7b0`
 **Architecture:** Payment Plan scheduling layer + real InvoiceShelf invoices
-**Status:** Remaining end-user settings implementation is complete in the standalone module. Module test, style, lint, asset-build, package-validation, and diff checks pass. Full InvoiceShelf regression and the host-wide TypeScript check remain outside this module validation; the latter reports existing core/dependency errors.
-**Tracker note:** Remaining `⬜` rows are targeted follow-up coverage, regression revalidation, or final git/release tasks unless explicitly marked otherwise.
-**Latest verification (October 1, 2026):** PaymentPlan suite: 89 tests, 379 assertions passed; Pint passed; `pnpm lint` passed; module Vite build passed; `git diff --check` passed. `pnpm typecheck` still exits non-zero on pre-existing InvoiceShelf/dependency errors, with no remaining `Modules/PaymentPlan` type error.
-**Test report:** `Modules/PaymentPlan/PAYMENT-PLAN-TEST-REPORT.md`
+**Status:** `[COMPLETE]` standalone module implementation and focused
+verification. `[PENDING VERIFICATION]` initialized-host browser flow, complete
+host regression, and GitHub promotion/release rehearsal.
+**Tracker note:** This file contains a historical implementation log. The
+current status is defined by the dashboard below and the dedicated test report;
+older branch names and test counts are historical, not current requirements.
+No commit, merge, push, or release is part of this documentation update.
+**Latest verification (November 1, 2026):** PaymentPlan suite: 126 tests, 594
+assertions passed on the local host and clean upstream `3.x` (`c8d10f76`, SDK
+3.6.0); scoped Pint, PHP syntax, Composer metadata, and workflow YAML checks
+passed. The frontend is unchanged; its last build passed on October 7, 2026.
+**Test report:** `Modules/PaymentPlan/dev-docs/PAYMENT-PLAN-TEST-REPORT.md`
+**Pending/deferred index:** `Modules/PaymentPlan/dev-docs/PAYMENT-PLAN-PENDING-DEFERRED-REFERENCE.md`
 **Drop-in migration:** Started on September 24, 2026. The migration is documented in `DROP-IN-MIGRATION.md`. The module owns its compatibility contracts/adapters, pages, API, migrations, permissions, scheduler, and invoice generation. Invoice-create/detail contributions are optional on hosts that expose those extra hooks; no parent-host Payment Plan changes are required.
+
+## Current Pending and Deferred Work
+
+- `[PENDING VERIFICATION]` Re-run the current compiled module on an initialized
+  host, including create, confirm, generate, payment, allocation, and
+  reconciliation flows.
+- `[PENDING VERIFICATION]` Compare current desktop, tablet, and mobile screens
+  with the referenced screenshots.
+- `[PENDING VERIFICATION]` Run the complete host regression suite with enough
+  memory for PDF/Dompdf tests.
+- `[PENDING VERIFICATION]` Confirm GitHub environment reviewers, pull-request
+  token permissions, branch protection, and promotion/release rehearsal.
+- `[DEFERRED]` Draft parent invoice support.
+- `[DEFERRED]` Dedicated customer-portal navigation/page integration until the
+  host SDK exposes the required hook.
+- `[PROPOSED]` PaymentPlan localization and settings tooltips.
+
+## Host Runtime Autoload Compatibility — November 1, 2026
+
+- Moved runtime PHP classes from `src/` to `app/` to match the host's
+  `ModuleRuntimeAutoloader`; PHP namespaces remain unchanged.
+- Updated module Composer metadata, PHP syntax validation, and beta/production
+  archive inputs to use `app/`.
+- Added `tests/bootstrap.php` and configured CI to load it before test
+  discovery. Test/factory mappings no longer require the host Composer merge
+  plugin, disabled upstream on October 24, 2026.
+- Added `PaymentPlanAutoloadTest`: the runtime contract check reproduced the
+  missing `SettingsStore` failure before relocation and passes afterward.
+- Local host and clean upstream `3.x` (`c8d10f76`, SDK 3.6.0) module suites:
+  126 tests, 594 assertions passed on Windows and on the clean Linux host. The
+  upstream Composer map contains no PaymentPlan namespaces.
+- Scoped Pint, PHP syntax (95 files), strict Composer validation, workflow
+  YAML parsing, and the Git whitespace check passed.
+- The extended Windows host run was stopped after reproducing the unrelated
+  `OAuthKeysTest` file-permission failure (`0666` versus expected `0600`). The
+  unchanged OAuth key suite passes on Linux (4 tests, 12 assertions). Complete
+  host regression remains pending; no host source was changed.
+
+## Global and Tenant Availability Controls — October 7, 2026
+
+- ✅ Added a module-owned super-admin administration page for global Payment
+  Plan availability.
+- ✅ Added company-level `Enable Payment Plans` locking so disabled companies
+  may only re-enable the feature and cannot change other settings.
+- ✅ Kept existing plans viewable while blocking create, update, confirm,
+  cancel, delete, reconcile, invoice generation, automatic generation,
+  reminders, and penalty assessment when Payment Plans are unavailable.
+- ✅ Added API guardrails and tests for global disable, company disable, and
+  settings lock behavior.
+- ✅ Rebuilt the module frontend bundle.
+
+The numbered sections below preserve the implementation history. Their older
+unchecked rows are historical context; they do not override this current
+status list.
 
 ---
 
-## UI and Schedule Hardening — October 1, 2026
+## UI and Schedule Hardening — October 6, 2026
 
 - ✅ Replaced browser prompts for merging, splitting, and rescheduling installments
   with accessible `BaseModal` forms using native date and number inputs.
@@ -25,7 +88,7 @@
 - ✅ Added month-end and leap-year schedule coverage.
 - ✅ Use no-overflow monthly and quarterly date increments so January 31, 2028
   schedules continue on February 29 and March 29 instead of skipping February.
-- ⬜ Browser verification on an initialized host remains required for the complete
+- ⏳ Browser verification on an initialized host remains required for the complete
   create, confirm, generate, payment, and schedule-locking flow.
 
 ---
@@ -66,6 +129,7 @@ login or PaymentPlan UI verification.
 | 🟡 In Progress | Currently being implemented                 |
 | 🔵 Review      | Implemented but requires review/validation  |
 | 🟢 Complete    | Implemented and tested                      |
+| ⏳ Pending     | Implementation exists; verification remains |
 | 🔴 Blocked     | Cannot proceed until dependency is resolved |
 | ⚪ Deferred     | Deliberately moved out of current scope     |
 
@@ -145,10 +209,10 @@ Existing InvoiceShelf functionality remains authoritative for:
 | PP-028 | Multi-company security              | ✅      | Critical | PP-002                  |
 | PP-029 | Unit tests                          | ✅      | Critical | All domain services     |
 | PP-030 | Feature tests                       | ✅      | Critical | API/domain              |
-| PP-031 | Regression testing                  | 🔵      | Critical | Complete implementation |
+| PP-031 | Regression testing                  | ⏳      | Critical | Complete implementation |
 | PP-032 | Documentation                       | ✅      | Medium   | Complete implementation |
-| PP-033 | Git commit / PR                     | ⬜      | Final    | All required work       |
-| PP-034 | Drop-in package migration           | 🔵      | Critical | PP-018, PP-025, PP-027  |
+| PP-033 | Git commit / PR                     | ⚪      | Final    | User-directed follow-up |
+| PP-034 | Drop-in package migration           | ⏳      | Critical | PP-018, PP-025, PP-027  |
 
 ---
 
@@ -182,8 +246,8 @@ without copying Payment Plan-specific code into InvoiceShelf core files.
 * ✅ Verify PaymentPlan API routes, command, and scheduler registration.
 * ✅ Verify PaymentPlan migrations on an isolated in-memory SQLite host.
 * ✅ Synchronize abilities against an initialized host database.
-* ✅ Verify the Payment Plans menu and pages in a browser.
-* ✅ Verify the complete database-backed user flow on an initialized host.
+* ⏳ Verify the Payment Plans menu and pages in a browser.
+* ⏳ Verify the complete database-backed user flow on an initialized host.
 
 ### Migration rule
 
@@ -1317,21 +1381,54 @@ Notes:
 * ✅ Display generated invoice status.
 * ✅ Display payment status.
 * ✅ Display outstanding amount.
+* ✅ Show Generate for an unissued installment.
+* ✅ Show View invoice for a generated draft.
+* ✅ Show Make Payment for an authorized sent invoice with an outstanding balance.
+* ✅ Keep Make Payment available for partially paid invoices and show the live
+  remaining amount.
+* ✅ Show Paid and View invoice for fully settled invoices.
 * ✅ Allow normal InvoiceShelf payment workflow.
+* ✅ Read live payment allocations without creating module payment records.
+* ✅ Show allocation-specific payment history in the plan Activity section.
+* ✅ Derive the displayed completed state from live installment balances.
 
 Status: ✅ Complete
 
 Files:
 - `Modules/PaymentPlan/resources/scripts/pages/PaymentPlanDetail.vue`
+- `Modules/PaymentPlan/resources/scripts/runtime/vue-shim.ts`
+- `Modules/PaymentPlan/resources/scripts/types/index.ts`
 - `Modules/PaymentPlan/resources/scripts/stores/payment-plan.ts`
+- `Modules/PaymentPlan/src/Contracts/Host/PaymentReader.php`
 - `Modules/PaymentPlan/src/Http/Controllers/PaymentPlanInstallmentController.php`
+- `Modules/PaymentPlan/src/Http/Resources/InstallmentResource.php`
+- `Modules/PaymentPlan/src/Http/Resources/PaymentPlanResource.php`
+- `Modules/PaymentPlan/src/Infrastructure/Host/PaymentReaderAdapter.php`
+- `Modules/PaymentPlan/src/PaymentPlanServiceProvider.php`
+- `Modules/PaymentPlan/src/Services/PaymentPlanActionService.php`
+- `Modules/PaymentPlan/src/Services/PaymentPlanBalanceService.php`
 - `Modules/PaymentPlan/src/Services/PaymentPlanInvoiceService.php`
+
+Tests:
+- `Modules/PaymentPlan/tests/Feature/PaymentPlanApiTest.php`
+- `php artisan test --compact Modules/PaymentPlan/tests`
 
 Notes:
 - Detail UI can generate one missing installment invoice or batch-generate missing invoices.
 - Generated invoice numbers are shown as links to normal InvoiceShelf invoices.
 - Duplicate generation remains protected by the service idempotency check and row lock.
 - Installment actions now use shared `BaseButton` loading and disabled states within the standard schedule table.
+- Make Payment navigates directly to InvoiceShelf's existing
+  `/admin/payments/{invoice_id}/create` route and is hidden unless the host
+  `create-payment` capability and live invoice balance both allow it.
+- Payment history is derived from `customer_payment_allocations` and uses the
+  allocation amount, so one host payment can appear against multiple
+  installments without duplicating financial records.
+- The detail response reports `completed` immediately from live balances while
+  the scheduled service remains responsible for persisting the plan status.
+- Generated installment invoices use the configured item-name template only for
+  the short line-item summary. Relationship and Payment Plan metadata are
+  stored once in the item description to prevent duplicate invoice content.
 
 ---
 
@@ -1600,13 +1697,17 @@ Notes:
 
 ---
 
-# 36. PP-033 — Git / Release
+# 36. PP-033 — Git / Release (Historical Checklist)
 
 ### Branch
 
 ```text
-feature/installment-payment-plan
+feature/payment-plan-settings-hardening
 ```
+
+This section records repository hygiene and release actions, not missing module
+implementation. The current user instruction is documentation-only, so commit,
+push, merge, and PR actions remain `[DEFERRED]`.
 
 ### Items
 
@@ -1617,7 +1718,7 @@ feature/installment-payment-plan
 * ⬜ Remove accidental files/changes only when confirmed.
 * ✅ Run Pint.
 * ✅ Run PaymentPlan backend tests.
-* ⬜ Revalidate full backend regression.
+* ⏳ Revalidate full backend regression.
 * ✅ Run frontend lint.
 * ✅ Run frontend build.
 * ✅ Review migration.
@@ -1626,15 +1727,17 @@ feature/installment-payment-plan
 * ✅ Review module manifest.
 * ✅ Review README.
 * ✅ Review git diff.
-* ⬜ Commit feature.
-* ⬜ Push branch.
-* ⬜ Open/update PR.
+* ⚪ Commit feature.
+* ⚪ Push branch.
+* ⚪ Open/update PR.
 
 ---
 
-# 37. Definition of Done
+# 37. Historical Definition of Done
 
-The Payment Plan feature is considered complete when all of the following are true:
+The original implementation definition of done is retained for traceability.
+Current completion and pending verification are governed by the dashboard at
+the end of this document.
 
 * ✅ A user can select an existing InvoiceShelf invoice.
 * ✅ A payment plan can be created as a draft.
@@ -1753,10 +1856,9 @@ The Payment Plan therefore **organizes and schedules financial obligations witho
 - ✅ `php vendor/bin/invoiceshelf-module validate-module Modules/PaymentPlan/module.json` passed.
 - ✅ `php vendor/bin/invoiceshelf-module validate-package Modules/PaymentPlan` passed.
 - ✅ `php vendor/bin/pint --dirty --format agent` passed.
-- ✅ `php artisan test --compact Modules\PaymentPlan\tests\Unit` passed: 25 tests, 52 assertions.
-- ✅ `php artisan test --compact Modules\PaymentPlan\tests\Feature` passed: 39 tests, 198 assertions.
-- ✅ `php artisan test --compact Modules\PaymentPlan\tests\Feature\PaymentPlanApiTest.php` passed: 31 tests, 167 assertions.
-- ✅ `php artisan test --compact Modules\PaymentPlan\tests\Feature\PaymentPlanPaymentIntegrationTest.php` passed: 7 tests, 28 assertions.
+- ℹ️ Historical unit, feature, API, and payment-integration breakdowns are
+  superseded by the current aggregate result in the document header and test
+  report.
 - ✅ `php -l` passed for changed PaymentPlan and host adapter PHP files.
 - ✅ Module host access is isolated behind module-owned scalar contracts and compatibility adapters; no parent-host bindings are required.
 - ✅ Host invoice creation now uses InvoiceShelf `SerialNumberService`, so installment invoices receive normal InvoiceShelf invoice numbers without changing the invoice-number sequence.
@@ -1774,9 +1876,13 @@ The Payment Plan therefore **organizes and schedules financial obligations witho
 - ✅ `pnpm lint` passed.
 - ✅ `pnpm build` passed.
 - ✅ `pnpm typecheck` reports no errors under `Modules/PaymentPlan`; its non-zero result is from existing core/dependency typing errors.
-- ✅ Remaining settings branch verification passed: 84 PaymentPlan tests (348 assertions), Pint, ESLint, module asset build, manifest/package validation, and diff checks.
-- 🔵 `php artisan test --compact` timed out after 15 minutes without a final result.
-- 🔴 `php artisan test --compact --parallel --processes=4` stopped on unrelated `CustomerStatementTest` Dompdf memory exhaustion.
+- ℹ️ Historical settings-branch verification passed: 84 PaymentPlan tests (348
+  assertions), Pint, ESLint, module asset build, manifest/package validation,
+  and diff checks.
+- ⏳ `php artisan test --compact` still requires a clean full-host rerun.
+- ⏳ Parallel full-host verification previously stopped on unrelated
+  `CustomerStatementTest` Dompdf memory exhaustion and requires a
+  sufficiently provisioned environment.
 
 ---
 
@@ -1789,6 +1895,7 @@ The Payment Plan therefore **organizes and schedules financial obligations witho
 | Models                       | ✅      |
 | Financing                    | ✅      |
 | Interest                     | ✅      |
+| Day-based Frequency          | ✅      |
 | Automatic Schedule           | ✅      |
 | Manual Schedule              | ✅      |
 | Plan Creation                | ✅      |
@@ -1801,6 +1908,8 @@ The Payment Plan therefore **organizes and schedules financial obligations witho
 | Locking                      | ✅      |
 | Cancellation                 | ✅      |
 | Completion                   | ✅      |
+| Overdue Penalty Lifecycle    | ✅      |
+| Payment History              | ✅      |
 | Host Contracts               | ✅      |
 | API                          | ✅      |
 | Permissions                  | ✅      |
@@ -1814,9 +1923,9 @@ The Payment Plan therefore **organizes and schedules financial obligations witho
 | Multi-company Security       | ✅      |
 | Unit Tests                   | ✅      |
 | Feature Tests                | ✅      |
-| Regression Tests             | 🔵      |
+| Regression Tests             | ⏳      |
 | Documentation                | ✅      |
-| Git/PR                       | ⬜      |
+| Git/PR                       | ⚪      |
 
 ---
 
@@ -1876,7 +1985,7 @@ The recommended implementation order is:
 
 ---
 
-## Latest Drop-in Migration Update — September 24, 2026
+## Latest Drop-in Migration Update — October 6, 2026
 
 - ✅ Uses standard SDK 3.4 page registration and the host HTTP client on untouched hosts.
 - ✅ Uses the module-owned Payment Plan create page to select an existing invoice and configure a plan.
@@ -1891,12 +2000,12 @@ The recommended implementation order is:
 - ✅ Removed dependencies on unavailable SDK 3.4 `CustomerReader`, `InvoiceReader`, and `InvoiceCreator` contracts.
 - ✅ Rebuilt `Modules/PaymentPlan/dist/init.js` successfully.
 - ✅ Rebuilt the module frontend successfully.
-- ✅ Focused standalone adapter/API/payment coverage passed: 29 tests, 133 assertions.
+- ✅ Current module suite passed: 124 tests, 592 assertions.
 - ✅ Clean untouched-host Composer install passed after removing module `require-dev`
   dependencies that conflicted with the host Pest 4 requirements.
 - ✅ Clean untouched-host package discovery, module discovery, module enablement,
   API route loading, command registration, and scheduler registration passed.
 - ✅ PaymentPlan migrations executed successfully against isolated in-memory SQLite.
-- ⬜ Ability synchronization requires an initialized host database with users and
+- ⏳ Ability synchronization requires an initialized host database with users and
   companies.
-- ⬜ Browser verification and complete database-backed plan/payment flow remain pending.
+- ⏳ Browser verification and complete database-backed plan/payment flow remain pending.

@@ -1,5 +1,6 @@
 import {
   configurePaymentPlanRuntime,
+  resetPaymentPlanCurrency,
   setPaymentPlanSettings,
   type PaymentPlanRouter,
 } from './runtime'
@@ -16,6 +17,9 @@ const invoiceShelf = (window as unknown as {
 invoiceShelf.booting((_app, router, extensions) => {
   configurePaymentPlanRuntime(extensions.client, router)
   paymentPlanApi.setClient(extensions.client)
+  extensions.on?.('company:changing', () => {
+    resetPaymentPlanCurrency()
+  })
   registerPaymentPlanPages(extensions)
   registerPaymentPlanInvoiceExtensions(extensions)
   void paymentPlanApi.getSettings()

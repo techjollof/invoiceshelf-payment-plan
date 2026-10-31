@@ -63,6 +63,15 @@ export interface PaymentPlanExtensionApi {
     component: unknown
     meta?: Record<string, unknown>
   }) => () => void
+  registerAdminSettingsPage?: (contribution: {
+    id: string
+    path: string
+    title: string
+    icon: string
+    priority?: number
+    component: unknown
+    meta?: Record<string, unknown>
+  }) => () => void
   registerCreateAction?: (contribution: {
     id: string
     label: string
@@ -109,6 +118,10 @@ export interface PaymentPlanExtensionApi {
     props?: Record<string, unknown>
     visible?: () => boolean
   }) => () => void
+  on?: (
+    event: 'company:changing',
+    listener: (payload: { previousCompanyId: number | null; companyId: number | null }) => void,
+  ) => () => void
   notify(
     type: 'success' | 'error' | 'warning' | 'info',
     message: string,

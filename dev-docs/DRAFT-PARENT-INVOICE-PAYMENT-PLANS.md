@@ -1,9 +1,37 @@
 # Draft Parent Invoice Payment Plans
 
-**Status:** Proposed implementation plan  
-**Date:** October 2, 2026  
+**Status: [PROPOSED] / [DEFERRED]**
+**Date:** October 2, 2026
 **Scope:** Allow a Payment Plan draft to be prepared from a draft InvoiceShelf
 invoice without allowing financial records to diverge.
+
+## Current Implementation Status
+
+Draft parent invoice support is **not implemented**. The current module
+intentionally supports only `SENT`, `VIEWED`, and `PARTIALLY_PAID` parent
+invoice statuses. `DRAFT` is absent from the supported status catalogue, and
+the current tests verify that an unpaid draft invoice cannot be used as a
+Payment Plan parent.
+
+This document is retained as the approved design proposal for a future
+feature. None of the implementation order or acceptance criteria below should
+be read as completed work.
+
+### Completed prerequisites
+
+- [x] Outstanding-balance financing and source-invoice snapshots exist.
+- [x] Reconciliation review exists for source changes.
+- [x] Generated installment invoices remain protected from unsafe rewriting.
+- [x] Draft penalty-invoice lifecycle is implemented independently.
+
+### Pending implementation
+
+- [ ] Add opt-in `DRAFT` parent status support.
+- [ ] Add draft-parent snapshot synchronization and explicit recalculation.
+- [ ] Add confirmation and generation guards for draft parents.
+- [ ] Add create, edit, detail, and invoice-action UI states.
+- [ ] Add the required feature, authorization, tenancy, and migration tests.
+- [ ] Perform initialized-host browser verification.
 
 ## Decision
 

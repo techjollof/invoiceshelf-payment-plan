@@ -1,8 +1,22 @@
 # Payment Plan — Comprehensive UI, Workflow, State & Action Requirements
 
+## Current Status
+
+**Implementation:** `[COMPLETE]` for the documented module UI and action rules
+**Verification:** `[PENDING VERIFICATION]` for initialized-host browser,
+responsive layout, and screenshot comparison
+**Last module verification:** October 6, 2026
+**Current result:** 124 PaymentPlan tests passed with 592 assertions
+
+This document contains both historical UI requirements and the current
+state-driven behavior. A checked implementation item means the module code
+supports it; the runtime verification section remains authoritative for work
+that still needs a browser or initialized host.
+
 ## 1. Purpose
 
-This document defines the required UI/UX, navigation, workflow, naming, state handling, and action behavior for the **Payment Plan module** in InvoiceSelf.
+This document defines the required UI/UX, navigation, workflow, naming, state
+handling, and action behavior for the **Payment Plan module** in InvoiceShelf.
 
 The objective is to make Payment Plan functionality consistent across:
 
@@ -42,9 +56,8 @@ Implemented in the PaymentPlan module and rebuilt into `dist/init.js`:
 * Child and independent generated-invoice modes with explicit relationship
   display and `PP-[Invoice Number]-[Sequence]` references.
 
-Focused validation passes: 25 unit tests (52 assertions), 39 feature tests
-(198 assertions), 31 PaymentPlan API tests (167 assertions), frontend
-lint/build, module asset build, PHP syntax, and module/package validation.
+Focused validation passes: 124 PaymentPlan tests (592 assertions), formatting,
+the module asset build, PHP syntax, and module/package validation.
 Browser-level visual verification and the full initialized-database workflow
 remain pending.
 
@@ -339,7 +352,7 @@ The control must be moved to the agreed location within the invoice creation UI.
 * It should visually belong to the invoice/payment configuration section.
 * Maintain consistent spacing with surrounding controls.
 * Maintain consistent label alignment.
-* Use the same control style as other InvoiceSelf toggles/options.
+* Use the same control style as other InvoiceShelf toggles/options.
 
 The user should not have to search unrelated sections of the form to discover Payment Plan configuration.
 
@@ -465,6 +478,12 @@ Ensure consistency for:
 * Back/Next/Save actions
 * Error messages
 * Validation messages
+
+The current implementation presents the supported flow as five user-facing
+steps: source invoice, financing, interest, schedule, and review/confirmation.
+The older seven-step breakdown in the master specification is conceptual; it
+separates invoice relationship and preview for explanation rather than
+requiring seven rendered screens.
 
 ### Principle
 
@@ -940,7 +959,7 @@ unless the terms represent genuinely different objects.
 
 # 28. Responsive and Alignment Requirements
 
-All Payment Plan UI must follow the existing InvoiceSelf design system.
+All Payment Plan UI must follow the existing InvoiceShelf design system.
 
 Check:
 
@@ -963,7 +982,7 @@ The screenshots identify current visual problems, but implementation should fix 
 
 # 29. Accessibility / Usability
 
-Payment Plan controls should follow the same accessibility standards as the rest of InvoiceSelf.
+Payment Plan controls should follow the same accessibility standards as the rest of InvoiceShelf.
 
 Requirements include:
 
@@ -1197,7 +1216,7 @@ The Payment Plan feature should be considered complete only when:
 15. New/Edit/View Invoice experiences are visually and behaviorally consistent.
 16. All identified screenshot issues in `Modules\PaymentPlan\img` have been addressed.
 17. No screenshot filename is treated as the Payment Plan naming convention.
-18. The implementation follows the InvoiceSelf design system rather than introducing page-specific UI rules.
+18. The implementation follows the InvoiceShelf design system rather than introducing page-specific UI rules.
 
 ---
 

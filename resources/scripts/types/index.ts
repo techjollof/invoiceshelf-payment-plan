@@ -15,6 +15,7 @@ export interface PaymentPlan {
     reference_number?: string | null;
     total: number;
     due_amount: number;
+    currency?: InvoiceCurrency | null;
   };
   original_amount: number;
   already_paid_amount: number;
@@ -29,6 +30,7 @@ export interface PaymentPlan {
   invoice_generation_mode: 'child' | 'independent';
   installment_count: number;
   frequency: string | null;
+  frequency_interval_days: number | null;
   first_due_date: string | null;
   last_due_date: string | null;
   confirmed_at: string | null;
@@ -52,6 +54,7 @@ export interface PaymentPlan {
     reschedule_installments: boolean;
     recalculate_schedule: boolean;
     generate_invoice: boolean;
+    make_payment: boolean;
     reconcile: boolean;
     view_history: boolean;
   };
@@ -62,6 +65,7 @@ export interface PaymentPlan {
     user_id: number | null;
     created_at: string;
   }>;
+  payment_history: PaymentPlanPaymentHistory[];
   financial_progress: {
     paid: number;
     outstanding: number;
@@ -73,6 +77,10 @@ export interface PaymentPlan {
   };
   installments: PaymentPlanInstallment[];
   charges: PaymentPlanCharge[];
+  pending_penalty_drafts: {
+    count: number;
+    amount: number;
+  };
 }
 
 export interface PaymentPlanCharge {
@@ -87,6 +95,11 @@ export interface PaymentPlanCharge {
   paid_amount: number;
   outstanding_amount: number;
   paid_status: string | null;
+  invoice_status: string | null;
+  released_at: string | null;
+  waived_at: string | null;
+  is_pending_draft: boolean;
+  delivery_failure_message: string | null;
   assessed_on: string | null;
   download_url?: string | null;
 }
@@ -106,6 +119,7 @@ export interface Invoice {
   due_date?: string | null
   total: number
   due_amount: number
+  already_paid_amount?: number
   status?: string
   paid_status: string
   type?: string
@@ -117,9 +131,10 @@ export interface Invoice {
   currency?: InvoiceCurrency
 }
 
-export type PaymentPlanFrequency = 'weekly' | 'biweekly' | 'monthly' | 'quarterly'
+export type PaymentPlanFrequency = 'weekly' | 'biweekly' | 'monthly' | 'quarterly' | 'days'
 
 export interface PaymentPlanSettings {
+  global_enabled: boolean
   enable_payment_plans: boolean
   default_invoice_relationship: 'child' | 'independent'
   default_schedule_mode: 'automatic' | 'manual'
@@ -129,6 +144,7 @@ export interface PaymentPlanSettings {
   allowed_interest_types: Array<'none' | 'percentage' | 'fixed'>
   allowed_frequencies: PaymentPlanFrequency[]
   default_frequency: PaymentPlanFrequency
+  default_frequency_interval_days: number
   default_installment_count: number
   default_first_due_date_rule: 'today' | 'invoice_due_date' | 'days_after_confirmation' | 'days_after_invoice_date'
   default_first_due_date_days: number
@@ -157,6 +173,11 @@ export interface PaymentPlanSettings {
   overdue_penalty_max_amount: number
   overdue_penalty_scope: 'per_installment' | 'remaining_balance'
   overdue_penalty_basis: 'installment_total' | 'principal_only'
+  penalty_invoice_status: 'draft' | 'sent'
+  penalty_invoice_auto_email: boolean
+  penalty_invoice_notify_customer: boolean
+  penalty_invoice_notify_company_users: boolean
+  penalty_invoice_attach_pdf: boolean
   notify_before_installment_due: boolean
   notify_before_installment_due_days: number
   notify_before_installment_due_recipients: Array<'customer' | 'company_users'>
@@ -182,12 +203,36 @@ export interface PaymentPlanInstallment {
   invoice_id: number | null;
   invoice_number: string | null;
   invoice_reference: string | null;
+  invoice_status: string | null;
+  principal_amount: number;
+  interest_amount: number;
   financial_status: 'scheduled' | 'unpaid' | 'partially_paid' | 'paid';
   paid_amount: number;
   outstanding_amount: number;
+  payments: PaymentPlanPaymentHistory[];
+  invoice_url: string | null;
+  payment_url: string | null;
+  actions: {
+    view_invoice: boolean;
+    make_payment: boolean;
+  };
   is_overdue: boolean;
   is_generated: boolean;
   charges: PaymentPlanCharge[];
+}
+
+export interface PaymentPlanPaymentHistory {
+  allocation_id: number;
+  invoice_id: number;
+  installment_id?: number;
+  installment_number?: number;
+  payment_id: number;
+  payment_number: string | null;
+  amount: number;
+  payment_date: string | null;
+  recorded_at: string | null;
+  creator_id: number | null;
+  creator_name: string | null;
 }
 
 export interface PaymentPlanInvoiceRelationship {
@@ -224,7 +269,8 @@ export interface CreatePaymentPlanData {
   interest_amount?: number;
   schedule_type: 'automatic' | 'manual';
   installment_count: number;
-  frequency?: string;
+  frequency?: PaymentPlanFrequency;
+  frequency_interval_days?: number;
   first_due_date?: string;
   invoice_generation_mode?: 'child' | 'independent';
   installments?: Array<{

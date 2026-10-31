@@ -12,6 +12,10 @@ import type {
   PaymentPlanSettings,
 } from '../types';
 
+export interface PaymentPlanAdministrationSettings {
+  enabled: boolean
+}
+
 const BASE_PATH = '/api/v1/payment-plans';
 const byInvoiceCache = new Map<number, Promise<{ data: PaymentPlanInvoiceRelationship[]; meta?: any }>>()
 let settingsRequest: Promise<PaymentPlanSettings> | null = null
@@ -234,6 +238,28 @@ export const paymentPlanApi = {
       settings,
     )
     settingsRequest = Promise.resolve(response.data.data)
+
+    return response.data.data
+  },
+
+  async getAdministrationSettings(): Promise<PaymentPlanAdministrationSettings> {
+    const client = this.client ?? paymentPlanClient()
+    const response = await client.get<{ data: PaymentPlanAdministrationSettings }>(
+      `${BASE_PATH}/administration`,
+    )
+
+    return response.data.data
+  },
+
+  async updateAdministrationSettings(
+    settings: PaymentPlanAdministrationSettings,
+  ): Promise<PaymentPlanAdministrationSettings> {
+    const client = this.client ?? paymentPlanClient()
+    const response = await client.put<{ data: PaymentPlanAdministrationSettings }>(
+      `${BASE_PATH}/administration`,
+      settings,
+    )
+    settingsRequest = null
 
     return response.data.data
   },

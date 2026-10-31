@@ -2,6 +2,50 @@
 
 ## Unified Architecture, Business Requirements & Implementation Specification
 
+## As-Built Status
+
+This document is the governing architecture and product baseline. It is not a
+literal checklist of every current screen or host capability.
+
+**Module implementation:** `[COMPLETE]` for the core PaymentPlan scope and
+documented extensions
+**Verification:** `[PENDING VERIFICATION]` for initialized-host browser,
+responsive screenshot, and full host regression checks
+**Last module verification:** October 6, 2026
+**Current result:** 124 PaymentPlan tests passed with 592 assertions
+
+Implemented extensions that are described in the detailed documents include:
+
+- outstanding-balance financing and source reconciliation;
+- day-based schedule frequency with an interval;
+- live host payment allocations and payment history;
+- generated installment invoice actions and state-based UI;
+- interest and overdue penalty invoices;
+- sent/draft penalty lifecycle and delivery controls;
+- customer-portal PaymentPlan API visibility.
+
+Draft parent invoices, PaymentPlan localization/tooltips, and dedicated
+customer-portal navigation remain deferred. See
+`PAYMENT-PLAN-OUTSTANDING-BALANCE-RECONCILIATION.md`,
+`PAYMENT-PLAN-SETTINGS-AUDIT-AND-HARDENING.md`, and
+`PAYMENT-PLAN-LOCALIZATION-AND-SETTINGS-TOOLTIPS.md` for the current
+implementation boundaries.
+
+### Status Matrix
+
+| Area | Status |
+| --- | --- |
+| Core plan, schedule, invoice, payment, API, permission, and UI behavior | `[COMPLETE]` |
+| Outstanding-balance reconciliation and financial snapshots | `[COMPLETE]` |
+| Interest and overdue penalty lifecycle | `[COMPLETE]` |
+| Day-based frequency and currency precision behavior | `[COMPLETE]` |
+| Initialized-host browser and responsive verification | `[PENDING VERIFICATION]` |
+| Full host regression and promotion/release rehearsal | `[PENDING VERIFICATION]` |
+| Draft parent invoice support | `[DEFERRED]` |
+| Localization and settings tooltips | `[PROPOSED]` |
+| Dedicated customer-portal navigation/page integration | `[DEFERRED]` |
+| Collections and restructuring workflows | `[DEFERRED]` |
+
 ---
 
 # 1. Purpose
@@ -1379,6 +1423,12 @@ Filters:
 
 The workflow begins from an existing invoice.
 
+The current UI renders five user-facing steps: source invoice, financing,
+interest, schedule, and review/confirmation. The relationship choice is part
+of the schedule/review flow. The seven-step sequence below remains the
+conceptual domain breakdown and should not be read as a requirement for seven
+separate screens.
+
 ### Step 1 — Original Invoice
 
 User selects:
@@ -2016,45 +2066,56 @@ Reuse existing infrastructure where possible.
 
 # 66. Notifications
 
-Not part of the initial core implementation.
+Notification delivery is implemented as company-scoped module policy for
+upcoming installments and generated installment invoices. Delivery uses the
+host notification/mail infrastructure and records module delivery state to
+prevent duplicates.
 
-Future:
+Current supported events:
 
 ```text
 Upcoming installment
 Invoice generated
-Payment received
-Overdue installment
 ```
 
-Reuse InvoiceShelf's existing email/notification infrastructure.
+Penalty invoice delivery is controlled separately by the live penalty delivery
+settings. A dedicated module-owned retry worker remains deferred.
 
 ---
 
 # 67. Customer Portal
 
-No dedicated Payment Plan portal is required for V1.
+PaymentPlan customer-portal API visibility is implemented. It can expose plan
+balances, installments, generated invoice metadata, payment state, and
+financial breakdowns according to company settings.
 
-Because installment invoices are real InvoiceShelf invoices, existing customer invoice functionality can be reused.
+Because installment invoices are real InvoiceShelf invoices, existing customer
+portal invoice functionality can be reused.
 
-A dedicated Payment Plan portal can be Phase 2.
+A dedicated Payment Plan portal navigation/page contribution is deferred until
+the host SDK exposes the required customer-portal extension hook.
 
 ---
 
 # 68. Late Fees
 
-Excluded from V1.
+Overdue penalties are implemented as separate linked InvoiceShelf invoices.
+Penalty terms are snapshotted on the plan, assessment is idempotent, and
+penalty invoice status may be `sent` or `draft` according to live company
+policy.
 
-Future possibilities:
+Supported penalty controls:
 
 ```text
-Fixed
-Percentage
-Daily
-Monthly
+Percentage or fixed amount
+Per-installment or remaining-balance scope
+Principal-only or outstanding-total basis
+Grace period
+Per-charge maximum
 ```
 
-Do not complicate the first implementation with late-fee calculations.
+Pending draft penalty invoices are excluded from plan and portal amount due
+until released by the host.
 
 ---
 
@@ -2091,7 +2152,7 @@ Future restructuring can be introduced as a separate controlled workflow.
 ✓ Fixed interest
 ✓ Automatic schedule
 ✓ Manual schedule
-✓ Monthly frequency
+✓ Weekly, biweekly, monthly, quarterly, and day-based frequency
 ✓ Rounding
 ✓ Exact reconciliation
 ✓ Real InvoiceShelf installment invoices
@@ -2105,6 +2166,9 @@ Future restructuring can be introduced as a separate controlled workflow.
 ✓ Locking
 ✓ Cancellation
 ✓ Completion
+✓ Interest and overdue penalty invoices
+✓ Sent/draft penalty lifecycle and delivery controls
+✓ Customer-portal PaymentPlan API visibility
 ✓ API
 ✓ Permissions
 ✓ Frontend
@@ -2116,11 +2180,12 @@ Future restructuring can be introduced as a separate controlled workflow.
 # 72. V1 Exclusions
 
 ```text
-✗ Late fees
 ✗ Collections
 ✗ Legal contracts
 ✗ SMS
-✗ Dedicated customer portal
+✗ Dedicated customer portal navigation/page integration
+✗ PaymentPlan localization and settings tooltips
+✗ Draft parent invoice Payment Plans
 ✗ Complex restructuring
 ✗ Contract amendments
 ✗ Multiple currencies inside one plan
@@ -2391,6 +2456,11 @@ Completion
 
 # 74. Final Repository Structure
 
+Runtime PHP classes must live in `app/`, matching the host's
+`ModuleRuntimeAutoloader`. InvoiceShelf no longer merges module Composer files
+into its autoloader. Module tests use `tests/bootstrap.php` to register the
+runtime loader before discovery and add test/factory namespace mappings.
+
 The module conceptually becomes:
 
 ```text
@@ -2408,7 +2478,7 @@ PaymentPlan/
 │       ├── xxxx_create_payment_plans_table.php
 │       └── xxxx_create_payment_plan_installments_table.php
 │
-├── src/
+├── app/
 │   ├── PaymentPlanServiceProvider.php
 │   │
 │   ├── Contracts/

@@ -37,6 +37,7 @@ class PaymentPlanFactory extends Factory
             'overdue_grace_period_days' => 0,
             'installment_count' => $this->faker->numberBetween(1, 60),
             'frequency' => 'monthly',
+            'frequency_interval_days' => null,
             'first_due_date' => $this->faker->date(),
             'last_due_date' => $this->faker->date(),
             'status' => PaymentPlan::STATUS_DRAFT,

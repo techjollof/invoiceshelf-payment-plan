@@ -6,10 +6,13 @@ import InvoicePaymentPlanAction from '../components/InvoicePaymentPlanAction.vue
 import { paymentPlanApi } from '../services/api'
 import {
   invoiceCreatePaymentPlanState,
+  paymentPlanAvailable,
   paymentPlanSettings,
   paymentPlanRouter,
 } from '../runtime'
-import type { PaymentPlanExtensionApi } from '../host'
+import type { InvoiceCreateContext, PaymentPlanExtensionApi } from '../host'
+import type { InvoiceCurrency } from '../types'
+import { toPaymentPlanMinorUnits } from '../utils/money'
 
 export function registerPaymentPlanInvoiceExtensions(
   extensions: PaymentPlanExtensionApi,
@@ -20,7 +23,7 @@ export function registerPaymentPlanInvoiceExtensions(
     icon: 'DocumentTextIcon',
     to: '/admin/modules/payment-plan/create',
     ability: 'payment-plan:create',
-    visible: () => paymentPlanSettings()?.enable_payment_plans === true,
+    visible: paymentPlanAvailable,
   })
 
   extensions.registerInvoiceAction?.({
@@ -62,7 +65,7 @@ export function registerPaymentPlanInvoiceExtensions(
           || context.isEdit()
           || context.isRecurring()
           || !context.can('payment-plan:create')
-          || paymentPlanSettings()?.enable_payment_plans !== true
+          || !paymentPlanAvailable()
           || paymentPlanSettings()?.show_create_payment_plan_on_invoice_create !== true
         ) {
           return false
@@ -73,21 +76,34 @@ export function registerPaymentPlanInvoiceExtensions(
             original_invoice_id: savedInvoice.id,
             down_payment_amount: Math.min(
               context.total(),
-              toMinor(invoiceCreatePaymentPlanState.downPaymentAmount),
+              toPaymentPlanMinorUnits(
+                invoiceCreatePaymentPlanState.downPaymentAmount,
+                invoiceCreateCurrency(context),
+              ),
             ),
             interest_type: invoiceCreatePaymentPlanState.interestType,
             interest_rate: invoiceCreatePaymentPlanState.interestType === 'percentage'
               ? Math.round(parsePercentage(invoiceCreatePaymentPlanState.interestRate) * 100)
               : 0,
             interest_amount: invoiceCreatePaymentPlanState.interestType === 'fixed'
-              ? toMinor(invoiceCreatePaymentPlanState.interestAmount)
+              ? toPaymentPlanMinorUnits(
+                invoiceCreatePaymentPlanState.interestAmount,
+                invoiceCreateCurrency(context),
+              )
               : 0,
             schedule_type: invoiceCreatePaymentPlanState.scheduleType,
+            invoice_generation_mode: invoiceCreatePaymentPlanState.invoiceGenerationMode,
             installment_count: Math.max(
               1,
               Math.trunc(Number(invoiceCreatePaymentPlanState.installmentCount) || 1),
             ),
             frequency: invoiceCreatePaymentPlanState.frequency,
+            frequency_interval_days: invoiceCreatePaymentPlanState.frequency === 'days'
+              ? Math.max(
+                1,
+                Math.trunc(Number(invoiceCreatePaymentPlanState.frequencyIntervalDays) || 1),
+              )
+              : undefined,
             first_due_date: invoiceCreatePaymentPlanState.scheduleType === 'manual'
               ? invoiceCreatePaymentPlanState.manualInstallments[0]?.dueDate
                 ?? invoiceCreatePaymentPlanState.firstDueDate
@@ -97,7 +113,10 @@ export function registerPaymentPlanInvoiceExtensions(
             installments: invoiceCreatePaymentPlanState.scheduleType === 'manual'
               ? invoiceCreatePaymentPlanState.manualInstallments.map((installment) => ({
                 due_date: installment.dueDate,
-                amount: toMinor(installment.amount),
+                amount: toPaymentPlanMinorUnits(
+                  installment.amount,
+                  invoiceCreateCurrency(context),
+                ),
               }))
               : undefined,
           })
@@ -126,10 +145,8 @@ export function registerPaymentPlanInvoiceExtensions(
   }
 }
 
-function toMinor(amount: string | number): number {
-  const parsed = Number(String(amount || 0).replace(/,/g, ''))
-
-  return Number.isFinite(parsed) ? Math.max(0, Math.round(parsed * 100)) : 0
+function invoiceCreateCurrency(context: InvoiceCreateContext): InvoiceCurrency | null {
+  return context.currency() as InvoiceCurrency | null
 }
 
 function parsePercentage(rate: string | number): number {

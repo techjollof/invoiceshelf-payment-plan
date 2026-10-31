@@ -1,10 +1,24 @@
-# Payment Plan —  Product & Development Review
+# Payment Plan — Product & Development Review
+
+## Current Status
+
+**Implementation:** `[COMPLETE]` for the review scope
+**Verification:** `[PENDING VERIFICATION]` for initialized-host browser,
+responsive screenshot, and full host regression checks
+**Last module verification:** October 6, 2026
+**Current result:** 124 PaymentPlan tests passed with 592 assertions
+
+This document records the review requirements and their implementation status.
+The requirements below were implemented in the standalone module. Earlier
+screenshots and wording describe the problems at the time of review; they are
+not evidence that the current UI still has those defects.
 
 ## 1. Purpose
 
 The Payment Plan functionality is already under development. This document is a **product and UI/UX review of the current implementation**.
 
-The purpose of this review is to identify the remaining issues that should be corrected before completing .
+The purpose of this review is to identify the remaining issues that should be
+corrected before release.
 
 This is **not a request to redesign the Payment Plan module or rebuild functionality that is already implemented**.
 
@@ -17,7 +31,7 @@ The focus for  is:
 * Ensure the Invoice ↔ Payment Plan relationship is clear.
 * Keep the existing workflow and architecture unless a change is required to fix one of the identified issues.
 
-## Implementation Status — September 25, 2026
+## Implementation Status — October 6, 2026
 
 The implementation for this review scope is complete in the module source and
 compiled module asset:
@@ -43,9 +57,8 @@ compiled module asset:
   and manual totals must exactly reconcile with the financed total.
 * `dist/init.js` was rebuilt after the source changes.
 
-Focused validation passes: 25 unit tests (52 assertions), 39 feature tests
-(198 assertions), 31 PaymentPlan API tests (167 assertions), frontend lint,
-frontend production build, module asset build, and module/package validation.
+Focused validation passes: 124 PaymentPlan tests (592 assertions), formatting,
+the module asset build, and the module/package boundary checks.
 Browser screenshot comparison and a complete initialized-database flow remain
 pending and are intentionally not marked complete below.
 
@@ -58,7 +71,10 @@ pending and are intentionally not marked complete below.
 **Screenshot:**
 `Modules\PaymentPlan\img\ActionListOnInvoicesIsMissingCreatePaymentPlan.png`
 
-The Invoice Action List is currently missing the **Create Payment Plan** action where it should be available.
+At the time of this review, the Invoice Action List was missing the **Create
+Payment Plan** action where it should be available. The current implementation
+now supplies this action through the module integration when the invoice is
+eligible.
 
 ### Required
 
@@ -117,7 +133,8 @@ The purpose is to prevent users from being presented with an action that is not 
 **Screenshot:**
 `Modules\PaymentPlan\img\PaymentPlansShouldActionsBasedOnCurrentState.png`
 
-The Payment Plan action list should reflect the current Payment Plan state.
+The Payment Plan action list must reflect the current Payment Plan state. This
+requirement is implemented through the module's centralized action resolver.
 
 The same generic actions should not be displayed for every Payment Plan.
 
@@ -163,7 +180,7 @@ The control should:
 
 * Be logically associated with the invoice/payment options.
 * Align with surrounding controls.
-* Follow the existing InvoiceSelf UI pattern.
+* Follow the existing InvoiceShelf UI pattern.
 * Clearly communicate that enabling it creates/configures a Payment Plan.
 
 This is a **UI positioning correction**, not a request to change the existing Payment Plan functionality.
@@ -470,6 +487,7 @@ The goal of this review is straightforward:
 
 The development team should focus on the issues identified in this review, verify what is already working, and correct only what is missing, inconsistent, or not behaving correctly.
 
-** should be simple, consistent, and reliable.**
+**Payment Plan** should be simple, consistent, and reliable.
 
-New capabilities that are not required to resolve the current issues should be considered separately rather than added to this  scope.
+New capabilities that are not required to resolve the current issues should be
+considered separately rather than added to this review scope.
