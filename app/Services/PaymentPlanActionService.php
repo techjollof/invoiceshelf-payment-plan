@@ -84,8 +84,7 @@ final class PaymentPlanActionService
         PaymentPlan $plan,
         ?Authenticatable $user,
         bool $requiresReconciliationReview = false,
-    ): array
-    {
+    ): array {
         $canView = $user?->can('view', $plan) ?? false;
         $state = $this->state($plan);
         $hasMissingInstallmentInvoice = $plan->installments()

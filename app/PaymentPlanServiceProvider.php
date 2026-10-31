@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace Modules\PaymentPlan;
 
+use App\Domains\Sales\Models\Invoice;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Schedule;
 use Illuminate\Support\ServiceProvider;
-use App\Domains\Sales\Models\Invoice;
 use InvoiceShelf\Modules\Registry;
 use Modules\PaymentPlan\Console\GenerateInstallmentInvoicesCommand;
 use Modules\PaymentPlan\Console\ServicePaymentPlansCommand;
@@ -25,14 +25,15 @@ use Modules\PaymentPlan\Infrastructure\Host\InvoiceCreatorAdapter;
 use Modules\PaymentPlan\Infrastructure\Host\InvoiceDeliveryAdapter;
 use Modules\PaymentPlan\Infrastructure\Host\InvoiceReaderAdapter;
 use Modules\PaymentPlan\Infrastructure\Host\NotificationRecipientReaderAdapter;
-use Modules\PaymentPlan\Infrastructure\Host\PaymentReaderAdapter;
 use Modules\PaymentPlan\Infrastructure\Host\PaymentPlanPenaltyInvoiceObserver;
+use Modules\PaymentPlan\Infrastructure\Host\PaymentReaderAdapter;
 use Modules\PaymentPlan\Infrastructure\Host\SettingsStoreAdapter;
 use Modules\PaymentPlan\Models\PaymentPlan;
 use Modules\PaymentPlan\Models\PaymentPlanInstallment;
 use Modules\PaymentPlan\Policies\PaymentPlanInstallmentPolicy;
 use Modules\PaymentPlan\Policies\PaymentPlanPolicy;
 use Modules\PaymentPlan\Support\PaymentPlanSettingsSchema;
+
 class PaymentPlanServiceProvider extends ServiceProvider
 {
     public function register(): void

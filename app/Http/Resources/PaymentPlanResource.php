@@ -9,6 +9,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
 use Modules\PaymentPlan\Contracts\Host\CustomerReader;
 use Modules\PaymentPlan\Contracts\Host\InvoiceReader;
 use Modules\PaymentPlan\Models\PaymentPlan;
+use Modules\PaymentPlan\Models\PaymentPlanCharge;
 use Modules\PaymentPlan\Services\PaymentPlanActionService;
 use Modules\PaymentPlan\Services\PaymentPlanBalanceService;
 use Modules\PaymentPlan\Services\PaymentPlanChargeService;
@@ -151,7 +152,7 @@ class PaymentPlanResource extends JsonResource
     }
 
     /**
-     * @param  array{charge:\Modules\PaymentPlan\Models\PaymentPlanCharge, invoice:array<string, mixed>, paid_amount:int, outstanding_amount:int, is_pending_draft:bool}  $charge
+     * @param  array{charge:PaymentPlanCharge, invoice:array<string, mixed>, paid_amount:int, outstanding_amount:int, is_pending_draft:bool}  $charge
      * @return array<string, mixed>
      */
     private function serializeCharge(array $charge): array

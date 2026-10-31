@@ -13,8 +13,10 @@ host regression, and GitHub promotion/release rehearsal.
 current status is defined by the dashboard below and the dedicated test report;
 older branch names and test counts are historical, not current requirements.
 No commit, merge, push, or release is part of this documentation update.
-**Latest verification (October 7, 2026):** PaymentPlan suite: 124 tests, 592
-assertions passed; Pint and the module Vite build passed.
+**Latest verification (November 1, 2026):** PaymentPlan suite: 126 tests, 594
+assertions passed on the local host and clean upstream `3.x` (`c8d10f76`, SDK
+3.6.0); scoped Pint, PHP syntax, Composer metadata, and workflow YAML checks
+passed. The frontend is unchanged; its last build passed on October 7, 2026.
 **Test report:** `Modules/PaymentPlan/dev-docs/PAYMENT-PLAN-TEST-REPORT.md`
 **Pending/deferred index:** `Modules/PaymentPlan/dev-docs/PAYMENT-PLAN-PENDING-DEFERRED-REFERENCE.md`
 **Drop-in migration:** Started on September 24, 2026. The migration is documented in `DROP-IN-MIGRATION.md`. The module owns its compatibility contracts/adapters, pages, API, migrations, permissions, scheduler, and invoice generation. Invoice-create/detail contributions are optional on hosts that expose those extra hooks; no parent-host Payment Plan changes are required.
@@ -34,6 +36,27 @@ assertions passed; Pint and the module Vite build passed.
 - `[DEFERRED]` Dedicated customer-portal navigation/page integration until the
   host SDK exposes the required hook.
 - `[PROPOSED]` PaymentPlan localization and settings tooltips.
+
+## Host Runtime Autoload Compatibility — November 1, 2026
+
+- Moved runtime PHP classes from `src/` to `app/` to match the host's
+  `ModuleRuntimeAutoloader`; PHP namespaces remain unchanged.
+- Updated module Composer metadata, PHP syntax validation, and beta/production
+  archive inputs to use `app/`.
+- Added `tests/bootstrap.php` and configured CI to load it before test
+  discovery. Test/factory mappings no longer require the host Composer merge
+  plugin, disabled upstream on October 24, 2026.
+- Added `PaymentPlanAutoloadTest`: the runtime contract check reproduced the
+  missing `SettingsStore` failure before relocation and passes afterward.
+- Local host and clean upstream `3.x` (`c8d10f76`, SDK 3.6.0) module suites:
+  126 tests, 594 assertions passed on Windows and on the clean Linux host. The
+  upstream Composer map contains no PaymentPlan namespaces.
+- Scoped Pint, PHP syntax (95 files), strict Composer validation, workflow
+  YAML parsing, and the Git whitespace check passed.
+- The extended Windows host run was stopped after reproducing the unrelated
+  `OAuthKeysTest` file-permission failure (`0666` versus expected `0600`). The
+  unchanged OAuth key suite passes on Linux (4 tests, 12 assertions). Complete
+  host regression remains pending; no host source was changed.
 
 ## Global and Tenant Availability Controls — October 7, 2026
 

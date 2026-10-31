@@ -20,7 +20,7 @@ Run these from the InvoiceShelf repository root.
 ### 1.1 PaymentPlan module suite
 
 ```powershell
-php artisan test --compact Modules/PaymentPlan/tests
+php artisan test --compact --bootstrap Modules/PaymentPlan/tests/bootstrap.php Modules/PaymentPlan/tests
 ```
 
 **Expected:** all PaymentPlan tests pass.

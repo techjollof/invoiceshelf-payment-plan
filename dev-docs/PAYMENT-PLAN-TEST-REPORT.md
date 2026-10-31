@@ -5,7 +5,7 @@
 **Status:** `[COMPLETE]` module-focused verification
 **Pending:** `[PENDING VERIFICATION]` initialized-host browser verification and
 full host regression
-**Last verified:** October 7, 2026
+**Last verified:** November 1, 2026
 **Branch:** `feature/payment-plan-settings-hardening`
 **Implementation baseline commit:** `912b7b0`
 
@@ -20,17 +20,37 @@ to close the remaining release blockers.
 
 | Check | Result | Details |
 | --- | --- | --- |
-| PaymentPlan test suite | Passed | 124 tests, 592 assertions |
-| PHP formatting | Passed | `php vendor/bin/pint --dirty --format agent` |
-| PaymentPlan frontend build | Passed | `vite build --config Modules/PaymentPlan/vite.config.mjs` |
+| PaymentPlan test suite | Passed | 126 tests, 594 assertions on the local host and clean upstream `3.x` |
+| PHP formatting | Passed | Scoped Pint check of `app/`, the bootstrap, and autoload regression tests |
+| PHP syntax | Passed | 95 runtime, migration, factory, and test files |
+| Composer metadata and workflow YAML | Passed | Strict Composer validation and YAML parsing |
+| PaymentPlan frontend build | Previously passed | October 7, 2026; no frontend changes in the autoload fix |
 | Module package boundary | Complete | Module-owned routes, services, migrations, assets, and tests |
 | Payment source of truth | Covered | Host invoices, payments, and allocations remain authoritative |
 | Penalty lifecycle | Covered | Sent/draft status, release, delivery, idempotency, waiver, and draft-balance rules |
 
+## Host Runtime Autoload Verification — November 1, 2026
+
+The module suite passed on the local host and a clean checkout of upstream
+`3.x` at `c8d10f76` with SDK 3.6.0. The clean host's Composer map contains no
+PaymentPlan namespaces. The CI command uses the module bootstrap to load
+runtime classes and test factories before PHPUnit discovers the suite.
+Both Windows and Linux runs passed all 126 tests and 594 assertions.
+
+`PaymentPlanAutoloadTest` also checks contracts in a separate PHP process
+without Composer. That test reproduced the missing `SettingsStore` error with
+the old `src/` layout and passes with the host-compatible `app/` layout.
+
+The extended Windows host regression run was stopped after reproducing an
+unrelated failure in `tests/Feature/Accounts/OAuthKeysTest.php:47`: Windows
+reports key permissions as `0666` while the assertion expects Unix mode
+`0600`. The unchanged OAuth key suite passes on the clean Linux host (4 tests,
+12 assertions). The complete host regression suite remains pending.
+
 ## Primary Commands
 
 ```bash
-php artisan test --compact Modules/PaymentPlan/tests
+php artisan test --compact --bootstrap Modules/PaymentPlan/tests/bootstrap.php Modules/PaymentPlan/tests
 php vendor/bin/pint --dirty --format agent
 vite build --config Modules/PaymentPlan/vite.config.mjs
 ```
@@ -83,6 +103,6 @@ host environment or repository-level configuration:
 
 ## Interpretation
 
-The module-specific result is **124 passed tests and 592 assertions**. A
+The module-specific result is **126 passed tests and 594 assertions**. A
 successful module run does not certify the host application, deployment
 workflow, or browser presentation until the pending checks above are rerun.

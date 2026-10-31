@@ -23,9 +23,9 @@ use Modules\PaymentPlan\Http\Resources\PaymentPlanCollection;
 use Modules\PaymentPlan\Http\Resources\PaymentPlanInvoiceRelationshipResource;
 use Modules\PaymentPlan\Http\Resources\PaymentPlanResource;
 use Modules\PaymentPlan\Models\PaymentPlan;
-use Modules\PaymentPlan\Services\PaymentPlanService;
 use Modules\PaymentPlan\Services\PaymentPlanEligibilityService;
 use Modules\PaymentPlan\Services\PaymentPlanReconciliationService;
+use Modules\PaymentPlan\Services\PaymentPlanService;
 use Modules\PaymentPlan\Services\PaymentPlanSettingsService;
 
 class PaymentPlanController extends Controller

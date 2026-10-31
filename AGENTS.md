@@ -1245,7 +1245,7 @@ PaymentPlan/
 ├── README.md
 ├── config/
 ├── database/
-├── src/
+├── app/
 ├── resources/
 └── tests/
 ```

@@ -106,5 +106,4 @@ final class PaymentPlanEligibilityService
 
         return null;
     }
-
 }

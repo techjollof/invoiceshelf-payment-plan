@@ -11,6 +11,7 @@ use Illuminate\Routing\Controller;
 use Modules\PaymentPlan\Contracts\Host\CompanyContext;
 use Modules\PaymentPlan\Contracts\Host\InvoiceReader;
 use Modules\PaymentPlan\Models\PaymentPlan;
+use Modules\PaymentPlan\Models\PaymentPlanCharge;
 use Modules\PaymentPlan\Services\PaymentPlanBalanceService;
 use Modules\PaymentPlan\Services\PaymentPlanChargeService;
 use Modules\PaymentPlan\Services\PaymentPlanSettingsService;
@@ -169,7 +170,7 @@ final class CustomerPortalPaymentPlanController extends Controller
     }
 
     /**
-     * @param  array{charge:\Modules\PaymentPlan\Models\PaymentPlanCharge, invoice:array<string, mixed>, paid_amount:int, outstanding_amount:int, is_pending_draft:bool}  $charge
+     * @param  array{charge:PaymentPlanCharge, invoice:array<string, mixed>, paid_amount:int, outstanding_amount:int, is_pending_draft:bool}  $charge
      * @return array<string, mixed>
      */
     private function serializeCharge(array $charge, bool $allowDownloads): array

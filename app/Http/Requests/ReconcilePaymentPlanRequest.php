@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Modules\PaymentPlan\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
-use Modules\PaymentPlan\Models\PaymentPlan;
 
 class ReconcilePaymentPlanRequest extends FormRequest
 {

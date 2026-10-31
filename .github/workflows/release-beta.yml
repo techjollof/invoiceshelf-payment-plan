@@ -66,7 +66,7 @@ jobs:
             --prefix=PaymentPlan/ \
             --output="PaymentPlan-${{ steps.release.outputs.version }}-beta.${{ inputs.beta }}.zip" \
             "${{ steps.release.outputs.commit }}" \
-            -- LICENSE README.md composer.json module.json vite.config.mjs config database dist resources src
+            -- LICENSE README.md composer.json module.json vite.config.mjs app config database dist resources
 
       - name: Tag staging beta
         run: |

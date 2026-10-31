@@ -149,8 +149,7 @@ class PaymentPlanScheduleService
         CarbonImmutable $date,
         string $frequency,
         ?int $frequencyIntervalDays = null,
-    ): CarbonImmutable
-    {
+    ): CarbonImmutable {
         return match ($frequency) {
             self::FREQUENCY_WEEKLY => $date->addWeek(),
             self::FREQUENCY_BIWEEKLY => $date->addWeeks(2),

@@ -43,6 +43,10 @@ delivery, and reporting in the InvoiceShelf host application.
 
 ## Installation
 
+Runtime PHP classes live in `app/`, matching InvoiceShelf's module runtime
+autoloader. Current hosts do not merge module Composer files; module loading
+does not require enabling the Composer merge plugin.
+
 From the InvoiceShelf application root:
 
 ```bash
@@ -88,9 +92,12 @@ InvoiceShelf `manage module settings` ability.
 
 ```bash
 vendor/bin/pint --dirty --format agent
-php artisan test --compact Modules/PaymentPlan/tests
+php artisan test --compact --bootstrap Modules/PaymentPlan/tests/bootstrap.php Modules/PaymentPlan/tests
 pnpm exec vite build --config Modules/PaymentPlan/vite.config.mjs
 ```
+
+The test bootstrap registers the host runtime loader before test discovery and
+loads the module's test and factory namespaces without host Composer changes.
 
 See [User Guide](docs/USER-GUIDE.md), [Settings](docs/SETTINGS.md), and
 [API Reference](docs/API.md).

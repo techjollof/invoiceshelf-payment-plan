@@ -54,7 +54,7 @@ jobs:
             --prefix=PaymentPlan/ \
             --output="PaymentPlan-${{ steps.module.outputs.version }}.zip" \
             "$GITHUB_SHA" \
-            -- LICENSE README.md composer.json module.json vite.config.mjs config database dist resources src
+            -- LICENSE README.md composer.json module.json vite.config.mjs app config database dist resources
 
       - name: Tag release
         shell: bash

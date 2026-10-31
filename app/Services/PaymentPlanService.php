@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\PaymentPlan\Services;
 
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Modules\PaymentPlan\Contracts\Host\CustomerReader;
@@ -881,7 +882,7 @@ class PaymentPlanService
     }
 
     /**
-     * @param  \Illuminate\Support\Collection<int, PaymentPlanInstallment>  $installments
+     * @param  Collection<int, PaymentPlanInstallment>  $installments
      */
     private function reduceAutomaticSchedule($installments, int $amountToReduce): void
     {
@@ -916,7 +917,7 @@ class PaymentPlanService
     }
 
     /**
-     * @param  \Illuminate\Support\Collection<int, PaymentPlanInstallment>  $installments
+     * @param  Collection<int, PaymentPlanInstallment>  $installments
      * @param  list<array{id:int, amount:int}>  $revisedInstallments
      */
     private function applyManualReconciledSchedule(

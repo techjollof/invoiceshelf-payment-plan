@@ -9,7 +9,7 @@
     },
     "autoload": {
         "psr-4": {
-            "Modules\\PaymentPlan\\": "src/"
+            "Modules\\PaymentPlan\\": "app/"
         }
     },
     "autoload-dev": {

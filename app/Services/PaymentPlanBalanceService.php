@@ -59,8 +59,7 @@ class PaymentPlanBalanceService
     public function getInstallmentStatuses(
         PaymentPlan $plan,
         ?Authenticatable $user = null,
-    ): array
-    {
+    ): array {
         $installments = $plan->installments()->orderBy('installment_number')->get();
         $settings = $this->settings ?? app(PaymentPlanSettingsService::class);
         $paymentReader = $this->payments ?? app(PaymentReader::class);
@@ -153,8 +152,7 @@ class PaymentPlanBalanceService
     public function getInstallmentStatus(
         PaymentPlanInstallment $installment,
         ?Authenticatable $user = null,
-    ): array
-    {
+    ): array {
         $plan = $installment->paymentPlan;
 
         if ($plan === null) {

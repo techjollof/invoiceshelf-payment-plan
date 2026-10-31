@@ -275,8 +275,7 @@ final class UpdatePaymentPlanSettingsRequest extends FormRequest
         string $field,
         array $allowed,
         array $required,
-    ): void
-    {
+    ): void {
         $value = (string) $this->input($field, '');
         preg_match_all('/\{[A-Z_]+\}/', $value, $matches);
 

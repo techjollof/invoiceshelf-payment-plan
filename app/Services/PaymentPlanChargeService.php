@@ -288,8 +288,7 @@ final class PaymentPlanChargeService
         PaymentPlan $plan,
         PaymentPlanInstallment $installment,
         int $outstandingAmount,
-    ): int
-    {
+    ): int {
         if ($installment->amount < 1 || $installment->principal_amount < 1) {
             return max(0, $outstandingAmount);
         }

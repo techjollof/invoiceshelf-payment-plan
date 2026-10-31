@@ -42,6 +42,11 @@ It performs the following checks:
 - Payment Plan frontend asset compilation with the host's Vite toolchain.
 - The Payment Plan test suite against the official host.
 
+Runtime classes use the host's `app/` module layout. Tests run with
+`--bootstrap Modules/PaymentPlan/tests/bootstrap.php` so module classes and
+factories are available before PHPUnit discovers tests, even when the host
+does not merge module Composer files.
+
 The required promotion checks are:
 
 - `Module validation`
@@ -95,7 +100,7 @@ archive.
 
 The archive contains the runtime files required by InvoiceShelf:
 
-- `config/`, `database/`, `dist/`, `resources/`, and `src/`
+- `app/`, `config/`, `database/`, `dist/`, and `resources/`
 - `LICENSE`, `README.md`, `composer.json`, `module.json`, and `vite.config.mjs`
 
 The workflow refuses to overwrite an existing tag. Increase the version in

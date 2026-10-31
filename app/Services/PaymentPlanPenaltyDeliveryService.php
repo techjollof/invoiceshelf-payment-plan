@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Modules\PaymentPlan\Services;
 
 use App\Domains\Contacts\Models\Customer;
-use App\Domains\Sales\Models\Invoice;
 use Illuminate\Support\Facades\Log;
 use Modules\PaymentPlan\Contracts\Host\InvoiceDelivery;
 use Modules\PaymentPlan\Contracts\Host\NotificationRecipientReader;

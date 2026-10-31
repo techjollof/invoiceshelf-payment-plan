@@ -146,5 +146,4 @@ class PaymentPlanInstallmentController extends Controller
 
         return new PaymentPlanResource($plan->load('installments'));
     }
-
 }

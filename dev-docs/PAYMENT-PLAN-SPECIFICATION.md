@@ -2456,6 +2456,11 @@ Completion
 
 # 74. Final Repository Structure
 
+Runtime PHP classes must live in `app/`, matching the host's
+`ModuleRuntimeAutoloader`. InvoiceShelf no longer merges module Composer files
+into its autoloader. Module tests use `tests/bootstrap.php` to register the
+runtime loader before discovery and add test/factory namespace mappings.
+
 The module conceptually becomes:
 
 ```text
@@ -2473,7 +2478,7 @@ PaymentPlan/
 │       ├── xxxx_create_payment_plans_table.php
 │       └── xxxx_create_payment_plan_installments_table.php
 │
-├── src/
+├── app/
 │   ├── PaymentPlanServiceProvider.php
 │   │
 │   ├── Contracts/
