@@ -1,16 +1,16 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import type { InvoiceDetailContext } from '../host'
+import { invoiceFromEntityRecord, type InvoiceEntityContext } from '../host'
 import { paymentPlanApi } from '../services/api'
 import type { Invoice, PaymentPlanInvoiceRelationship } from '../types'
 import { paymentPlanAvailable } from '../runtime'
 
 const props = defineProps<{
-  context: InvoiceDetailContext
+  context: InvoiceEntityContext
 }>()
 
 const invoice = computed<Invoice | null>(() =>
-  props.context.invoice() as unknown as Invoice | null,
+  invoiceFromEntityRecord(props.context.record()) as Invoice | null,
 )
 const linkedPlans = ref<PaymentPlanInvoiceRelationship[]>([])
 const relationshipLoaded = ref(false)

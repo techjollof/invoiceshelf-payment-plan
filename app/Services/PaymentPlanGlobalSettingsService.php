@@ -4,15 +4,17 @@ declare(strict_types=1);
 
 namespace Modules\PaymentPlan\Services;
 
-use App\Platform\Operations\Models\Setting;
+use InvoiceShelf\Modules\Contracts\Host\SettingsStore;
 
 final class PaymentPlanGlobalSettingsService
 {
     private const ENABLED_KEY = 'module.payment-plan.enabled';
 
+    public function __construct(private readonly ?SettingsStore $settings = null) {}
+
     public function enabled(): bool
     {
-        $stored = Setting::getSetting(self::ENABLED_KEY);
+        $stored = $this->store()->getGlobal(self::ENABLED_KEY);
 
         return $stored === null || filter_var($stored, FILTER_VALIDATE_BOOLEAN);
     }
@@ -30,8 +32,13 @@ final class PaymentPlanGlobalSettingsService
      */
     public function update(bool $enabled): array
     {
-        Setting::setSetting(self::ENABLED_KEY, $enabled ? '1' : '0');
+        $this->store()->putGlobal(self::ENABLED_KEY, $enabled ? '1' : '0');
 
         return $this->all();
+    }
+
+    private function store(): SettingsStore
+    {
+        return $this->settings ?? app(SettingsStore::class);
     }
 }

@@ -1,17 +1,17 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import type { InvoiceActionContext } from '../host'
+import { invoiceFromEntityRecord, type InvoiceEntityContext } from '../host'
 import { paymentPlanApi } from '../services/api'
 import type { Invoice, PaymentPlanInvoiceRelationship } from '../types'
 import { paymentPlanAvailable } from '../runtime'
 
 const props = defineProps<{
-  context: InvoiceActionContext
+  context: InvoiceEntityContext
 }>()
 
 const linkedPlans = ref<PaymentPlanInvoiceRelationship[]>([])
 const invoice = computed<Invoice | null>(() =>
-  props.context.invoice() as unknown as Invoice | null,
+  invoiceFromEntityRecord(props.context.record()) as Invoice | null,
 )
 const linkedPlan = computed<PaymentPlanInvoiceRelationship | null>(() => linkedPlans.value[0] ?? null)
 const canCreate = computed<boolean>(() => {

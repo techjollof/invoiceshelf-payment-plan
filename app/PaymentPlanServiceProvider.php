@@ -18,7 +18,7 @@ use Modules\PaymentPlan\Contracts\Host\InvoiceDelivery;
 use Modules\PaymentPlan\Contracts\Host\InvoiceReader;
 use Modules\PaymentPlan\Contracts\Host\NotificationRecipientReader;
 use Modules\PaymentPlan\Contracts\Host\PaymentReader;
-use Modules\PaymentPlan\Contracts\Host\SettingsStore;
+use Modules\PaymentPlan\Contracts\Host\BulkSettingsReader;
 use Modules\PaymentPlan\Infrastructure\Host\CompanyContextAdapter;
 use Modules\PaymentPlan\Infrastructure\Host\CustomerReaderAdapter;
 use Modules\PaymentPlan\Infrastructure\Host\InvoiceCreatorAdapter;
@@ -61,7 +61,7 @@ class PaymentPlanServiceProvider extends ServiceProvider
             InvoiceDeliveryAdapter::class,
         );
         $this->app->bind(
-            SettingsStore::class,
+            BulkSettingsReader::class,
             SettingsStoreAdapter::class,
         );
         $this->app->bind(

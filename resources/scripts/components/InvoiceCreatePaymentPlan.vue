@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, watch } from 'vue'
-import type { InvoiceCreateContext } from '../host'
+import { invoiceCurrencyFromCode, type InvoiceFormContext } from '../host'
 import {
   calculateFirstDueDate,
   invoiceCreatePaymentPlanState,
@@ -21,7 +21,7 @@ import {
 } from '../utils/money'
 
 const props = defineProps<{
-  context: InvoiceCreateContext
+  context: InvoiceFormContext
   showToggle?: boolean
 }>()
 
@@ -59,7 +59,7 @@ const maximumInstallmentCount = computed(
   () => paymentPlanSettings()?.maximum_installment_count ?? 36,
 )
 const currency = computed<InvoiceCurrency | null>(() =>
-  props.context.currency() as InvoiceCurrency | null,
+  invoiceCurrencyFromCode(props.context.currencyCode()),
 )
 const minimumDownPayment = computed(() => {
   const settings = paymentPlanSettings()
@@ -96,7 +96,7 @@ const canCreate = computed<boolean>(() =>
   && paymentPlanSettings()?.show_create_payment_plan_on_invoice_create === true,
 )
 
-const invoiceTotal = computed<number>(() => Math.max(0, Math.round(props.context.total())))
+const invoiceTotal = computed<number>(() => Math.max(0, Math.round(props.context.total() ?? 0)))
 const downPaymentAmount = computed<number>(() =>
   Math.min(
     invoiceTotal.value,

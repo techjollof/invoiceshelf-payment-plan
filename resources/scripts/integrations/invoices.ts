@@ -10,8 +10,11 @@ import {
   paymentPlanSettings,
   paymentPlanRouter,
 } from '../runtime'
-import type { InvoiceCreateContext, PaymentPlanExtensionApi } from '../host'
-import type { InvoiceCurrency } from '../types'
+import {
+  invoiceCurrencyFromCode,
+  type InvoiceFormContext,
+  type PaymentPlanExtensionApi,
+} from '../host'
 import { toPaymentPlanMinorUnits } from '../utils/money'
 
 export function registerPaymentPlanInvoiceExtensions(
@@ -26,127 +29,110 @@ export function registerPaymentPlanInvoiceExtensions(
     visible: paymentPlanAvailable,
   })
 
-  extensions.registerInvoiceAction?.({
+  extensions.registerEntityAction('invoice', 'list', {
     id: 'payment-plan.invoice-action',
     priority: 80,
     component: InvoicePaymentPlanAction,
   })
 
-  extensions.registerInvoiceDetailAction?.({
+  extensions.registerEntityAction('invoice', 'detail', {
     id: 'payment-plan.invoice-detail-action',
     priority: 80,
     component: InvoiceDetailPaymentPlanAction,
   })
 
-  extensions.registerInvoiceCreateAction?.({
+  extensions.registerEntityAction('invoice', 'form', {
     id: 'payment-plan.invoice-create-action',
     priority: 80,
     component: InvoiceCreatePaymentPlanAction,
   })
 
-  if (extensions.registerInvoiceCreateSection) {
-    extensions.registerInvoiceCreateSection({
-      id: 'payment-plan.invoice-create',
-      priority: 80,
-      component: InvoiceCreatePaymentPlan,
-      props: {
-        showToggle: !extensions.registerInvoiceCreateAction,
-      },
-    })
-  }
+  extensions.registerEntityFormSection('invoice', {
+    id: 'payment-plan.invoice-create',
+    priority: 80,
+    component: InvoiceCreatePaymentPlan,
+    props: { showToggle: false },
+  })
 
-  if (extensions.registerInvoiceCreateSaveHook) {
-    extensions.registerInvoiceCreateSaveHook({
-      id: 'payment-plan.invoice-create-save',
-      priority: 80,
-      async handle(savedInvoice, context): Promise<boolean> {
-        if (
-          !invoiceCreatePaymentPlanState.enabled
-          || context.isEdit()
-          || context.isRecurring()
-          || !context.can('payment-plan:create')
-          || !paymentPlanAvailable()
-          || paymentPlanSettings()?.show_create_payment_plan_on_invoice_create !== true
-        ) {
-          return false
-        }
+  extensions.registerEntitySaveHook('invoice', {
+    id: 'payment-plan.invoice-create-save',
+    priority: 80,
+    async handle(savedInvoice, context): Promise<boolean> {
+      if (
+        !invoiceCreatePaymentPlanState.enabled
+        || context.isEdit()
+        || context.isRecurring()
+        || !context.can('payment-plan:create')
+        || !paymentPlanAvailable()
+        || paymentPlanSettings()?.show_create_payment_plan_on_invoice_create !== true
+      ) {
+        return false
+      }
 
-        try {
-          const plan = await paymentPlanApi.create({
-            original_invoice_id: savedInvoice.id,
-            down_payment_amount: Math.min(
-              context.total(),
-              toPaymentPlanMinorUnits(
-                invoiceCreatePaymentPlanState.downPaymentAmount,
-                invoiceCreateCurrency(context),
-              ),
+      const currency = invoiceCurrencyFromCode(context.currencyCode())
+      const invoiceTotal = context.total() ?? 0
+
+      try {
+        const plan = await paymentPlanApi.create({
+          original_invoice_id: savedInvoice.id,
+          down_payment_amount: Math.min(
+            invoiceTotal,
+            toPaymentPlanMinorUnits(
+              invoiceCreatePaymentPlanState.downPaymentAmount,
+              currency,
             ),
-            interest_type: invoiceCreatePaymentPlanState.interestType,
-            interest_rate: invoiceCreatePaymentPlanState.interestType === 'percentage'
-              ? Math.round(parsePercentage(invoiceCreatePaymentPlanState.interestRate) * 100)
-              : 0,
-            interest_amount: invoiceCreatePaymentPlanState.interestType === 'fixed'
-              ? toPaymentPlanMinorUnits(
-                invoiceCreatePaymentPlanState.interestAmount,
-                invoiceCreateCurrency(context),
-              )
-              : 0,
-            schedule_type: invoiceCreatePaymentPlanState.scheduleType,
-            invoice_generation_mode: invoiceCreatePaymentPlanState.invoiceGenerationMode,
-            installment_count: Math.max(
+          ),
+          interest_type: invoiceCreatePaymentPlanState.interestType,
+          interest_rate: invoiceCreatePaymentPlanState.interestType === 'percentage'
+            ? Math.round(parsePercentage(invoiceCreatePaymentPlanState.interestRate) * 100)
+            : 0,
+          interest_amount: invoiceCreatePaymentPlanState.interestType === 'fixed'
+            ? toPaymentPlanMinorUnits(invoiceCreatePaymentPlanState.interestAmount, currency)
+            : 0,
+          schedule_type: invoiceCreatePaymentPlanState.scheduleType,
+          invoice_generation_mode: invoiceCreatePaymentPlanState.invoiceGenerationMode,
+          installment_count: Math.max(
+            1,
+            Math.trunc(Number(invoiceCreatePaymentPlanState.installmentCount) || 1),
+          ),
+          frequency: invoiceCreatePaymentPlanState.frequency,
+          frequency_interval_days: invoiceCreatePaymentPlanState.frequency === 'days'
+            ? Math.max(
               1,
-              Math.trunc(Number(invoiceCreatePaymentPlanState.installmentCount) || 1),
-            ),
-            frequency: invoiceCreatePaymentPlanState.frequency,
-            frequency_interval_days: invoiceCreatePaymentPlanState.frequency === 'days'
-              ? Math.max(
-                1,
-                Math.trunc(Number(invoiceCreatePaymentPlanState.frequencyIntervalDays) || 1),
-              )
+              Math.trunc(Number(invoiceCreatePaymentPlanState.frequencyIntervalDays) || 1),
+            )
+            : undefined,
+          first_due_date: invoiceCreatePaymentPlanState.scheduleType === 'manual'
+            ? invoiceCreatePaymentPlanState.manualInstallments[0]?.dueDate
+              ?? invoiceCreatePaymentPlanState.firstDueDate
+            : invoiceCreatePaymentPlanState.firstDueDateTouched
+              ? invoiceCreatePaymentPlanState.firstDueDate
               : undefined,
-            first_due_date: invoiceCreatePaymentPlanState.scheduleType === 'manual'
-              ? invoiceCreatePaymentPlanState.manualInstallments[0]?.dueDate
-                ?? invoiceCreatePaymentPlanState.firstDueDate
-              : invoiceCreatePaymentPlanState.firstDueDateTouched
-                ? invoiceCreatePaymentPlanState.firstDueDate
-                : undefined,
-            installments: invoiceCreatePaymentPlanState.scheduleType === 'manual'
-              ? invoiceCreatePaymentPlanState.manualInstallments.map((installment) => ({
-                due_date: installment.dueDate,
-                amount: toPaymentPlanMinorUnits(
-                  installment.amount,
-                  invoiceCreateCurrency(context),
-                ),
-              }))
-              : undefined,
-          })
+          installments: invoiceCreatePaymentPlanState.scheduleType === 'manual'
+            ? invoiceCreatePaymentPlanState.manualInstallments.map((installment) => ({
+              due_date: installment.dueDate,
+              amount: toPaymentPlanMinorUnits(installment.amount, currency),
+            }))
+            : undefined,
+        })
 
-          await paymentPlanRouter().push(`/admin/modules/payment-plan/${plan.id}`)
-        } catch (error: unknown) {
-          extensions.notify('error', paymentPlanErrorMessage(error))
-          await paymentPlanRouter().push(`/admin/invoices/${savedInvoice.id}/view`)
-        }
+        await paymentPlanRouter().push(`/admin/modules/payment-plan/${plan.id}`)
+      } catch (error: unknown) {
+        extensions.notify('error', paymentPlanErrorMessage(error))
+        await paymentPlanRouter().push(`/admin/invoices/${savedInvoice.id}/view`)
+      }
 
-        return true
-      },
-    })
-  }
+      return true
+    },
+  })
 
-  if (extensions.registerInvoiceDetailPanel) {
-    extensions.registerInvoiceDetailPanel({
-      id: 'payment-plan.invoice-detail',
-      priority: 80,
-      component: InvoiceDetailPaymentPlans,
-      props: {
-        showCreateAction: !extensions.registerInvoiceDetailAction,
-      },
-      visible: () => paymentPlanSettings()?.show_payment_plan_panel_on_invoice_detail === true,
-    })
-  }
-}
-
-function invoiceCreateCurrency(context: InvoiceCreateContext): InvoiceCurrency | null {
-  return context.currency() as InvoiceCurrency | null
+  extensions.registerEntityPanel('invoice', {
+    id: 'payment-plan.invoice-detail',
+    priority: 80,
+    component: InvoiceDetailPaymentPlans,
+    props: { showCreateAction: false },
+    visible: () => paymentPlanSettings()?.show_payment_plan_panel_on_invoice_detail === true,
+  })
 }
 
 function parsePercentage(rate: string | number): number {

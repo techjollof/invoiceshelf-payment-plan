@@ -1,34 +1,40 @@
 import type { PaymentPlanRouter } from './runtime'
+import type { InvoiceCurrency } from './types'
 
 export interface InvoiceCreateContext {
   isEdit: () => boolean
   isRecurring: () => boolean
   can: (ability: string) => boolean
-  total: () => number
-  currency: () => unknown
-  invoiceDate?: () => string | null
-  dueDate?: () => string | null
+  total: () => number | null
+  currencyCode: () => string | null
+  date: () => string | null
+  dueDate: () => string | null
 }
 
-export interface InvoiceCreateSaveHookContribution {
-  id: string
-  priority?: number
-  visible?: () => boolean
-  handle(
-    savedInvoice: { id: number },
-    context: InvoiceCreateContext,
-  ): boolean | void | Promise<boolean | void>
+export interface InvoiceEntityRecord {
+  id: number
+  number: string | null
+  status: string | null
+  paid_status: string | null
+  type: string | null
+  customer_id: number | null
+  total: number | null
+  due_amount: number | null
+  currency_code: string | null
+  related_invoice_id: number | null
 }
 
-export interface InvoiceDetailContext {
-  invoice: () => Record<string, unknown> | null
-  can: (ability: string) => boolean
+export interface InvoiceEntityContext {
+  entity: 'invoice'
+  placement: 'list' | 'detail'
+  record: () => InvoiceEntityRecord | null
+  can: (ability: string | string[]) => boolean
+  refresh: () => void | Promise<void>
 }
 
-export interface InvoiceActionContext {
-  invoice: () => Record<string, unknown> | null
-  isDetailView: () => boolean
-  can: (ability: string) => boolean
+export interface InvoiceFormContext extends InvoiceCreateContext {
+  entity: 'invoice'
+  record: () => InvoiceEntityRecord | null
 }
 
 export interface PaymentPlanExtensionApi {
@@ -80,38 +86,31 @@ export interface PaymentPlanExtensionApi {
     ability?: string
     visible?: () => boolean
   }) => () => void
-  registerInvoiceAction?: (contribution: {
-    id: string
-    priority?: number
-    component: unknown
-    visible?: () => boolean
-    props?: Record<string, unknown>
-  }) => () => void
-  registerInvoiceDetailAction?: (contribution: {
-    id: string
-    priority?: number
-    component: unknown
-    visible?: () => boolean
-    props?: Record<string, unknown>
-  }) => () => void
-  registerInvoiceCreateAction?: (contribution: {
-    id: string
-    priority?: number
-    component: unknown
-    visible?: () => boolean
-    props?: Record<string, unknown>
-  }) => () => void
-  registerInvoiceCreateSection?: (contribution: {
-    id: string
-    priority?: number
-    component: unknown
-    props?: Record<string, unknown>
-    visible?: () => boolean
-  }) => () => void
-  registerInvoiceCreateSaveHook?: (
-    contribution: InvoiceCreateSaveHookContribution,
+  registerEntityAction: (
+    entity: 'invoice',
+    placement: 'list' | 'detail' | 'form',
+    contribution: {
+      id: string
+      priority?: number
+      component: unknown
+      visible?: () => boolean
+      props?: Record<string, unknown>
+    },
   ) => () => void
-  registerInvoiceDetailPanel?: (contribution: {
+  registerEntityFormSection: (entity: 'invoice', contribution: {
+    id: string
+    priority?: number
+    component: unknown
+    props?: Record<string, unknown>
+    visible?: () => boolean
+  }) => () => void
+  registerEntitySaveHook: (entity: 'invoice', contribution: {
+    id: string
+    priority?: number
+    visible?: () => boolean
+    handle(savedInvoice: InvoiceEntityRecord, context: InvoiceFormContext): boolean | void | Promise<boolean | void>
+  }) => () => void
+  registerEntityPanel: (entity: 'invoice', contribution: {
     id: string
     priority?: number
     component: unknown
@@ -126,4 +125,41 @@ export interface PaymentPlanExtensionApi {
     type: 'success' | 'error' | 'warning' | 'info',
     message: string,
   ): void
+}
+
+export function invoiceFromEntityRecord(record: InvoiceEntityRecord | null) {
+  if (!record) return null
+
+  return {
+    id: record.id,
+    invoice_number: record.number ?? '',
+    total: record.total ?? 0,
+    due_amount: record.due_amount ?? 0,
+    paid_status: record.paid_status ?? '',
+    type: record.type ?? '',
+    related_invoice_id: record.related_invoice_id,
+  }
+}
+
+export function invoiceCurrencyFromCode(currencyCode: string | null): InvoiceCurrency | null {
+  if (!currencyCode) return null
+
+  try {
+    const formatter = new Intl.NumberFormat(undefined, {
+      style: 'currency',
+      currency: currencyCode,
+    })
+    const parts = formatter.formatToParts(12345.6)
+    const part = (type: Intl.NumberFormatPartTypes) =>
+      parts.find((value) => value.type === type)?.value
+
+    return {
+      precision: formatter.resolvedOptions().maximumFractionDigits ?? 2,
+      symbol: part('currency') ?? currencyCode,
+      thousand_separator: part('group') ?? ',',
+      decimal_separator: part('decimal') ?? '.',
+    }
+  } catch {
+    return null
+  }
 }

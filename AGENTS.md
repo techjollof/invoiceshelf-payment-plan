@@ -636,12 +636,14 @@ Use host contracts.
 
 Host infrastructure may internally use InvoiceShelf Eloquent models.
 
-SDK 3.4 does not provide customer, invoice-read, or invoice-create contracts.
-For those missing capabilities only, PaymentPlan keeps temporary fallback
-interfaces under `Modules\PaymentPlan\Contracts\Host` and adapts them to the
-generic host contracts under `app/Platform/Modules/Contracts/Host`. The host
-must bind only the generic contracts; it must not bind or import PaymentPlan
-interfaces.
+The SDK CompanyDataReader provides company-scoped customer reads and searches,
+and invoice lookup by invoice number. Use it where its data shape and query
+semantics fit. It does not provide invoice lookup by id with row locking, invoice
+creation, invoice delivery, or bulk company settings reads. PaymentPlan uses the
+official SDK `SettingsStore` for global and individual company reads/writes and
+keeps only the module-owned `BulkSettingsReader` extension for the one-query
+settings hydration path. Host infrastructure adapts that extension to the host
+settings model; the host must not bind or import PaymentPlan interfaces.
 
 ---
 
@@ -1205,7 +1207,7 @@ The module SDK is provided through Composer.
 Current SDK:
 
 ```text
-invoiceshelf/modules 3.4.0
+invoiceshelf/modules 3.7.0
 ```
 
 Vendor code must be treated as read-only.

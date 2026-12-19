@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace Modules\PaymentPlan\Services;
 
 use Carbon\CarbonImmutable;
-use Modules\PaymentPlan\Contracts\Host\SettingsStore;
+use InvoiceShelf\Modules\Contracts\Host\SettingsStore;
+use Modules\PaymentPlan\Contracts\Host\BulkSettingsReader;
 
 final class PaymentPlanSettingsService
 {
@@ -107,6 +108,7 @@ final class PaymentPlanSettingsService
 
     public function __construct(
         private readonly SettingsStore $settings,
+        private readonly BulkSettingsReader $bulkSettings,
         private readonly ?PaymentPlanGlobalSettingsService $globalSettings = null,
     ) {}
 
@@ -115,7 +117,7 @@ final class PaymentPlanSettingsService
      */
     public function all(int $companyId): array
     {
-        $storedSettings = $this->settings->allCompany($companyId);
+        $storedSettings = $this->bulkSettings->allCompany($companyId);
         $values = [];
 
         foreach (self::DEFAULTS as $key => $default) {
@@ -271,7 +273,51 @@ final class PaymentPlanSettingsService
 
     public function get(int $companyId, string $key): mixed
     {
-        return $this->all($companyId)[$key] ?? null;
+        if (! array_key_exists($key, self::DEFAULTS)) {
+            return null;
+        }
+
+        $default = self::DEFAULTS[$key];
+
+        $value = $this->cast(
+            $default,
+            $this->settings->getCompany($companyId, self::PREFIX.$key, $default),
+        );
+
+        if ($key === 'penalty_invoice_status' && ! in_array($value, self::PENALTY_INVOICE_STATUSES, true)) {
+            return 'sent';
+        }
+
+        if ($key === 'overdue_penalty_type' && ! in_array($value, self::OVERDUE_PENALTY_TYPES, true)) {
+            return 'percentage';
+        }
+
+        if ($key === 'overdue_penalty_scope' && ! in_array($value, self::OVERDUE_PENALTY_SCOPES, true)) {
+            return 'per_installment';
+        }
+
+        if ($key === 'overdue_penalty_basis' && ! in_array($value, self::OVERDUE_PENALTY_BASES, true)) {
+            return 'installment_total';
+        }
+
+        $allowedValues = match ($key) {
+            'allowed_frequencies' => self::FREQUENCIES,
+            'allowed_schedule_modes' => self::SCHEDULE_MODES,
+            'allowed_invoice_relationship_modes' => self::INVOICE_RELATIONSHIP_MODES,
+            'allowed_parent_invoice_statuses' => self::PARENT_STATUSES,
+            'allowed_interest_types' => self::INTEREST_TYPES,
+            'notify_before_installment_due_recipients',
+            'notify_when_installment_invoice_generated_recipients' => self::NOTIFICATION_RECIPIENTS,
+            'notify_before_installment_due_channels',
+            'notify_when_installment_invoice_generated_channels' => self::NOTIFICATION_CHANNELS,
+            default => null,
+        };
+
+        if ($allowedValues !== null) {
+            return $this->allowed($value, $allowedValues);
+        }
+
+        return $value;
     }
 
     public function isEnabledForCompany(int $companyId): bool

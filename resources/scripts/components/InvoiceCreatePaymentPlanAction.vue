@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, watch } from 'vue'
-import type { InvoiceCreateContext } from '../host'
+import type { InvoiceFormContext } from '../host'
 import { invoiceCreatePaymentPlanState, paymentPlanAvailable, paymentPlanSettings } from '../runtime'
 
 const props = defineProps<{
-  context: InvoiceCreateContext
+  context: InvoiceFormContext
 }>()
 
 const canCreate = computed<boolean>(() => {

@@ -5,12 +5,17 @@ declare(strict_types=1);
 namespace Modules\PaymentPlan\Infrastructure\Host;
 
 use App\Domains\Contacts\Models\Customer;
+use InvoiceShelf\Modules\Contracts\Host\CompanyDataReader;
 use Modules\PaymentPlan\Contracts\Host\CustomerReader;
 
 final class CustomerReaderAdapter implements CustomerReader
 {
+    public function __construct(private readonly CompanyDataReader $companyData) {}
+
     public function getCustomer(int $companyId, int $customerId): ?array
     {
+        // The SDK detail reader also calculates invoice totals and counts;
+        // PaymentPlan only needs these fields and reads them for each plan.
         $customer = Customer::query()
             ->where('company_id', $companyId)
             ->whereKey($customerId)
@@ -38,21 +43,22 @@ final class CustomerReaderAdapter implements CustomerReader
             return [];
         }
 
-        return Customer::query()
-            ->where('company_id', $companyId)
-            ->where(function ($builder) use ($terms): void {
-                foreach ($terms as $term) {
-                    $needle = "%{$term}%";
-                    $builder->where(function ($termQuery) use ($needle): void {
-                        $termQuery
-                            ->where('name', 'like', $needle)
-                            ->orWhere('contact_name', 'like', $needle)
-                            ->orWhere('company_name', 'like', $needle);
-                    });
-                }
-            })
-            ->pluck('id')
-            ->map(fn ($id): int => (int) $id)
-            ->all();
+        $matchingIds = null;
+
+        foreach ($terms as $term) {
+            $termIds = array_map(
+                static fn (array $customer): int => (int) $customer['id'],
+                $this->companyData->searchCustomers($companyId, $term, 1000),
+            );
+            $matchingIds = $matchingIds === null
+                ? $termIds
+                : array_values(array_intersect($matchingIds, $termIds));
+
+            if ($matchingIds === []) {
+                return [];
+            }
+        }
+
+        return $matchingIds ?? [];
     }
 }

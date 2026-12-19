@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace Modules\PaymentPlan\Tests\Unit;
 
 use Carbon\CarbonImmutable;
-use Modules\PaymentPlan\Contracts\Host\SettingsStore;
+use InvoiceShelf\Modules\Contracts\Host\SettingsStore;
+use Modules\PaymentPlan\Contracts\Host\BulkSettingsReader;
 use Modules\PaymentPlan\Services\PaymentPlanSettingsService;
 use PHPUnit\Framework\TestCase;
 
@@ -20,7 +21,7 @@ class PaymentPlanSettingsServiceTest extends TestCase
         parent::setUp();
 
         $this->store = new InMemorySettingsStore;
-        $this->service = new PaymentPlanSettingsService($this->store);
+        $this->service = new PaymentPlanSettingsService($this->store, $this->store);
     }
 
     protected function tearDown(): void
@@ -200,12 +201,15 @@ class PaymentPlanSettingsServiceTest extends TestCase
     }
 }
 
-final class InMemorySettingsStore implements SettingsStore
+final class InMemorySettingsStore implements SettingsStore, BulkSettingsReader
 {
     /**
      * @var array<int, array<string, mixed>>
      */
     private array $values = [];
+
+    /** @var array<string, mixed> */
+    private array $global = [];
 
     public function allCompany(int $companyId): array
     {
@@ -220,5 +224,32 @@ final class InMemorySettingsStore implements SettingsStore
     public function putCompany(int $companyId, string $key, mixed $value): void
     {
         $this->values[$companyId][$key] = $value;
+    }
+
+    public function getGlobal(string $key, mixed $default = null): mixed
+    {
+        return $this->global[$key] ?? $default;
+    }
+
+    public function putGlobal(string $key, mixed $value): void
+    {
+        $this->global[$key] = $value;
+    }
+
+    public function deleteGlobal(string $key): void
+    {
+        unset($this->global[$key]);
+    }
+
+    public function deleteCompany(int $companyId, string $key): void
+    {
+        unset($this->values[$companyId][$key]);
+    }
+
+    public function deleteCompanyForAll(string $key): void
+    {
+        foreach ($this->values as &$companyValues) {
+            unset($companyValues[$key]);
+        }
     }
 }

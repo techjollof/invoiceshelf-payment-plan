@@ -20,7 +20,7 @@ class PaymentPlanAutoloadTest extends TestCase
             App\Platform\Modules\Runtime\ModuleRuntimeAutoloader::register('PaymentPlan', $argv[1].'/Modules');
 
             foreach ([
-                Modules\PaymentPlan\Contracts\Host\SettingsStore::class,
+                Modules\PaymentPlan\Contracts\Host\BulkSettingsReader::class,
                 Modules\PaymentPlan\Contracts\Host\InvoiceReader::class,
                 Modules\PaymentPlan\Contracts\Host\InvoiceCreator::class,
             ] as $contract) {

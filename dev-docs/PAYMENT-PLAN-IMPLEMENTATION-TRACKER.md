@@ -3,7 +3,7 @@
 ## Implementation Tracking Document
 
 **Repository:** `techjollof/InvoiceShelf`
-**Current Module Branch:** `feature/payment-plan-settings-hardening`
+**Current Module Branch:** `feature/installment-payment-plan`
 **Implementation Baseline Commit:** `912b7b0`
 **Architecture:** Payment Plan scheduling layer + real InvoiceShelf invoices
 **Status:** `[COMPLETE]` standalone module implementation and focused
@@ -13,13 +13,30 @@ host regression, and GitHub promotion/release rehearsal.
 current status is defined by the dashboard below and the dedicated test report;
 older branch names and test counts are historical, not current requirements.
 No commit, merge, push, or release is part of this documentation update.
-**Latest verification (November 1, 2026):** PaymentPlan suite: 126 tests, 594
-assertions passed on the local host and clean upstream `3.x` (`c8d10f76`, SDK
-3.6.0); scoped Pint, PHP syntax, Composer metadata, and workflow YAML checks
-passed. The frontend is unchanged; its last build passed on October 7, 2026.
+**Latest verification (December 20, 2026):** The module frontend build,
+standalone TypeScript check, PHP syntax check, scoped Pint, and Git whitespace
+check passed for the SDK 3.7 compatibility update. The PaymentPlan test command
+and even `php artisan --version` did not return output in this environment, so
+integration tests remain pending. The November 1, 2026 result below is retained
+as the last completed full suite run.
 **Test report:** `Modules/PaymentPlan/dev-docs/PAYMENT-PLAN-TEST-REPORT.md`
 **Pending/deferred index:** `Modules/PaymentPlan/dev-docs/PAYMENT-PLAN-PENDING-DEFERRED-REFERENCE.md`
 **Drop-in migration:** Started on September 24, 2026. The migration is documented in `DROP-IN-MIGRATION.md`. The module owns its compatibility contracts/adapters, pages, API, migrations, permissions, scheduler, and invoice generation. Invoice-create/detail contributions are optional on hosts that expose those extra hooks; no parent-host Payment Plan changes are required.
+
+## Module SDK 3.7 Compatibility — December 20, 2026
+
+- Raised the Composer SDK floor to 3.7 and the declared Module API floor to 1.4.
+- Replaced legacy invoice-specific UI hooks with the SDK's generic invoice
+  actions, detail panel, form section, and save hook.
+- Routed customer search through the SDK's company-scoped `CompanyDataReader`,
+  retaining the module adapter for PaymentPlan's multi-term behavior. Narrow
+  customer detail reads stay in the adapter because the SDK's detail response
+  also calculates unrelated invoice totals and counts.
+- Adopted the SDK `SettingsStore` for global settings and all individual
+  company setting reads and writes. Kept a narrow `BulkSettingsReader` adapter
+  for loading the complete PaymentPlan settings map in one database query.
+- Rebuilt `dist/init.js`. Frontend integration tests on a running host remain
+  pending because Artisan commands did not complete in the local environment.
 
 ## Current Pending and Deferred Work
 
