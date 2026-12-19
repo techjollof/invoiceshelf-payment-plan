@@ -138,6 +138,11 @@ class PaymentPlan extends Model
         return (bool) $this->requires_reconciliation_review;
     }
 
+    public function effectivePenaltyEnabled(): bool
+    {
+        return (bool) $this->overdue_penalty_enabled;
+    }
+
     protected static function newFactory(): PaymentPlanFactory
     {
         return PaymentPlanFactory::new();

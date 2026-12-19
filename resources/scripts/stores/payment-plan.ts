@@ -158,6 +158,48 @@ export function usePaymentPlanStore() {
     }
   }
 
+  async function updatePenalty(id: number, data: Record<string, unknown>) {
+    loading.value = true
+    try {
+      replacePlan(await paymentPlanApi.updatePenalty(id, data))
+    } finally {
+      loading.value = false
+    }
+  }
+
+  async function updateInstallmentPenalty(
+    paymentPlanId: number,
+    installmentId: number,
+    enabled: boolean | null,
+    reason: string,
+  ) {
+    loading.value = true
+    try {
+      replacePlan(await paymentPlanApi.updateInstallmentPenalty(paymentPlanId, installmentId, enabled, reason))
+    } finally {
+      loading.value = false
+    }
+  }
+
+  async function bulkUpdatePenalty(planIds: number[], data: Record<string, unknown>) {
+    loading.value = true
+    try {
+      const updated = await paymentPlanApi.bulkUpdatePenalty(planIds, data)
+      updated.forEach(replacePlan)
+    } finally {
+      loading.value = false
+    }
+  }
+
+  async function waiveCharge(paymentPlanId: number, chargeId: number, reason: string) {
+    loading.value = true
+    try {
+      replacePlan(await paymentPlanApi.waiveCharge(paymentPlanId, chargeId, reason))
+    } finally {
+      loading.value = false
+    }
+  }
+
   async function generateInstallmentInvoice(paymentPlanId: number, installmentId: number) {
     loading.value = true;
     error.value = null;
@@ -294,6 +336,10 @@ export function usePaymentPlanStore() {
     cancelPlan,
     deletePlan,
     fetchProgress,
+    updatePenalty,
+    updateInstallmentPenalty,
+    bulkUpdatePenalty,
+    waiveCharge,
     generateInstallmentInvoice,
     generateBatchInvoices,
     deleteInstallment,

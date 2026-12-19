@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onActivated, onMounted, ref } from 'vue'
+import { computed, onActivated, onMounted, reactive, ref } from 'vue'
 import {
   loadPaymentPlanCurrency,
   paymentPlanCurrency,
@@ -40,6 +40,29 @@ const splitInstallment = ref<PaymentPlanInstallment | null>(null)
 const splitParts = ref<Array<{ dueDate: string; amount: string }>>([])
 const scheduleActionError = ref<string | null>(null)
 const hasLoadedPlan = ref(false)
+const penaltyForm = reactive({
+  enabled: false,
+  type: 'percentage',
+  rate: 0,
+  amount: 0,
+  max_amount: 0,
+  scope: 'per_installment',
+  basis: 'installment_total',
+  grace_period_days: 0,
+})
+const penaltyTypeOptions = [
+  { id: 'percentage', label: 'Percentage' },
+  { id: 'fixed', label: 'Fixed amount' },
+  { id: 'none', label: 'None' },
+]
+const penaltyScopeOptions = [
+  { id: 'per_installment', label: 'Each installment' },
+  { id: 'remaining_balance', label: 'Remaining balance' },
+]
+const penaltyBasisOptions = [
+  { id: 'installment_total', label: 'Outstanding installment total' },
+  { id: 'principal_only', label: 'Outstanding principal' },
+]
 
 const financialProgress = computed(
   () =>
@@ -95,6 +118,7 @@ const installmentColumns = [
   { key: 'invoice_number', label: 'Invoice' },
   { key: 'invoice_reference', label: 'Reference' },
   { key: 'charges', label: 'Charges' },
+  { key: 'penalty', label: 'Penalty' },
   { key: 'actions', label: '', sortable: false, tdClass: 'text-right' },
 ]
 
@@ -184,6 +208,7 @@ function resetScheduleDialogs(): void {
 
 async function loadPlan(): Promise<void> {
   await store.fetchPlan(planId.value)
+  if (store.currentPlan?.penalty_settings) Object.assign(penaltyForm, store.currentPlan.penalty_settings)
   await store.fetchProgress(planId.value)
   hasLoadedPlan.value = true
   selectedInstallmentIds.value = []
@@ -200,6 +225,37 @@ async function handleCancel(): Promise<void> {
 
   await store.cancelPlan(planId.value)
   await loadPlan()
+}
+
+async function togglePlanPenalty(): Promise<void> {
+  if (!plan.value?.penalty_settings.company_enabled) return
+
+  const reason = window.prompt('Reason for changing plan penalty settings:')
+  if (!reason?.trim()) return
+  await store.updatePenalty(planId.value, { ...penaltyForm, enabled: !plan.value.penalty_settings.enabled, reason })
+}
+
+async function toggleInstallmentPenalty(installment: PaymentPlanInstallment): Promise<void> {
+  if (!plan.value?.penalty_settings.company_enabled) return
+
+  const next = installment.penalty_override === null
+    ? !installment.penalty_enabled
+    : null
+  const reason = window.prompt('Reason for changing installment penalty settings:')
+  if (!reason?.trim()) return
+  await store.updateInstallmentPenalty(planId.value, installment.id, next, reason)
+}
+
+async function savePenaltySettings(): Promise<void> {
+  const reason = window.prompt('Reason for changing plan penalty settings:')
+  if (!reason?.trim()) return
+  await store.updatePenalty(planId.value, { ...penaltyForm, reason })
+}
+
+async function waiveCharge(charge: PaymentPlanCharge): Promise<void> {
+  const reason = window.prompt('Reason for waiving this pending penalty:')
+  if (!reason?.trim()) return
+  await store.waiveCharge(planId.value, charge.id, reason)
 }
 
 async function handleDelete(): Promise<void> {
@@ -471,6 +527,55 @@ onActivated(() => {
             </div>
           </BaseCard>
 
+          <BaseCard v-if="plan.penalty_settings?.company_enabled">
+            <template #header>
+              <div class="flex items-center justify-between gap-3">
+                <h2 class="text-base font-semibold text-heading">Overdue penalties</h2>
+                <BaseButton
+                  size="sm"
+                  :variant="plan.penalty_settings.enabled ? 'danger' : 'primary'"
+                  :disabled="loading"
+                  @click="togglePlanPenalty"
+                >
+                  {{ plan.penalty_settings.enabled ? 'Turn off for plan' : 'Turn on for plan' }}
+                </BaseButton>
+              </div>
+            </template>
+            <p class="text-sm text-body">
+              Installments inherit this plan setting unless they have an individual override.
+              Existing overdue unpaid installments are eligible on the next service run.
+            </p>
+            <p class="mt-2 text-xs text-muted">
+              {{ plan.penalty_settings.type }} · {{ plan.penalty_settings.grace_period_days }} day grace period
+            </p>
+            <div class="mt-4 grid grid-cols-1 gap-3 md:grid-cols-3">
+              <BaseInputGroup label="Type">
+                <BaseSelectInput v-model="penaltyForm.type" :options="penaltyTypeOptions" value-prop="id" label-key="label" />
+              </BaseInputGroup>
+              <BaseInputGroup label="Rate (basis points)">
+                <BaseInput v-model="penaltyForm.rate" type="number" />
+              </BaseInputGroup>
+              <BaseInputGroup label="Fixed amount (minor units)">
+                <BaseInput v-model="penaltyForm.amount" type="number" />
+              </BaseInputGroup>
+              <BaseInputGroup label="Maximum amount (minor units)">
+                <BaseInput v-model="penaltyForm.max_amount" type="number" />
+              </BaseInputGroup>
+              <BaseInputGroup label="Scope">
+                <BaseSelectInput v-model="penaltyForm.scope" :options="penaltyScopeOptions" value-prop="id" label-key="label" />
+              </BaseInputGroup>
+              <BaseInputGroup label="Basis">
+                <BaseSelectInput v-model="penaltyForm.basis" :options="penaltyBasisOptions" value-prop="id" label-key="label" />
+              </BaseInputGroup>
+              <BaseInputGroup label="Grace period (days)">
+                <BaseInput v-model="penaltyForm.grace_period_days" type="number" />
+              </BaseInputGroup>
+            </div>
+            <BaseButton class="mt-4" size="sm" variant="primary-outline" :disabled="loading" @click="savePenaltySettings">
+              Save penalty terms
+            </BaseButton>
+          </BaseCard>
+
           <BaseCard>
             <template #header>
               <h2 class="text-base font-semibold text-heading">Progress</h2>
@@ -611,9 +716,34 @@ onActivated(() => {
                     <div v-if="charge.delivery_failure_message" class="text-xs text-alert-error-text">
                       Delivery failed: {{ charge.delivery_failure_message }}
                     </div>
+                    <BaseButton
+                      v-if="charge.is_pending_draft"
+                      size="sm"
+                      variant="danger"
+                      class="mt-1"
+                      :disabled="loading"
+                      @click="waiveCharge(charge)"
+                    >
+                      Waive
+                    </BaseButton>
                   </div>
                 </div>
                 <span v-else class="text-muted">-</span>
+              </template>
+
+              <template #cell-penalty="{ row }">
+                <BaseButton
+                  v-if="plan.penalty_settings?.company_enabled"
+                  size="sm"
+                  variant="white"
+                  :disabled="loading || row.data.financial_status === 'paid'"
+                  @click="toggleInstallmentPenalty(row.data)"
+                >
+                  {{ row.data.penalty_override === null
+                    ? (row.data.penalty_enabled ? 'On (plan)' : 'Off (plan)')
+                    : (row.data.penalty_enabled ? 'On (custom)' : 'Off (custom)') }}
+                </BaseButton>
+                <span v-else class="text-muted">Company off</span>
               </template>
 
               <template #cell-actions="{ row }">

@@ -52,6 +52,12 @@ Route::middleware(['api', 'auth:sanctum', 'company', 'bouncer'])
 
         Route::get('payment-plans/{paymentPlan}/progress', [PaymentPlanController::class, 'progress'])
             ->name('payment-plans.progress');
+        Route::put('payment-plans/{paymentPlan}/penalty', [PaymentPlanController::class, 'updatePenalty'])
+            ->name('payment-plans.penalty.update');
+        Route::put('payment-plans/penalty/bulk', [PaymentPlanController::class, 'bulkUpdatePenalty'])
+            ->name('payment-plans.penalty.bulk');
+        Route::post('payment-plans/{paymentPlan}/charges/{charge}/waive', [PaymentPlanController::class, 'waivePenalty'])
+            ->name('payment-plans.charges.waive');
 
         Route::get('payment-plans/{paymentPlan}/installments', [PaymentPlanInstallmentController::class, 'index'])
             ->name('payment-plans.installments.index');
@@ -67,6 +73,8 @@ Route::middleware(['api', 'auth:sanctum', 'company', 'bouncer'])
 
         Route::delete('payment-plans/{paymentPlan}/installments/{installment}', [PaymentPlanInstallmentController::class, 'destroy'])
             ->name('payment-plans.installments.destroy');
+        Route::put('payment-plans/{paymentPlan}/installments/{installment}/penalty', [PaymentPlanInstallmentController::class, 'updatePenalty'])
+            ->name('payment-plans.installments.penalty.update');
 
         Route::post('payment-plans/{paymentPlan}/installments/{installment}/split', [PaymentPlanInstallmentController::class, 'split'])
             ->name('payment-plans.installments.split');

@@ -12,6 +12,7 @@ use Modules\PaymentPlan\Contracts\Host\InvoiceReader;
 use Modules\PaymentPlan\DTOs\PaymentPlanData;
 use Modules\PaymentPlan\Models\PaymentPlan;
 use Modules\PaymentPlan\Models\PaymentPlanActivity;
+use Modules\PaymentPlan\Models\PaymentPlanCharge;
 use Modules\PaymentPlan\Models\PaymentPlanInstallment;
 
 class PaymentPlanService
@@ -205,6 +206,134 @@ class PaymentPlanService
             $this->checkAndUpdateCompletion($plan);
 
             return $plan->fresh();
+        });
+    }
+
+    /**
+     * Update plan-level penalty settings. Installments with an explicit override retain it.
+     *
+     * @param  array<string, mixed>  $values
+     */
+    public function updatePenaltySettings(PaymentPlan $plan, array $values): PaymentPlan
+    {
+        if (! $this->settings->isEnabledForCompany((int) $plan->company_id)
+            || ! (bool) $this->settings->get((int) $plan->company_id, 'enable_overdue_penalties')) {
+            throw new \InvalidArgumentException('Overdue penalties are disabled for this company.');
+        }
+
+        return DB::transaction(function () use ($plan, $values): PaymentPlan {
+            $locked = PaymentPlan::query()
+                ->where('company_id', $plan->company_id)
+                ->whereKey($plan->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+            $fields = ['overdue_penalty_enabled' => (bool) $values['enabled']];
+            foreach ([
+                'type' => 'overdue_penalty_type',
+                'rate' => 'overdue_penalty_rate',
+                'amount' => 'overdue_penalty_amount',
+                'max_amount' => 'overdue_penalty_max_amount',
+                'scope' => 'overdue_penalty_scope',
+                'basis' => 'overdue_penalty_basis',
+                'grace_period_days' => 'overdue_grace_period_days',
+            ] as $input => $field) {
+                if (array_key_exists($input, $values)) {
+                    $fields[$field] = $values[$input];
+                }
+            }
+            $locked->fill($fields)->save();
+            $this->recordActivity($locked, 'penalty_settings_updated', [
+                'enabled' => (bool) $locked->overdue_penalty_enabled,
+                'installments_inheriting' => $locked->installments()->whereNull('overdue_penalty_enabled')->count(),
+                'reason' => (string) $values['reason'],
+            ]);
+
+            return $locked->fresh('installments');
+        });
+    }
+
+    public function updateInstallmentPenalty(
+        PaymentPlan $plan,
+        PaymentPlanInstallment $installment,
+        ?bool $enabled,
+        string $reason,
+    ): PaymentPlan {
+        if (! $this->settings->isEnabledForCompany((int) $plan->company_id)
+            || ! (bool) $this->settings->get((int) $plan->company_id, 'enable_overdue_penalties')) {
+            throw new \InvalidArgumentException('Overdue penalties are disabled for this company.');
+        }
+
+        return DB::transaction(function () use ($plan, $installment, $enabled, $reason): PaymentPlan {
+            $lockedPlan = PaymentPlan::query()
+                ->where('company_id', $plan->company_id)
+                ->whereKey($plan->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+            $lockedInstallment = $lockedPlan->installments()
+                ->whereKey($installment->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+            $lockedInstallment->overdue_penalty_enabled = $enabled;
+            $lockedInstallment->save();
+            $this->recordActivity($lockedPlan, 'installment_penalty_override_updated', [
+                'installment_id' => (int) $lockedInstallment->id,
+                'enabled' => $enabled,
+                'inherits_plan' => $enabled === null,
+                'reason' => $reason,
+            ]);
+
+            return $lockedPlan->fresh('installments');
+        });
+    }
+
+    /**
+     * @param  list<int>  $planIds
+     * @param  array<string, mixed>  $values
+     * @return list<PaymentPlan>
+     */
+    public function bulkUpdatePenaltySettings(array $planIds, array $values): array
+    {
+        return DB::transaction(function () use ($planIds, $values): array {
+            $plans = PaymentPlan::query()
+                ->where('company_id', request()->header('company'))
+                ->whereIn('id', $planIds)
+                ->whereIn('status', [PaymentPlan::STATUS_DRAFT, PaymentPlan::STATUS_ACTIVE])
+                ->lockForUpdate()
+                ->get();
+            if ($plans->count() !== count(array_unique($planIds))) {
+                throw new \InvalidArgumentException('One or more selected payment plans are unavailable.');
+            }
+
+            return $plans->map(fn (PaymentPlan $plan): PaymentPlan => $this->updatePenaltySettings($plan, $values))
+                ->all();
+        });
+    }
+
+    public function waivePenaltyCharge(PaymentPlan $plan, PaymentPlanCharge $charge, string $reason): PaymentPlan
+    {
+        return DB::transaction(function () use ($plan, $charge, $reason): PaymentPlan {
+            $locked = $plan->charges()
+                ->whereKey($charge->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+            if ($locked->waived_at !== null) {
+                return $plan->fresh('installments');
+            }
+            if ($locked->released_at !== null) {
+                throw new \InvalidArgumentException('Only unreleased penalty drafts can be waived.');
+            }
+
+            $locked->update([
+                'waived_at' => now(),
+                'waived_by' => auth()->id(),
+                'waiver_reason' => $reason,
+            ]);
+            $this->recordActivity($plan, 'overdue_penalty_waived', [
+                'charge_id' => (int) $locked->id,
+                'reason' => $reason,
+            ]);
+
+            return $plan->fresh('installments');
         });
     }
 

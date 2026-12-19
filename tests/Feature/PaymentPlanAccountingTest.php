@@ -20,6 +20,7 @@ use Laravel\Sanctum\Sanctum;
 use Modules\PaymentPlan\Jobs\DeliverPaymentPlanPenaltyInvoice;
 use Modules\PaymentPlan\Models\PaymentPlan;
 use Modules\PaymentPlan\Models\PaymentPlanCharge;
+use Modules\PaymentPlan\Models\PaymentPlanActivity;
 use Modules\PaymentPlan\PaymentPlanServiceProvider;
 use Modules\PaymentPlan\Services\PaymentPlanBalanceService;
 use Modules\PaymentPlan\Services\PaymentPlanChargeService;
@@ -100,6 +101,88 @@ final class PaymentPlanAccountingTest extends TestCase
         $this->assertSame(1186122, (int) $plan->installments()->sum('principal_amount'));
         $this->assertSame(118612, (int) $plan->installments()->sum('interest_amount'));
         $this->assertSame(0, $plan->charges()->count());
+    }
+
+    public function test_plan_and_installment_penalty_overrides_are_inherited_and_audited(): void
+    {
+        $this->updateSettings([
+            'enable_overdue_penalties' => true,
+            'overdue_penalty_type' => 'percentage',
+            'overdue_penalty_percentage' => 5,
+        ]);
+        $plan = $this->createPlan($this->invoice(), ['installment_count' => 2]);
+
+        $this->withHeader('company', (string) $this->company->id)
+            ->putJson("/api/v1/payment-plans/{$plan->id}/penalty", [
+                'enabled' => true,
+                'reason' => 'Customer agreement updated',
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.penalty_settings.enabled', true);
+
+        $installment = $plan->fresh('installments')->installments->firstOrFail();
+        $this->withHeader('company', (string) $this->company->id)
+            ->putJson("/api/v1/payment-plans/{$plan->id}/installments/{$installment->id}/penalty", [
+                'enabled' => false,
+                'reason' => 'Extension granted',
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.installments.0.penalty_enabled', false)
+            ->assertJsonPath('data.installments.0.penalty_override', false);
+
+        $this->assertDatabaseHas('payment_plan_activities', [
+            'payment_plan_id' => $plan->id,
+            'action' => 'installment_penalty_override_updated',
+        ]);
+    }
+
+    public function test_paid_installment_is_not_penalized_and_explicit_override_survives_plan_changes(): void
+    {
+        $this->updateSettings([
+            'enable_overdue_penalties' => true,
+            'overdue_penalty_type' => 'fixed',
+            'overdue_penalty_amount' => 25,
+        ]);
+        $plan = $this->createPlan($this->invoice(), ['installment_count' => 2]);
+        $this->confirmPlan($plan);
+        $installments = $plan->fresh('installments')->installments;
+        $paid = $installments->firstOrFail();
+        $paid->update(['overdue_penalty_enabled' => false]);
+
+        $this->withHeader('company', (string) $this->company->id)
+            ->putJson("/api/v1/payment-plans/{$plan->id}/penalty", [
+                'enabled' => true,
+                'reason' => 'Enable plan penalties',
+            ])
+            ->assertOk();
+
+        $this->assertFalse($paid->fresh()->effectivePenaltyEnabled());
+        $this->assertTrue($installments->last()->fresh()->effectivePenaltyEnabled());
+    }
+
+    public function test_bulk_penalty_update_requires_a_reason_and_updates_selected_plans(): void
+    {
+        $this->updateSettings(['enable_overdue_penalties' => true]);
+        $first = $this->createPlan($this->invoice(), ['installment_count' => 2]);
+        $second = $this->createPlan($this->invoice(), ['installment_count' => 2]);
+
+        $this->withHeader('company', (string) $this->company->id)
+            ->putJson('/api/v1/payment-plans/penalty/bulk', [
+                'payment_plan_ids' => [$first->id, $second->id],
+                'enabled' => true,
+                'reason' => 'Portfolio policy update',
+            ])
+            ->assertOk()
+            ->assertJsonPath('message', '2 payment plans updated');
+
+        $this->assertTrue((bool) $first->fresh()->overdue_penalty_enabled);
+        $this->assertTrue((bool) $second->fresh()->overdue_penalty_enabled);
+        $this->assertSame(2,
+            PaymentPlanActivity::query()
+                ->where('action', 'penalty_settings_updated')
+                ->whereIn('payment_plan_id', [$first->id, $second->id])
+                ->count(),
+        );
     }
 
     public function test_additional_down_payment_is_separate_from_source_invoice_payments(): void

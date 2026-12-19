@@ -65,8 +65,6 @@ class PaymentPlanBalanceService
         $installments = $plan->relationLoaded('installments')
             ? $plan->installments->sortBy('installment_number')->values()
             : $plan->installments()->orderBy('installment_number')->get();
-        $settings = $this->settings ?? app(PaymentPlanSettingsService::class);
-        $companySettings = $settings->all((int) $plan->company_id);
         $paymentReader = $this->payments ?? app(PaymentReader::class);
         $invoiceIds = $installments->pluck('invoice_id')->filter()->all();
         $invoices = $preloadedInvoices === null
@@ -81,7 +79,6 @@ class PaymentPlanBalanceService
             $invoices,
             $payments,
             $plan,
-            $companySettings,
             $canMakePayment,
         ): array {
             $invoice = $installment->invoice_id === null
@@ -124,6 +121,8 @@ class PaymentPlanBalanceService
                 'paid_status' => $invoice['paid_status'] ?? null,
                 'paid_amount' => $paidAmount,
                 'penalty_paid_amount' => 0,
+                'penalty_enabled' => $installment->effectivePenaltyEnabled($plan),
+                'penalty_override' => $installment->overdue_penalty_enabled,
                 'outstanding_amount' => $outstandingAmount,
                 'financial_status' => $financialStatus,
                 'payments' => $invoiceId === null
@@ -142,7 +141,7 @@ class PaymentPlanBalanceService
                 'is_overdue' => $invoice !== null
                     && $invoice['paid_status'] !== self::PAID
                     && Carbon::parse($installment->due_date)
-                        ->addDays((int) $companySettings['overdue_grace_period_days'])
+                        ->addDays((int) $plan->overdue_grace_period_days)
                         ->isPast(),
                 'is_generated' => $installment->isInvoiceGenerated(),
             ];
@@ -170,6 +169,8 @@ class PaymentPlanBalanceService
                 'financial_status' => 'scheduled',
                 'paid_amount' => 0,
                 'penalty_paid_amount' => 0,
+                'penalty_enabled' => false,
+                'penalty_override' => $installment->overdue_penalty_enabled,
                 'outstanding_amount' => (int) $installment->amount,
                 'payments' => [],
                 'invoice_url' => null,

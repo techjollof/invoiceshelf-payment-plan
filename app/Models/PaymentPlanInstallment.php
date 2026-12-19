@@ -23,6 +23,7 @@ class PaymentPlanInstallment extends Model
         'invoice_id' => 'integer',
         'principal_amount' => 'integer',
         'interest_amount' => 'integer',
+        'overdue_penalty_enabled' => 'boolean',
         'due_date' => 'date',
     ];
 
@@ -34,6 +35,13 @@ class PaymentPlanInstallment extends Model
     public function isInvoiceGenerated(): bool
     {
         return $this->invoice_id !== null;
+    }
+
+    public function effectivePenaltyEnabled(?PaymentPlan $plan = null): bool
+    {
+        return $this->overdue_penalty_enabled === null
+            ? (bool) ($plan ?? $this->paymentPlan)?->overdue_penalty_enabled
+            : (bool) $this->overdue_penalty_enabled;
     }
 
     protected static function newFactory(): PaymentPlanInstallmentFactory

@@ -82,6 +82,19 @@ export interface PaymentPlan {
     count: number;
     amount: number;
   };
+  penalty_settings: PaymentPlanPenaltySettings;
+}
+
+export interface PaymentPlanPenaltySettings {
+  company_enabled: boolean;
+  enabled: boolean;
+  type: 'none' | 'percentage' | 'fixed';
+  rate: number;
+  amount: number;
+  max_amount: number;
+  scope: 'per_installment' | 'remaining_balance';
+  basis: 'installment_total' | 'principal_only';
+  grace_period_days: number;
 }
 
 export interface PaymentPlanCharge {
@@ -220,6 +233,8 @@ export interface PaymentPlanInstallment {
   is_overdue: boolean;
   is_generated: boolean;
   charges: PaymentPlanCharge[];
+  penalty_enabled: boolean;
+  penalty_override: boolean | null;
 }
 
 export interface PaymentPlanPaymentHistory {

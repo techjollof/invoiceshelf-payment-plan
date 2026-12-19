@@ -12,6 +12,7 @@ use Modules\PaymentPlan\Http\Requests\MergeInstallmentsRequest;
 use Modules\PaymentPlan\Http\Requests\ReconcilePaymentPlanRequest;
 use Modules\PaymentPlan\Http\Requests\RescheduleInstallmentsRequest;
 use Modules\PaymentPlan\Http\Requests\SplitInstallmentRequest;
+use Modules\PaymentPlan\Http\Requests\UpdateInstallmentPenaltyRequest;
 use Modules\PaymentPlan\Http\Resources\InstallmentResource;
 use Modules\PaymentPlan\Http\Resources\PaymentPlanResource;
 use Modules\PaymentPlan\Models\PaymentPlan;
@@ -46,6 +47,26 @@ class PaymentPlanInstallmentController extends Controller
         $plan = $this->paymentPlanService->deleteInstallment($paymentPlan, $installment);
 
         return new PaymentPlanResource($plan->load('installments'));
+    }
+
+    public function updatePenalty(
+        UpdateInstallmentPenaltyRequest $request,
+        PaymentPlan $paymentPlan,
+        PaymentPlanInstallment $installment,
+    ): PaymentPlanResource {
+        $this->authorize('update', $paymentPlan);
+        abort_if(
+            (int) $installment->payment_plan_id !== (int) $paymentPlan->id
+                || (int) $installment->company_id !== (int) $paymentPlan->company_id,
+            404,
+        );
+
+        return new PaymentPlanResource($this->paymentPlanService->updateInstallmentPenalty(
+            $paymentPlan,
+            $installment,
+            $request->validated('enabled'),
+            $request->validated('reason'),
+        ));
     }
 
     public function merge(MergeInstallmentsRequest $request, PaymentPlan $paymentPlan): PaymentPlanResource

@@ -147,6 +147,18 @@ class PaymentPlanResource extends JsonResource
                 'total' => $installmentProgress['total'],
             ],
             'pending_penalty_drafts' => $chargeService->pendingDrafts($plan),
+            'penalty_settings' => [
+                'company_enabled' => (bool) app(\Modules\PaymentPlan\Services\PaymentPlanSettingsService::class)
+                    ->get((int) $plan->company_id, 'enable_overdue_penalties'),
+                'enabled' => (bool) $plan->overdue_penalty_enabled,
+                'type' => $plan->overdue_penalty_type,
+                'rate' => (int) $plan->overdue_penalty_rate,
+                'amount' => (int) $plan->overdue_penalty_amount,
+                'max_amount' => (int) $plan->overdue_penalty_max_amount,
+                'scope' => $plan->overdue_penalty_scope,
+                'basis' => $plan->overdue_penalty_basis,
+                'grace_period_days' => (int) $plan->overdue_grace_period_days,
+            ],
             'installments' => $plan->installments->map(function ($installment) use ($installmentStatuses, $charges) {
                 $status = $installmentStatuses->get($installment->id);
                 $status['charges'] = $charges

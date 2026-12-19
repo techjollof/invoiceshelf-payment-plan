@@ -32,7 +32,7 @@ final class PaymentPlanChargeService
         if (
             ! $plan->isActive()
             || ! $this->settings->isEnabledForCompany((int) $plan->company_id)
-            || ! $plan->overdue_penalty_enabled
+            || ! (bool) $this->settings->get((int) $plan->company_id, 'enable_overdue_penalties')
             || $plan->overdue_penalty_type === PaymentPlan::OVERDUE_PENALTY_NONE
         ) {
             return [];
@@ -41,12 +41,21 @@ final class PaymentPlanChargeService
         $created = [];
         $statuses = $this->balances->getInstallmentStatuses($plan);
 
+        $eligibleStatuses = array_values(array_filter($statuses, function (array $status) use ($plan): bool {
+            $installment = $plan->installments->firstWhere('id', $status['id']);
+
+            return $installment !== null
+                && $installment->effectivePenaltyEnabled($plan)
+                && $status['is_overdue']
+                && (int) $status['outstanding_amount'] > 0;
+        }));
+
         if ($plan->overdue_penalty_scope === PaymentPlan::OVERDUE_PENALTY_REMAINING_BALANCE) {
-            if (! collect($statuses)->contains(fn (array $status): bool => $status['is_overdue'])) {
+            if ($eligibleStatuses === []) {
                 return [];
             }
 
-            $basis = $this->remainingPenaltyBasis($plan, $statuses);
+            $basis = $this->remainingPenaltyBasis($plan, $eligibleStatuses);
             $charge = $this->createPenalty(
                 $plan,
                 null,
@@ -58,11 +67,7 @@ final class PaymentPlanChargeService
             return $charge === null ? [] : [$charge];
         }
 
-        foreach ($statuses as $status) {
-            if (! $status['is_overdue'] || (int) $status['outstanding_amount'] === 0) {
-                continue;
-            }
-
+        foreach ($eligibleStatuses as $status) {
             $installment = $plan->installments->firstWhere('id', $status['id']);
             if ($installment === null) {
                 continue;

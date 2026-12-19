@@ -16,6 +16,7 @@ const search = ref('')
 const statusFilter = ref('ALL')
 const showFilters = ref(false)
 const loading = computed(() => store.loading)
+const selectedPlanIds = ref<number[]>([])
 
 const statusOptions = [
   { id: 'ALL', label: 'All statuses' },
@@ -62,6 +63,7 @@ const pagination = computed(() => ({
 }))
 
 const columns = [
+  { key: 'select', label: '', sortable: false },
   {
     key: 'reference',
     label: 'Reference',
@@ -79,6 +81,24 @@ const columns = [
     tdClass: 'text-right ps-0',
   },
 ]
+
+function toggleSelection(id: number, checked: boolean): void {
+  selectedPlanIds.value = checked
+    ? [...selectedPlanIds.value, id]
+    : selectedPlanIds.value.filter((selectedId) => selectedId !== id)
+}
+
+function isChecked(event: Event): boolean {
+  return (event.target as HTMLInputElement).checked
+}
+
+async function bulkTogglePenalty(enabled: boolean): Promise<void> {
+  if (!selectedPlanIds.value.length) return
+  const reason = window.prompt('Reason for changing penalty settings on selected plans:')
+  if (!reason?.trim()) return
+  await store.bulkUpdatePenalty(selectedPlanIds.value, { enabled, reason })
+  selectedPlanIds.value = []
+}
 
 function statusLabel(status: string): string {
   return {
@@ -160,6 +180,23 @@ onMounted(() => {
 
       <template #actions>
         <BaseButton
+          v-if="selectedPlanIds.length"
+          variant="primary-outline"
+          :disabled="loading"
+          @click="bulkTogglePenalty(true)"
+        >
+          Enable penalties ({{ selectedPlanIds.length }})
+        </BaseButton>
+        <BaseButton
+          v-if="selectedPlanIds.length"
+          variant="danger"
+          class="ms-2"
+          :disabled="loading"
+          @click="bulkTogglePenalty(false)"
+        >
+          Disable penalties
+        </BaseButton>
+        <BaseButton
           variant="primary-outline"
           @click="showFilters = !showFilters"
         >
@@ -231,6 +268,15 @@ onMounted(() => {
       :loading="loading"
       :placeholder-count="5"
     >
+      <template #cell-select="{ row }">
+        <input
+          type="checkbox"
+          :aria-label="`Select ${row.data.reference}`"
+          :checked="selectedPlanIds.includes(row.data.id)"
+          class="rounded border-control-border text-primary-600 focus:ring-primary-500"
+          @change="toggleSelection(row.data.id, isChecked($event))"
+        >
+      </template>
       <template #cell-reference="{ row }">
         <router-link
           :to="`/admin/modules/payment-plan/${row.data.id}`"

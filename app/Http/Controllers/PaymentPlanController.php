@@ -19,6 +19,10 @@ use Modules\PaymentPlan\DTOs\PaymentPlanData;
 use Modules\PaymentPlan\Http\Requests\ConfirmPaymentPlanRequest;
 use Modules\PaymentPlan\Http\Requests\StorePaymentPlanRequest;
 use Modules\PaymentPlan\Http\Requests\UpdatePaymentPlanRequest;
+use Modules\PaymentPlan\Http\Requests\UpdatePaymentPlanPenaltyRequest;
+use Modules\PaymentPlan\Http\Requests\BulkUpdatePaymentPlanPenaltyRequest;
+use Modules\PaymentPlan\Http\Requests\WaivePaymentPlanChargeRequest;
+use Modules\PaymentPlan\Models\PaymentPlanCharge;
 use Modules\PaymentPlan\Http\Resources\EligiblePaymentPlanInvoiceResource;
 use Modules\PaymentPlan\Http\Resources\PaymentPlanCollection;
 use Modules\PaymentPlan\Http\Resources\PaymentPlanInvoiceRelationshipResource;
@@ -182,6 +186,59 @@ class PaymentPlanController extends Controller
         return new PaymentPlanResource(
             $paymentPlan->load('installments')
         );
+    }
+
+    public function updatePenalty(
+        UpdatePaymentPlanPenaltyRequest $request,
+        PaymentPlan $paymentPlan,
+    ): PaymentPlanResource {
+        $this->authorize('update', $paymentPlan);
+
+        return new PaymentPlanResource($this->paymentPlanService->updatePenaltySettings(
+            $paymentPlan,
+            $request->validated(),
+        ));
+    }
+
+    public function bulkUpdatePenalty(BulkUpdatePaymentPlanPenaltyRequest $request): JsonResponse
+    {
+        $plans = PaymentPlan::query()
+            ->where('company_id', request()->header('company'))
+            ->whereIn('id', $request->validated('payment_plan_ids'))
+            ->get();
+        foreach ($plans as $plan) {
+            $this->authorize('update', $plan);
+        }
+
+        $values = $request->validated();
+        $updated = $this->paymentPlanService->bulkUpdatePenaltySettings(
+            $values['payment_plan_ids'],
+            $values,
+        );
+
+        return response()->json([
+            'message' => count($updated).' payment plans updated',
+            'data' => PaymentPlanResource::collection(collect($updated)),
+        ]);
+    }
+
+    public function waivePenalty(
+        WaivePaymentPlanChargeRequest $request,
+        PaymentPlan $paymentPlan,
+        PaymentPlanCharge $charge,
+    ): PaymentPlanResource {
+        $this->authorize('update', $paymentPlan);
+        abort_if(
+            (int) $charge->payment_plan_id !== (int) $paymentPlan->id
+                || (int) $charge->company_id !== (int) $paymentPlan->company_id,
+            404,
+        );
+
+        return new PaymentPlanResource($this->paymentPlanService->waivePenaltyCharge(
+            $paymentPlan,
+            $charge,
+            $request->validated('reason'),
+        ));
     }
 
     public function update(UpdatePaymentPlanRequest $request, PaymentPlan $paymentPlan): PaymentPlanResource

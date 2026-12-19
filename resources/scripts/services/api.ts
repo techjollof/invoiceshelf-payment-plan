@@ -129,6 +129,44 @@ export const paymentPlanApi = {
     return response.data;
   },
 
+  async updatePenalty(id: number, data: Record<string, unknown>): Promise<PaymentPlan> {
+    const client = this.client ?? paymentPlanClient()
+    const response = await client.put<{ data: PaymentPlan }>(`${BASE_PATH}/${id}/penalty`, data)
+    return response.data.data
+  },
+
+  async bulkUpdatePenalty(planIds: number[], data: Record<string, unknown>): Promise<PaymentPlan[]> {
+    const client = this.client ?? paymentPlanClient()
+    const response = await client.put<{ data: PaymentPlan[] }>('/api/v1/payment-plans/penalty/bulk', {
+      payment_plan_ids: planIds,
+      ...data,
+    })
+    return response.data.data
+  },
+
+  async waiveCharge(paymentPlanId: number, chargeId: number, reason: string): Promise<PaymentPlan> {
+    const client = this.client ?? paymentPlanClient()
+    const response = await client.post<{ data: PaymentPlan }>(
+      `${BASE_PATH}/${paymentPlanId}/charges/${chargeId}/waive`,
+      { reason },
+    )
+    return response.data.data
+  },
+
+  async updateInstallmentPenalty(
+    paymentPlanId: number,
+    installmentId: number,
+    enabled: boolean | null,
+    reason: string,
+  ): Promise<PaymentPlan> {
+    const client = this.client ?? paymentPlanClient()
+    const response = await client.put<{ data: PaymentPlan }>(
+      `${BASE_PATH}/${paymentPlanId}/installments/${installmentId}/penalty`,
+      { enabled, reason },
+    )
+    return response.data.data
+  },
+
   async listInstallments(paymentPlanId: number): Promise<PaymentPlanInstallment[]> {
     const client = this.client ?? paymentPlanClient()
     const response = await client.get<{
