@@ -21,6 +21,7 @@ export interface PaymentPlan {
   already_paid_amount: number;
   outstanding_amount: number;
   down_payment_amount: number;
+  down_payment_collected_amount: number;
   financed_amount: number;
   interest_type: 'none' | 'percentage' | 'fixed';
   interest_rate: number;

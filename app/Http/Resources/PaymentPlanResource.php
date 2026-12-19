@@ -30,8 +30,12 @@ class PaymentPlanResource extends JsonResource
         $actionService = app(PaymentPlanActionService::class);
         $user = $request->user();
         $isListResponse = $request->routeIs('payment-plans.index', 'payment-plans.by-invoice');
-        $customer = $customerReader->getCustomer($companyId, (int) $plan->customer_id);
-        $originalInvoice = $invoiceReader->getInvoice($companyId, (int) $plan->original_invoice_id);
+        $customer = $isListResponse
+            ? ($request->attributes->get('payment_plan_list_customers', [])[(int) $plan->customer_id] ?? null)
+            : $customerReader->getCustomer($companyId, (int) $plan->customer_id);
+        $originalInvoice = $isListResponse
+            ? ($request->attributes->get('payment_plan_list_invoices', [])[(int) $plan->original_invoice_id] ?? null)
+            : $invoiceReader->getInvoice($companyId, (int) $plan->original_invoice_id);
         $reconciliation = $isListResponse
             ? [
                 'requires_review' => $plan->requiresReconciliationReview(),
@@ -40,12 +44,18 @@ class PaymentPlanResource extends JsonResource
                 'current_source_due_amount' => null,
             ]
             : app(PaymentPlanReconciliationService::class)->status($plan, $originalInvoice);
-        $progress = $balanceService->calculateFinancialProgress($plan);
-        $installmentProgress = $balanceService->calculateInstallmentProgress($plan);
-        $installmentStatuses = collect($balanceService->getInstallmentStatuses($plan, $user))
+        $statuses = $balanceService->getInstallmentStatuses(
+            $plan,
+            $user,
+            $isListResponse ? $request->attributes->get('payment_plan_list_invoices', []) : null,
+            $isListResponse ? $request->attributes->get('payment_plan_list_payments', []) : null,
+        );
+        $progress = $balanceService->calculateFinancialProgress($plan, $statuses);
+        $installmentProgress = $balanceService->calculateInstallmentProgress($plan, $statuses);
+        $installmentStatuses = collect($statuses)
             ->keyBy('id');
         $chargeService = app(PaymentPlanChargeService::class);
-        $charges = collect($chargeService->charges($plan));
+        $charges = $isListResponse ? collect() : collect($chargeService->charges($plan));
         $activities = $isListResponse
             ? collect()
             : $plan->activities()
@@ -73,6 +83,7 @@ class PaymentPlanResource extends JsonResource
             'plan_principal_amount' => $plan->plan_principal_amount,
             'source_currency_id' => $plan->source_currency_id,
             'down_payment_amount' => $plan->down_payment_amount,
+            'down_payment_collected_amount' => $plan->down_payment_collected_amount,
             'financed_amount' => $plan->financed_amount,
             'interest_type' => $plan->interest_type,
             'interest_rate' => $plan->interest_rate,
@@ -110,6 +121,7 @@ class PaymentPlanResource extends JsonResource
                 $plan,
                 $user,
                 (bool) $reconciliation['requires_review'],
+                $statuses,
             ),
             'activities' => $activities,
             'payment_history' => $isListResponse

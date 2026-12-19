@@ -1803,17 +1803,18 @@ The implementation must preserve this rule:
                      │
         ┌────────────┴────────────┐
         │                         │
- Original Invoice          Installment Schedule
+ Down Payment             Financed Balance
         │                         │
-        │                  ┌──────┴──────┐
-        │                  │             │
- Down Payment        Installment 1  Installment 2 ...
-        │                  │             │
- Existing Payment      Real Invoice   Real Invoice
- System                    │             │
-                           │             │
-                      Existing Payment System
-                           │
+ Existing Payment        Installment Schedule
+ System                        │
+                         ┌──────┴──────┐
+                         │             │
+                   Installment 1  Installment 2 ...
+                         │             │
+                    Real Invoice   Real Invoice
+                         │             │
+                    Existing Payment System
+                         │
                     Payment Allocations
                            │
                     Invoice Balances
@@ -2026,3 +2027,28 @@ The recommended implementation order is:
 - ⏳ Ability synchronization requires an initialized host database with users and
   companies.
 - ⏳ Browser verification and complete database-backed plan/payment flow remain pending.
+
+## Financial and Reliability Review — December 20, 2026
+
+- ✅ Down payments are excluded from installment schedules and reduce financed
+  principal before percentage interest is calculated.
+- ✅ Source invoice payments are attributed to the outstanding down payment
+  during reconciliation, preventing the same amount from reducing principal
+  twice. Full-down-payment plans remain active until collection is recorded.
+- ✅ Company-scoped payment-plan route binding, locked cancellation and schedule
+  mutations, and locked idempotent penalty assessment were added.
+- ✅ Generated-invoice follow-up failures no longer misreport successful invoice
+  creation; batch failures are logged and return a stable message.
+- ✅ Reconciliation report GET requests no longer update plan records.
+- ✅ Deleted draft activity is retained with its plan reference after the plan
+  row is removed.
+- ✅ Penalty notifications have an explicit configurable channel setting,
+  notification text uses module translations, and a zero-day reminder targets
+  installments due today.
+- ✅ List responses avoid duplicate status reads and unbounded `limit=all`
+  responses are capped at 50 rows.
+- ✅ Accounting feature tests passed: 15 tests, 107 assertions. Payment-plan
+  creation API tests passed: 8 tests, 37 assertions. Pint passed.
+- ⏳ The full API suite still has existing module factory autoload failures in
+  tests that call `PaymentPlan::factory()`; initialized-host/browser verification
+  remains pending.

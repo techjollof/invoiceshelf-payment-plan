@@ -60,7 +60,7 @@ const interestAmount = computed(() => {
     return Math.round((financedBalance.value * parsePercentage(form.interest_rate)) / 100)
   }
 
-  return form.interest_type === 'fixed'
+  return form.interest_type === 'fixed' && financedBalance.value > 0
     ? toPaymentPlanMinorUnits(form.interest_amount, planCurrency.value)
     : 0
 })
@@ -73,10 +73,7 @@ const manualScheduleTotal = computed(() =>
 )
 const manualRemainingBalance = computed(() => financedTotal.value - manualScheduleTotal.value)
 const automaticInstallmentAmount = computed(() => {
-  const remainingCount = installmentCount.value - (downPaymentAmountMinor.value > 0 ? 1 : 0)
-  const remainingAmount = financedTotal.value - downPaymentAmountMinor.value
-
-  return remainingCount > 0 ? Math.round(remainingAmount / remainingCount) : 0
+  return installmentCount.value > 0 ? Math.round(financedTotal.value / installmentCount.value) : 0
 })
 const frequencyIntervalValid = computed(() =>
   form.frequency !== 'days'
@@ -237,23 +234,16 @@ function distributeManualInstallments(): void {
     return
   }
 
-  const initialPayment = Math.min(downPaymentAmountMinor.value, financedTotal.value)
-  const remainingCount = initialPayment > 0 ? count - 1 : count
-  const remainingAmount = financedTotal.value - initialPayment
-  const baseAmount = remainingCount > 0 ? Math.floor(remainingAmount / remainingCount) : 0
-  let allocated = initialPayment
+  const baseAmount = Math.floor(financedTotal.value / count)
+  let allocated = 0
 
   manualInstallments.value.forEach((installment, index) => {
-    const amount = index === 0 && initialPayment > 0
-      ? initialPayment
-      : index === count - 1
+    const amount = index === count - 1
         ? financedTotal.value - allocated
         : baseAmount
 
     installment.amount = fromPaymentPlanMinorUnits(amount, planCurrency.value)
-    if (!(index === 0 && initialPayment > 0)) {
-      allocated += amount
-    }
+    allocated += amount
   })
 }
 
@@ -448,7 +438,7 @@ watch(
               v-model="form.down_payment_amount"
               type="number"
               min="0"
-              :max="fromPaymentPlanMinorUnits(financedBalance, planCurrency)"
+              :max="fromPaymentPlanMinorUnits((plan?.outstanding_amount ?? 0) + (plan?.down_payment_collected_amount ?? 0), planCurrency)"
               :step="paymentPlanAmountStep(planCurrency)"
             />
           </BaseInputGroup>

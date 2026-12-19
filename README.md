@@ -7,12 +7,12 @@ one eligible invoice into a managed installment schedule.
 
 - A plan snapshots the source invoice total, already-paid amount, outstanding
   amount, customer, and currency when it is created.
-- The plan principal is the source invoice `due_amount` at that time, never the
-  original invoice total.
-- A requested down payment is the first scheduled installment. It does not
-  record a payment or reduce the source invoice balance.
-- Interest is calculated from the plan principal and included in the generated
-  installment invoice amounts.
+- The plan snapshots the source invoice `due_amount`; the down payment is
+  deducted from that amount to determine the financed principal.
+- A down payment is not an installment. Record its collection through
+  InvoiceShelf's normal payment flow against the source invoice.
+- Interest is calculated only on the post-down-payment financed principal and
+  included in the scheduled installment amounts.
 - Each generated installment is a normal InvoiceShelf invoice. Record payment
   against that invoice through the standard InvoiceShelf payment flow.
 - Overdue penalties are separate linked InvoiceShelf invoices. They are also
@@ -28,7 +28,7 @@ delivery, and reporting in the InvoiceShelf host application.
   email matching.
 - Automatic and manual schedules with weekly, biweekly, monthly, and quarterly
   frequencies.
-- Planned down payments and partial source-invoice payment support.
+- Separate down payments and partial source-invoice payment support.
 - Percentage or fixed interest, allocated across installments.
 - Child or independent generated installment invoices.
 - Manual generation, batch generation, and scheduled early generation of

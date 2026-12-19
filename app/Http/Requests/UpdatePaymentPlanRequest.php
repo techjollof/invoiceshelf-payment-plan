@@ -90,9 +90,11 @@ class UpdatePaymentPlanRequest extends FormRequest
                 (int) $paymentPlan->original_amount,
                 (int) ($invoice['currency_precision'] ?? 2),
             );
-            $totalInitialPayment = (int) $paymentPlan->already_paid_amount + $downPaymentAmount;
+            $collectedDownPayment = (int) $paymentPlan->down_payment_collected_amount;
+            $remainingDownPayment = max(0, $downPaymentAmount - $collectedDownPayment);
+            $totalInitialPayment = (int) $paymentPlan->already_paid_amount + $remainingDownPayment;
 
-            if ($downPaymentAmount > (int) $paymentPlan->outstanding_amount) {
+            if ($remainingDownPayment > (int) $paymentPlan->outstanding_amount) {
                 $validator->errors()->add('down_payment_amount', 'Additional down payment cannot exceed outstanding amount.');
             }
 
@@ -100,14 +102,15 @@ class UpdatePaymentPlanRequest extends FormRequest
                 $validator->errors()->add('down_payment_amount', 'The source payments and additional down payment are below the company minimum initial payment.');
             }
 
+            $financedAmount = max(0, (int) $paymentPlan->outstanding_amount - $remainingDownPayment);
             $interestType = $this->input('interest_type', $paymentPlan->interest_type);
             $interestRate = (int) $this->input('interest_rate', $paymentPlan->interest_rate);
-            $interestAmount = $interestType === PaymentPlan::INTEREST_PERCENTAGE
-                ? (int) round((int) $paymentPlan->plan_principal_amount * $interestRate / 10000)
+            $interestAmount = $financedAmount <= 0 ? 0 : ($interestType === PaymentPlan::INTEREST_PERCENTAGE
+                ? (int) round($financedAmount * $interestRate / 10000)
                 : ($interestType === PaymentPlan::INTEREST_FIXED
                     ? (int) $this->input('interest_amount', $paymentPlan->interest_amount)
-                    : 0);
-            $financedTotal = (int) $paymentPlan->plan_principal_amount + $interestAmount;
+                    : 0));
+            $financedTotal = $financedAmount + $interestAmount;
             $scheduleType = $this->input('schedule_type', $paymentPlan->schedule_type);
             $installmentCount = (int) $this->input('installment_count', $paymentPlan->installment_count);
             $frequency = $this->input('frequency', $paymentPlan->frequency);
@@ -123,12 +126,6 @@ class UpdatePaymentPlanRequest extends FormRequest
                     $validator->errors()->add('installments', 'Manual schedule total must equal the financed total.');
                 }
 
-                if (
-                    $downPaymentAmount > 0
-                    && (int) ($installments[0]['amount'] ?? 0) !== $downPaymentAmount
-                ) {
-                    $validator->errors()->add('installments', 'The first manual installment must equal the additional down payment.');
-                }
             }
 
             $settings = app(PaymentPlanSettingsService::class)->all((int) $this->header('company'));
@@ -152,12 +149,6 @@ class UpdatePaymentPlanRequest extends FormRequest
                 $validator->errors()->add('interest_rate', 'Interest rate exceeds the company maximum.');
             }
 
-            if ($scheduleType === PaymentPlan::SCHEDULE_AUTOMATIC
-                && $downPaymentAmount > 0) {
-                if ($downPaymentAmount < $financedTotal && $installmentCount === 1) {
-                    $validator->errors()->add('installment_count', 'A partial additional down payment requires additional installments.');
-                }
-            }
         });
     }
 }

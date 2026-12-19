@@ -164,9 +164,9 @@ class PaymentPlanApiTest extends TestCase
             ]);
 
         $this->assertEquals('draft', $response->json('data.status'));
-        $this->assertEquals(500000, $response->json('data.financed_amount'));
-        $this->assertEquals(50000, $response->json('data.interest_amount'));
-        $this->assertEquals(550000, $response->json('data.financed_total'));
+        $this->assertEquals(300000, $response->json('data.financed_amount'));
+        $this->assertEquals(30000, $response->json('data.interest_amount'));
+        $this->assertEquals(330000, $response->json('data.financed_total'));
         $this->assertSame('child', $response->json('data.invoice_generation_mode'));
 
         $plan = PaymentPlan::find($response->json('data.id'));
@@ -245,7 +245,7 @@ class PaymentPlanApiTest extends TestCase
 
         $response->assertStatus(201);
         $this->assertEquals(50000, $response->json('data.interest_amount'));
-        $this->assertEquals(550000, $response->json('data.financed_total'));
+        $this->assertEquals(350000, $response->json('data.financed_total'));
     }
 
     public function test_create_payment_plan_no_interest(): void
@@ -268,7 +268,7 @@ class PaymentPlanApiTest extends TestCase
 
         $response->assertStatus(201);
         $this->assertEquals(0, $response->json('data.interest_amount'));
-        $this->assertEquals(500000, $response->json('data.financed_total'));
+        $this->assertEquals(300000, $response->json('data.financed_total'));
     }
 
     public function test_create_payment_plan_generates_reference_from_original_invoice(): void
@@ -550,8 +550,8 @@ class PaymentPlanApiTest extends TestCase
             ]);
 
         $response->assertStatus(201);
-        $this->assertEquals(500000, $response->json('data.financed_amount'));
-        $this->assertEquals(500000, $response->json('data.financed_total'));
+        $this->assertEquals(0, $response->json('data.financed_amount'));
+        $this->assertEquals(0, $response->json('data.financed_total'));
     }
 
     public function test_create_payment_plan_exceeds_original_amount(): void

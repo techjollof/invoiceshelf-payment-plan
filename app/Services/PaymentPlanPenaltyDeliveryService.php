@@ -158,7 +158,7 @@ final class PaymentPlanPenaltyDeliveryService
         return array_values(array_unique(array_filter(
             $this->settings->get(
                 $companyId,
-                'notify_when_installment_invoice_generated_channels',
+                'penalty_invoice_notify_channels',
             ),
             fn (string $channel): bool => in_array($channel, ['email', 'in_app'], true),
         )));
@@ -171,11 +171,10 @@ final class PaymentPlanPenaltyDeliveryService
             throw new \RuntimeException('Payment Plan not found for penalty delivery.');
         }
 
-        $subject = 'Payment Plan overdue penalty invoice';
-        $body = sprintf(
-            'An overdue penalty invoice has been issued for Payment Plan %s.',
-            $plan->reference,
-        );
+        $subject = __('payment-plan::notifications.penalty.subject');
+        $body = __('payment-plan::notifications.penalty.body', [
+            'reference' => $plan->reference,
+        ]);
 
         if ($recipientType === 'customer' && $channel === 'email') {
             $this->invoiceDelivery->sendToCustomer(

@@ -83,9 +83,12 @@ For a manual schedule, include `installments` and ensure the row count matches
 }
 ```
 
-An initial/down payment is the planned first schedule row, not a recorded
-payment. When the source invoice already has payments, its already-paid amount
-is captured and the outstanding balance is financed.
+`down_payment_amount` is a separate amount and never appears as a schedule
+row. The financed principal is the source invoice outstanding balance minus
+the down payment; percentage interest is calculated on that principal. Record
+the actual down-payment collection through InvoiceShelf's normal payment flow.
+Payments already applied to the source invoice are captured separately and
+are not counted again as the plan down payment.
 
 ## Plan and installment responses
 

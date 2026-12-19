@@ -25,6 +25,25 @@ final class CustomerReaderAdapter implements CustomerReader
             return null;
         }
 
+        return $this->serialize($customer);
+    }
+
+    public function getCustomersByIds(int $companyId, array $customerIds): array
+    {
+        if ($customerIds === []) {
+            return [];
+        }
+
+        return Customer::query()
+            ->where('company_id', $companyId)
+            ->whereIn('id', array_values(array_unique(array_map('intval', $customerIds))))
+            ->get()
+            ->mapWithKeys(fn (Customer $customer): array => [(int) $customer->id => $this->serialize($customer)])
+            ->all();
+    }
+
+    private function serialize(Customer $customer): array
+    {
         return [
             'id' => (int) $customer->id,
             'company_id' => (int) $customer->company_id,

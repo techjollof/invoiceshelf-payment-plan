@@ -18,7 +18,7 @@ final class PaymentPlanActionService
         private readonly PaymentPlanChargeService $chargeService,
     ) {}
 
-    public function state(PaymentPlan $plan): string
+    public function state(PaymentPlan $plan, ?array $statuses = null): string
     {
         if ($plan->isDraft()) {
             return PaymentPlan::STATUS_DRAFT;
@@ -28,11 +28,11 @@ final class PaymentPlanActionService
             return PaymentPlan::STATUS_CANCELLED;
         }
 
-        $financialProgress = $this->balanceService->calculateFinancialProgress($plan);
+        $financialProgress = $this->balanceService->calculateFinancialProgress($plan, $statuses);
 
         if (
             $plan->isActive()
-            && $this->balanceService->checkCompletion($plan)
+            && $this->balanceService->checkCompletion($plan, $statuses)
             && $this->chargeService->outstandingCharges($plan) === []
         ) {
             return PaymentPlan::STATUS_COMPLETED;
@@ -84,9 +84,10 @@ final class PaymentPlanActionService
         PaymentPlan $plan,
         ?Authenticatable $user,
         bool $requiresReconciliationReview = false,
+        ?array $statuses = null,
     ): array {
         $canView = $user?->can('view', $plan) ?? false;
-        $state = $this->state($plan);
+        $state = $this->state($plan, $statuses);
         $hasMissingInstallmentInvoice = $plan->installments()
             ->whereNull('invoice_id')
             ->exists();

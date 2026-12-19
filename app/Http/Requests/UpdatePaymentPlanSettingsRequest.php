@@ -82,7 +82,7 @@ final class UpdatePaymentPlanSettingsRequest extends FormRequest
             'penalty_invoice_notify_company_users' => ['required', 'boolean'],
             'penalty_invoice_attach_pdf' => ['required', 'boolean'],
             'notify_before_installment_due' => ['required', 'boolean'],
-            'notify_before_installment_due_days' => ['required', 'integer', 'min:1', 'max:365'],
+            'notify_before_installment_due_days' => ['required', 'integer', 'min:0', 'max:365'],
             'notify_before_installment_due_recipients' => ['required', 'array', 'min:1'],
             'notify_before_installment_due_recipients.*' => [
                 'required',
@@ -102,6 +102,11 @@ final class UpdatePaymentPlanSettingsRequest extends FormRequest
             'notify_when_installment_invoice_generated_channels' => ['required', 'array', 'min:1'],
             'notify_when_installment_invoice_generated_channels.*' => [
                 'required',
+                Rule::in(PaymentPlanSettingsService::NOTIFICATION_CHANNELS),
+            ],
+            'penalty_invoice_notify_channels' => ['sometimes', 'array', 'min:1'],
+            'penalty_invoice_notify_channels.*' => [
+                'sometimes',
                 Rule::in(PaymentPlanSettingsService::NOTIFICATION_CHANNELS),
             ],
             'generated_invoice_template_source' => ['required', Rule::in(['parent', 'company_default'])],

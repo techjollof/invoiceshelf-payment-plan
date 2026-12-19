@@ -122,13 +122,15 @@ const hasRecordedPayment = computed(() => alreadyPaidAmount.value > 0)
 const invoiceCurrency = computed(
   () => originalInvoice.value?.currency ?? originalInvoice.value?.customer?.currency ?? null,
 )
-const financedBalance = computed(() => originalInvoice.value?.due_amount ?? 0)
+const financedBalance = computed(() =>
+  Math.max(0, (originalInvoice.value?.due_amount ?? 0) - downPaymentAmountMinor.value),
+)
 const interestAmount = computed(() => {
   if (form.interest_type === 'percentage') {
     return Math.round(financedBalance.value * Number(form.interest_rate || 0) / 100)
   }
 
-  return form.interest_type === 'fixed'
+  return form.interest_type === 'fixed' && financedBalance.value > 0
     ? toPaymentPlanMinorUnits(form.interest_amount, invoiceCurrency.value)
     : 0
 })
@@ -209,7 +211,7 @@ function validateStep2(): boolean {
 
   return alreadyPaidAmount.value + downPaymentAmount >= minimumDownPayment.value
     && downPaymentAmount >= 0
-    && downPaymentAmount <= financedBalance.value
+    && downPaymentAmount <= (originalInvoice.value?.due_amount ?? 0)
 }
 
 function validateStep3(): boolean {
@@ -234,9 +236,6 @@ function validateStep4(): boolean {
         || (Number.isInteger(Number(form.frequency_interval_days))
           && Number(form.frequency_interval_days) >= 1
           && Number(form.frequency_interval_days) <= 3650))
-      && (downPaymentAmountMinor.value === 0
-        || (downPaymentAmountMinor.value === financedTotal.value && installmentCount.value === 1)
-        || (downPaymentAmountMinor.value < financedTotal.value && installmentCount.value > 1))
   }
 
   return (
@@ -252,11 +251,6 @@ function validateStep4(): boolean {
         && toPaymentPlanMinorUnits(installment.amount, invoiceCurrency.value) > 0,
     ) &&
     manualScheduleTotal.value === financedTotal.value
-    && (downPaymentAmountMinor.value === 0
-      || toPaymentPlanMinorUnits(
-        manualInstallments.value[0]?.amount || 0,
-        invoiceCurrency.value,
-      ) === downPaymentAmountMinor.value)
   )
 }
 
@@ -372,23 +366,16 @@ function distributeManualInstallments(): void {
     return
   }
 
-  const initialPayment = downPaymentAmountMinor.value
-  const remainingCount = initialPayment > 0 ? count - 1 : count
-  const remainingAmount = financedTotal.value - initialPayment
-  const baseAmount = remainingCount > 0 ? Math.floor(remainingAmount / remainingCount) : 0
-  let allocated = initialPayment
+  const baseAmount = Math.floor(financedTotal.value / count)
+  let allocated = 0
 
   manualInstallments.value.forEach((installment, index) => {
-    const amount = index === 0 && initialPayment > 0
-      ? initialPayment
-      : index === count - 1
+    const amount = index === count - 1
         ? financedTotal.value - allocated
         : baseAmount
 
     installment.amount = fromPaymentPlanMinorUnits(amount, invoiceCurrency.value)
-    if (!(index === 0 && initialPayment > 0)) {
-      allocated += amount
-    }
+    allocated += amount
   })
 }
 
@@ -597,7 +584,7 @@ watch(
                 v-model="form.down_payment_amount"
                 type="number"
                 min="0"
-                :max="fromPaymentPlanMinorUnits(financedBalance, invoiceCurrency)"
+                :max="fromPaymentPlanMinorUnits(originalInvoice?.due_amount ?? 0, invoiceCurrency)"
                 :step="paymentPlanAmountStep(invoiceCurrency)"
               />
             </BaseInputGroup>

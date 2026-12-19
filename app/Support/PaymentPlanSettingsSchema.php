@@ -131,6 +131,7 @@ final class PaymentPlanSettingsSchema
                         self::switch('penalty_invoice_auto_email', 'Automatically notify for penalty invoices', $defaults),
                         self::switch('penalty_invoice_notify_customer', 'Notify customer about penalty invoices', $defaults),
                         self::switch('penalty_invoice_notify_company_users', 'Notify company users about penalty invoices', $defaults),
+                        self::multiSelect('penalty_invoice_notify_channels', 'Penalty invoice notification channels', $defaults, self::channelOptions()),
                         self::switch('penalty_invoice_attach_pdf', 'Attach PDF to penalty invoice email', $defaults),
                         self::select('generated_invoice_attachment', 'Generated invoice attachment', $defaults, [
                             'none' => 'No attachment',
@@ -138,7 +139,7 @@ final class PaymentPlanSettingsSchema
                         ]),
                         self::textarea('generated_invoice_notes_template', 'Generated invoice notes', $defaults, ['nullable', 'string', 'max:1000']),
                         self::switch('notify_before_installment_due', 'Notify before installment due date', $defaults),
-                        self::number('notify_before_installment_due_days', 'Days before due date', $defaults, ['required', 'integer', 'min:1', 'max:365']),
+                        self::number('notify_before_installment_due_days', 'Days before due date', $defaults, ['required', 'integer', 'min:0', 'max:365']),
                         self::multiSelect('notify_before_installment_due_recipients', 'Due-date notification recipients', $defaults, self::recipientOptions()),
                         self::multiSelect('notify_before_installment_due_channels', 'Due-date notification channels', $defaults, self::channelOptions()),
                         self::switch('notify_when_installment_invoice_generated', 'Notify when an installment invoice is generated', $defaults),

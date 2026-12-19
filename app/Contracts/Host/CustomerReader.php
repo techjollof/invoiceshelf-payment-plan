@@ -12,6 +12,11 @@ interface CustomerReader
     /** @return array<string, mixed>|null */
     public function getCustomer(int $companyId, int $customerId): ?array;
 
+    /** @param list<int> $customerIds
+     *  @return array<int, array<string, mixed>>
+     */
+    public function getCustomersByIds(int $companyId, array $customerIds): array;
+
     /** @return list<int> */
     public function searchCustomerIds(int $companyId, string $query): array;
 }

@@ -118,7 +118,21 @@ final class PaymentPlanAccountingTest extends TestCase
         $this->assertSame(300000, (int) $plan->already_paid_amount);
         $this->assertSame(100000, (int) $plan->down_payment_amount);
         $this->assertSame(700000, (int) $plan->outstanding_amount);
-        $this->assertSame(100000, (int) $plan->fresh()->installments()->firstOrFail()->amount);
+        $this->assertSame(600000, (int) $plan->plan_principal_amount);
+        $this->assertSame(200000, (int) $plan->fresh()->installments()->firstOrFail()->amount);
+    }
+
+    public function test_payment_plan_list_preserves_customer_and_source_invoice_data(): void
+    {
+        $invoice = $this->invoice();
+        $plan = $this->createPlan($invoice, ['installment_count' => 2]);
+
+        $this->withHeader('company', (string) $this->company->id)
+            ->getJson('/api/v1/payment-plans')
+            ->assertOk()
+            ->assertJsonPath('data.0.id', $plan->id)
+            ->assertJsonPath('data.0.customer.id', $this->customer->id)
+            ->assertJsonPath('data.0.original_invoice.id', $invoice->id);
     }
 
     public function test_draft_additional_down_payment_can_be_changed_without_changing_source_payment_history(): void
@@ -152,7 +166,8 @@ final class PaymentPlanAccountingTest extends TestCase
         $plan->refresh();
         $this->assertSame(300000, (int) $plan->already_paid_amount);
         $this->assertSame(200000, (int) $plan->down_payment_amount);
-        $this->assertSame(200000, (int) $plan->installments()->orderBy('installment_number')->firstOrFail()->amount);
+        $this->assertSame(500000, (int) $plan->plan_principal_amount);
+        $this->assertSame(166666, (int) $plan->installments()->orderBy('installment_number')->firstOrFail()->amount);
     }
 
     public function test_normal_invoiceshelf_payments_settle_generated_installment_invoices(): void
@@ -469,6 +484,44 @@ final class PaymentPlanAccountingTest extends TestCase
             ->assertJsonPath('data.outstanding_amount', 400000)
             ->assertJsonPath('data.financed_total', 400000)
             ->assertJsonPath('data.reconciliation.requires_review', false);
+    }
+
+    public function test_source_payment_is_applied_to_the_down_payment_before_financed_principal(): void
+    {
+        $invoice = $this->invoice();
+        $plan = $this->createPlan($invoice, [
+            'down_payment_amount' => 100000,
+            'installment_count' => 2,
+        ]);
+
+        $this->recordSourcePayment($invoice, 100000);
+
+        $this->withHeader('company', (string) $this->company->id)
+            ->postJson("/api/v1/payment-plans/{$plan->id}/reconcile")
+            ->assertOk()
+            ->assertJsonPath('data.down_payment_collected_amount', 100000)
+            ->assertJsonPath('data.plan_principal_amount', 400000)
+            ->assertJsonPath('data.financed_total', 400000);
+    }
+
+    public function test_full_down_payment_plan_completes_only_after_the_source_payment_is_recorded(): void
+    {
+        $invoice = $this->invoice();
+        $plan = $this->createPlan($invoice, [
+            'down_payment_amount' => 500000,
+            'installment_count' => 1,
+        ]);
+        $this->confirmPlan($plan);
+
+        $this->assertSame(PaymentPlan::STATUS_ACTIVE, $plan->fresh()->status);
+        $this->assertSame(0, (int) $plan->fresh()->down_payment_collected_amount);
+
+        $this->recordSourcePayment($invoice, 500000);
+        $this->withHeader('company', (string) $this->company->id)
+            ->postJson("/api/v1/payment-plans/{$plan->id}/reconcile")
+            ->assertOk()
+            ->assertJsonPath('data.status', PaymentPlan::STATUS_COMPLETED)
+            ->assertJsonPath('data.down_payment_collected_amount', 500000);
     }
 
     public function test_reconciliation_never_rewrites_a_plan_with_generated_installment_invoices(): void

@@ -26,7 +26,6 @@ class PaymentPlanScheduleService
         int $installmentCount,
         string $frequency,
         string $firstDueDate,
-        int $initialPaymentAmount = 0,
         ?int $frequencyIntervalDays = null,
     ): array {
         if ($installmentCount <= 0) {
@@ -37,32 +36,16 @@ class PaymentPlanScheduleService
             throw new \InvalidArgumentException('Financed total must be greater than 0');
         }
 
-        if ($initialPaymentAmount < 0 || $initialPaymentAmount > $financedTotal) {
-            throw new \InvalidArgumentException('Initial payment must be within the financed total');
-        }
-
-        if ($initialPaymentAmount > 0 && $installmentCount === 1 && $initialPaymentAmount !== $financedTotal) {
-            throw new \InvalidArgumentException('A partial initial payment requires additional installments');
-        }
-
-        if ($initialPaymentAmount === $financedTotal && $installmentCount !== 1) {
-            throw new \InvalidArgumentException('A full initial payment requires one installment');
-        }
-
         $this->validateFrequencyInterval($frequency, $frequencyIntervalDays);
 
-        $remainingCount = $initialPaymentAmount > 0 ? $installmentCount - 1 : $installmentCount;
-        $remainingAmount = $financedTotal - $initialPaymentAmount;
-        $baseAmount = $remainingCount > 0 ? intdiv($remainingAmount, $remainingCount) : 0;
-        $remainder = $remainingCount > 0 ? $remainingAmount % $remainingCount : 0;
+        $baseAmount = intdiv($financedTotal, $installmentCount);
+        $remainder = $financedTotal % $installmentCount;
 
         $schedule = [];
         $dueDate = CarbonImmutable::parse($firstDueDate);
 
         for ($i = 1; $i <= $installmentCount; $i++) {
-            $amount = $i === 1 && $initialPaymentAmount > 0
-                ? $initialPaymentAmount
-                : $baseAmount + ($i === $installmentCount ? $remainder : 0);
+            $amount = $baseAmount + ($i === $installmentCount ? $remainder : 0);
 
             $schedule[] = new InstallmentData(
                 companyId: 0, // Will be set by caller

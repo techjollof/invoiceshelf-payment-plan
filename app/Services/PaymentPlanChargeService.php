@@ -7,6 +7,7 @@ namespace Modules\PaymentPlan\Services;
 use App\Domains\Sales\Models\Invoice;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Database\QueryException;
 use Modules\PaymentPlan\Contracts\Host\InvoiceCreator;
 use Modules\PaymentPlan\Contracts\Host\InvoiceReader;
 use Modules\PaymentPlan\Models\PaymentPlan;
@@ -198,7 +199,8 @@ final class PaymentPlanChargeService
         string $key,
         string $description,
     ): ?PaymentPlanCharge {
-        $charge = DB::transaction(function () use (
+        try {
+            $charge = DB::transaction(function () use (
             $plan,
             $installment,
             $type,
@@ -207,8 +209,15 @@ final class PaymentPlanChargeService
             $rate,
             $key,
             $description,
-        ): ?PaymentPlanCharge {
-            if ($plan->charges()->where('idempotency_key', $key)->exists()) {
+            ): ?PaymentPlanCharge {
+            $lockedPlan = PaymentPlan::query()
+                ->where('company_id', $plan->company_id)
+                ->whereKey($plan->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $existingCharge = $lockedPlan->charges()->where('idempotency_key', $key)->first();
+            if ($existingCharge !== null) {
                 return null;
             }
 
@@ -257,7 +266,14 @@ final class PaymentPlanChargeService
                 'invoice_status' => $invoiceStatus,
                 'released_at' => $invoiceStatus === 'sent' ? now() : null,
             ]);
-        });
+            });
+        } catch (QueryException $exception) {
+            if (! $plan->charges()->where('idempotency_key', $key)->exists()) {
+                throw $exception;
+            }
+
+            return null;
+        }
 
         if ($charge !== null && $charge->invoice_status === 'sent') {
             $this->deliveries->queue($charge);

@@ -80,6 +80,7 @@ final class PaymentPlanSettingsService
         'penalty_invoice_auto_email' => false,
         'penalty_invoice_notify_customer' => true,
         'penalty_invoice_notify_company_users' => false,
+        'penalty_invoice_notify_channels' => ['email'],
         'penalty_invoice_attach_pdf' => true,
         'notify_before_installment_due' => false,
         'notify_before_installment_due_days' => 3,
@@ -161,6 +162,10 @@ final class PaymentPlanSettingsService
         );
         $values['notify_when_installment_invoice_generated_channels'] = $this->allowed(
             $values['notify_when_installment_invoice_generated_channels'],
+            self::NOTIFICATION_CHANNELS,
+        );
+        $values['penalty_invoice_notify_channels'] = $this->allowed(
+            $values['penalty_invoice_notify_channels'],
             self::NOTIFICATION_CHANNELS,
         );
 
@@ -309,7 +314,8 @@ final class PaymentPlanSettingsService
             'notify_before_installment_due_recipients',
             'notify_when_installment_invoice_generated_recipients' => self::NOTIFICATION_RECIPIENTS,
             'notify_before_installment_due_channels',
-            'notify_when_installment_invoice_generated_channels' => self::NOTIFICATION_CHANNELS,
+            'notify_when_installment_invoice_generated_channels',
+            'penalty_invoice_notify_channels' => self::NOTIFICATION_CHANNELS,
             default => null,
         };
 

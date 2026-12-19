@@ -79,6 +79,7 @@ class PaymentPlanServiceProvider extends ServiceProvider
         $this->loadMigrationsFrom(__DIR__.'/../database/migrations');
         $this->loadRoutesFrom(__DIR__.'/routes/api.php');
         $this->loadFactoriesFrom(__DIR__.'/../database/factories');
+        $this->loadTranslationsFrom(__DIR__.'/../lang', 'payment-plan');
 
         Registry::registerScript('payment-plan', __DIR__.'/../dist/init.js');
         Registry::registerSettings('payment-plan', PaymentPlanSettingsSchema::schema());

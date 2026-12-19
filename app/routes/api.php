@@ -9,7 +9,9 @@ use Modules\PaymentPlan\Http\Controllers\PaymentPlanSettingsController;
 use Modules\PaymentPlan\Models\PaymentPlan;
 use Modules\PaymentPlan\Models\PaymentPlanInstallment;
 
-Route::bind('paymentPlan', fn ($value) => PaymentPlan::query()->findOrFail($value));
+Route::bind('paymentPlan', fn ($value) => PaymentPlan::query()
+    ->where('company_id', request()->header('company'))
+    ->findOrFail($value));
 Route::bind('installment', fn ($value) => PaymentPlanInstallment::query()
     ->where('company_id', request()->header('company'))
     ->findOrFail($value));

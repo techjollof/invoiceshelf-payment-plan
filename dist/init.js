@@ -510,7 +510,7 @@ var ue = { class: "flex flex-wrap items-center justify-between gap-4" }, de = { 
 		]), B = t(() => k.value?.maximum_interest_percentage ?? 100), re = t(() => {
 			let e = k.value;
 			return e ? e.minimum_down_payment_type === "percentage" ? Math.round(T.original_amount * e.minimum_down_payment_value / 100) : Z(e.minimum_down_payment_value, W.value) : 0;
-		}), V = t(() => wt(T.installment_count)), H = t(() => Z(T.down_payment_amount, W.value)), U = t(() => Math.max(0, T.original_amount - (E.value?.due_amount ?? 0))), ie = t(() => U.value > 0), W = t(() => E.value?.currency ?? E.value?.customer?.currency ?? null), K = t(() => E.value?.due_amount ?? 0), q = t(() => T.interest_type === "percentage" ? Math.round(K.value * Number(T.interest_rate || 0) / 100) : T.interest_type === "fixed" ? Z(T.interest_amount, W.value) : 0), J = t(() => K.value + q.value), Y = t(() => O.value.reduce((e, t) => e + Z(t.amount, W.value), 0)), X = t(() => J.value - Y.value);
+		}), V = t(() => wt(T.installment_count)), H = t(() => Z(T.down_payment_amount, W.value)), U = t(() => Math.max(0, T.original_amount - (E.value?.due_amount ?? 0))), ie = t(() => U.value > 0), W = t(() => E.value?.currency ?? E.value?.customer?.currency ?? null), K = t(() => Math.max(0, (E.value?.due_amount ?? 0) - H.value)), q = t(() => T.interest_type === "percentage" ? Math.round(K.value * Number(T.interest_rate || 0) / 100) : T.interest_type === "fixed" && K.value > 0 ? Z(T.interest_amount, W.value) : 0), J = t(() => K.value + q.value), Y = t(() => O.value.reduce((e, t) => e + Z(t.amount, W.value), 0)), X = t(() => J.value - Y.value);
 		function ae(e) {
 			return `${e.invoice_number} - ${e.customer?.name || "Customer"} - ${Tt(e.due_amount, e.currency ?? e.customer?.currency)} outstanding`;
 		}
@@ -539,13 +539,13 @@ var ue = { class: "flex flex-wrap items-center justify-between gap-4" }, de = { 
 		}
 		function _t() {
 			let e = Z(T.down_payment_amount, W.value);
-			return U.value + e >= re.value && e >= 0 && e <= K.value;
+			return U.value + e >= re.value && e >= 0 && e <= (E.value?.due_amount ?? 0);
 		}
 		function vt() {
 			return z.value.includes(T.interest_type) ? T.interest_type === "percentage" ? Number(T.interest_rate) >= 0 && Number(T.interest_rate) <= B.value : T.interest_type !== "fixed" || Z(T.interest_amount, W.value) >= 0 : !1;
 		}
 		function yt() {
-			return J.value <= 0 ? !0 : T.schedule_type === "automatic" ? V.value > 0 && V.value <= L.value && !!T.first_due_date && (T.frequency !== "days" || Number.isInteger(Number(T.frequency_interval_days)) && Number(T.frequency_interval_days) >= 1 && Number(T.frequency_interval_days) <= 3650) && (H.value === 0 || H.value === J.value && V.value === 1 || H.value < J.value && V.value > 1) : V.value > 0 && V.value <= L.value && (T.frequency !== "days" || Number.isInteger(Number(T.frequency_interval_days)) && Number(T.frequency_interval_days) >= 1 && Number(T.frequency_interval_days) <= 3650) && O.value.length === V.value && O.value.every((e) => e.due_date && Z(e.amount, W.value) > 0) && Y.value === J.value && (H.value === 0 || Z(O.value[0]?.amount || 0, W.value) === H.value);
+			return J.value <= 0 ? !0 : T.schedule_type === "automatic" ? V.value > 0 && V.value <= L.value && !!T.first_due_date && (T.frequency !== "days" || Number.isInteger(Number(T.frequency_interval_days)) && Number(T.frequency_interval_days) >= 1 && Number(T.frequency_interval_days) <= 3650) : V.value > 0 && V.value <= L.value && (T.frequency !== "days" || Number.isInteger(Number(T.frequency_interval_days)) && Number(T.frequency_interval_days) >= 1 && Number(T.frequency_interval_days) <= 3650) && O.value.length === V.value && O.value.every((e) => e.due_date && Z(e.amount, W.value) > 0) && Y.value === J.value;
 		}
 		function bt() {
 			return gt() && _t() && vt() && yt();
@@ -608,10 +608,10 @@ var ue = { class: "flex flex-wrap items-center justify-between gap-4" }, de = { 
 		function kt() {
 			let e = V.value;
 			if (e === 0) return;
-			let t = H.value, n = t > 0 ? e - 1 : e, r = J.value - t, i = n > 0 ? Math.floor(r / n) : 0, a = t;
-			O.value.forEach((n, r) => {
-				let o = r === 0 && t > 0 ? t : r === e - 1 ? J.value - a : i;
-				n.amount = Q(o, W.value), r === 0 && t > 0 || (a += o);
+			let t = Math.floor(J.value / e), n = 0;
+			O.value.forEach((r, i) => {
+				let a = i === e - 1 ? J.value - n : t;
+				r.amount = Q(a, W.value), n += a;
 			});
 		}
 		function At(e = !1) {
@@ -762,7 +762,7 @@ var ue = { class: "flex flex-wrap items-center justify-between gap-4" }, de = { 
 												"onUpdate:modelValue": t[3] ||= (e) => T.down_payment_amount = e,
 												type: "number",
 												min: "0",
-												max: C(Q)(K.value, W.value),
+												max: C(Q)(E.value?.due_amount ?? 0, W.value),
 												step: C($)(W.value)
 											}, null, 8, [
 												"modelValue",
@@ -2030,10 +2030,7 @@ var ue = { class: "flex flex-wrap items-center justify-between gap-4" }, de = { 
 			frequency: "monthly",
 			frequency_interval_days: 30,
 			first_due_date: pe()
-		}), k = n([]), A = t(() => de(O.installment_count)), j = t(() => x.value?.already_paid_amount ?? 0), N = t(() => x.value?.original_invoice?.currency ?? z()), P = t(() => Z(O.down_payment_amount, N.value)), F = t(() => x.value?.plan_principal_amount ?? 0), I = t(() => O.interest_type === "percentage" ? Math.round(F.value * ue(O.interest_rate) / 100) : O.interest_type === "fixed" ? Z(O.interest_amount, N.value) : 0), L = t(() => F.value + I.value), B = t(() => k.value.reduce((e, t) => e + Z(t.amount, N.value), 0)), V = t(() => L.value - B.value), H = t(() => {
-			let e = A.value - (P.value > 0 ? 1 : 0), t = L.value - P.value;
-			return e > 0 ? Math.round(t / e) : 0;
-		}), U = t(() => O.frequency !== "days" || Number.isInteger(Number(O.frequency_interval_days)) && Number(O.frequency_interval_days) >= 1 && Number(O.frequency_interval_days) <= 3650), ie = [
+		}), k = n([]), A = t(() => de(O.installment_count)), j = t(() => x.value?.already_paid_amount ?? 0), N = t(() => x.value?.original_invoice?.currency ?? z()), P = t(() => Z(O.down_payment_amount, N.value)), F = t(() => x.value?.plan_principal_amount ?? 0), I = t(() => O.interest_type === "percentage" ? Math.round(F.value * ue(O.interest_rate) / 100) : O.interest_type === "fixed" && F.value > 0 ? Z(O.interest_amount, N.value) : 0), L = t(() => F.value + I.value), B = t(() => k.value.reduce((e, t) => e + Z(t.amount, N.value), 0)), V = t(() => L.value - B.value), H = t(() => A.value > 0 ? Math.round(L.value / A.value) : 0), U = t(() => O.frequency !== "days" || Number.isInteger(Number(O.frequency_interval_days)) && Number(O.frequency_interval_days) >= 1 && Number(O.frequency_interval_days) <= 3650), ie = [
 			{
 				id: "weekly",
 				label: "Weekly"
@@ -2114,10 +2111,10 @@ var ue = { class: "flex flex-wrap items-center justify-between gap-4" }, de = { 
 		function ge() {
 			let e = A.value;
 			if (e === 0) return;
-			let t = Math.min(P.value, L.value), n = t > 0 ? e - 1 : e, r = L.value - t, i = n > 0 ? Math.floor(r / n) : 0, a = t;
-			k.value.forEach((n, r) => {
-				let o = r === 0 && t > 0 ? t : r === e - 1 ? L.value - a : i;
-				n.amount = Q(o, N.value), r === 0 && t > 0 || (a += o);
+			let t = Math.floor(L.value / e), n = 0;
+			k.value.forEach((r, i) => {
+				let a = i === e - 1 ? L.value - n : t;
+				r.amount = Q(a, N.value), n += a;
 			});
 		}
 		function _e(e = !1, t = !1) {
@@ -2273,7 +2270,7 @@ var ue = { class: "flex flex-wrap items-center justify-between gap-4" }, de = { 
 											"onUpdate:modelValue": t[1] ||= (e) => O.down_payment_amount = e,
 											type: "number",
 											min: "0",
-											max: C(Q)(F.value, N.value),
+											max: C(Q)((x.value?.outstanding_amount ?? 0) + (x.value?.down_payment_collected_amount ?? 0), N.value),
 											step: C($)(N.value)
 										}, null, 8, [
 											"modelValue",
@@ -3970,7 +3967,7 @@ var Ri = {
 		], E = t(() => {
 			let e = N()?.allowed_interest_types;
 			return e?.length ? T.filter((t) => e.includes(t.id)) : T;
-		}), D = t(() => N()?.allowed_schedule_modes ?? ["automatic", "manual"]), O = t(() => !n.context.isEdit() && !n.context.isRecurring() && n.context.can("payment-plan:create") && P() && N()?.show_create_payment_plan_on_invoice_create === !0), k = t(() => Math.max(0, Math.round(n.context.total() ?? 0))), I = t(() => Math.min(k.value, Z(r.downPaymentAmount, S.value))), L = t(() => Q(w.value, S.value)), R = t(() => Math.max(0, k.value - I.value)), ne = t(() => r.interestType === "percentage" ? Math.round(R.value * H(r.interestRate) / 100) : r.interestType === "fixed" ? Z(r.interestAmount, S.value) : 0), z = t(() => R.value + ne.value), B = t(() => {
+		}), D = t(() => N()?.allowed_schedule_modes ?? ["automatic", "manual"]), O = t(() => !n.context.isEdit() && !n.context.isRecurring() && n.context.can("payment-plan:create") && P() && N()?.show_create_payment_plan_on_invoice_create === !0), k = t(() => Math.max(0, Math.round(n.context.total() ?? 0))), I = t(() => Math.min(k.value, Z(r.downPaymentAmount, S.value))), L = t(() => Q(w.value, S.value)), R = t(() => Math.max(0, k.value - I.value)), ne = t(() => r.interestType === "percentage" ? Math.round(R.value * H(r.interestRate) / 100) : r.interestType === "fixed" && R.value > 0 ? Z(r.interestAmount, S.value) : 0), z = t(() => R.value + ne.value), B = t(() => {
 			let e = Math.max(1, Math.trunc(Number(r.installmentCount) || 1));
 			return Math.round(z.value / e);
 		}), re = t(() => r.manualInstallments.reduce((e, t) => e + Z(t.amount, S.value), 0)), V = t(() => z.value - re.value);

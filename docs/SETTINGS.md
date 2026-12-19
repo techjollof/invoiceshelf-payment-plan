@@ -43,7 +43,8 @@ enabled again.
 - **Maximum interest percentage** limits percentage interest for new or
   editable plans.
 - **Require initial payment** and **minimum initial payment** enforce a
-  planned first installment for source invoices with no previous payment.
+  separate down payment for source invoices, in addition to any payments
+  already recorded against the source invoice.
   Configure the minimum as an amount or percentage of the source invoice total.
 - **Maximum installments** caps new plan schedules.
 - **Allowed parent invoice statuses** controls which source invoices can be

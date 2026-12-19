@@ -118,7 +118,6 @@ class PaymentPlanScheduleServiceTest extends TestCase
             3,
             PaymentPlanScheduleService::FREQUENCY_DAYS,
             '2026-10-01',
-            0,
             10,
         );
 

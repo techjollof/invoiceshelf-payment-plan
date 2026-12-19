@@ -81,10 +81,11 @@ class StorePaymentPlanRequest extends FormRequest
             $frequencyIntervalDays = $this->input('frequency_interval_days');
             $interestType = $this->input('interest_type', $settings['default_interest_type']);
             $interestRate = (int) $this->input('interest_rate', 0);
-            $interestAmount = $interestType === PaymentPlan::INTEREST_PERCENTAGE
-                ? (int) round($outstandingAmount * $interestRate / 10000)
-                : ($interestType === PaymentPlan::INTEREST_FIXED ? (int) $this->input('interest_amount', 0) : 0);
-            $financedTotal = $outstandingAmount + $interestAmount;
+            $financedAmount = max(0, $outstandingAmount - $initialPayment);
+            $interestAmount = $financedAmount <= 0 ? 0 : ($interestType === PaymentPlan::INTEREST_PERCENTAGE
+                ? (int) round($financedAmount * $interestRate / 10000)
+                : ($interestType === PaymentPlan::INTEREST_FIXED ? (int) $this->input('interest_amount', 0) : 0));
+            $financedTotal = $financedAmount + $interestAmount;
             $minimumPayment = app(PaymentPlanSettingsService::class)->minimumDownPayment(
                 $companyId,
                 $originalAmount,
@@ -112,7 +113,7 @@ class StorePaymentPlanRequest extends FormRequest
                 $validator->errors()->add('interest_rate', 'Interest rate exceeds the company maximum.');
             }
 
-            if ($outstandingAmount <= 0) {
+            if ($financedTotal <= 0) {
                 return;
             }
 
@@ -142,14 +143,6 @@ class StorePaymentPlanRequest extends FormRequest
                     $validator->errors()->add('first_due_date', 'First due date is required for automatic schedules.');
                 }
 
-                if ($initialPayment > 0) {
-                    if ($initialPayment === $financedTotal && $installmentCount !== 1) {
-                        $validator->errors()->add('installment_count', 'A full initial payment requires one installment.');
-                    }
-                    if ($initialPayment < $financedTotal && $installmentCount === 1) {
-                        $validator->errors()->add('installment_count', 'A partial initial payment requires additional installments.');
-                    }
-                }
             }
 
             if ($scheduleType === PaymentPlan::SCHEDULE_MANUAL) {
@@ -161,13 +154,8 @@ class StorePaymentPlanRequest extends FormRequest
 
                 $manualTotal = array_sum(array_map(fn (array $installment): int => (int) ($installment['amount'] ?? 0), $installments));
 
-                if ($manualTotal !== $outstandingAmount + $interestAmount) {
+                if ($manualTotal !== $financedTotal) {
                     $validator->errors()->add('installments', 'Manual schedule total must equal the financed total.');
-                }
-
-                if ($initialPayment > 0
-                    && (int) ($installments[0]['amount'] ?? 0) !== $initialPayment) {
-                    $validator->errors()->add('installments', 'The first manual installment must equal the additional down payment.');
                 }
             }
         });

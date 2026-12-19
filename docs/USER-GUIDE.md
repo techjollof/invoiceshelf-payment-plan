@@ -19,11 +19,11 @@ The creation form uses the current source invoice balance:
 
 - **Original amount** is the source invoice total and is read-only.
 - **Already paid** is the amount already applied to the source invoice.
-- **Outstanding to finance** is the source invoice amount due. This becomes the
-  payment plan principal.
-- **Down payment** is a planned first installment when the source invoice has
-  not already been paid. It is not an extra charge and does not record a
-  payment.
+- **Outstanding to finance** is the source invoice amount due minus the down
+  payment. This becomes the payment plan principal.
+- **Down payment** is separate from the installment schedule. Record its
+  collection through InvoiceShelf's normal payment flow against the source
+  invoice; the plan does not create a separate payment record.
 - **Interest** can be none, a percentage, or a fixed amount, subject to the
   company settings. Interest is included in the installment amounts.
 - **Invoice relationship** controls whether generated invoices are child
@@ -31,8 +31,8 @@ The creation form uses the current source invoice balance:
 
 Choose an automatic schedule to distribute the total by the selected frequency,
 or choose a manual schedule to enter every due date and amount. A manual
-schedule must equal the plan total. When a down payment is planned, its amount
-must be the first manual installment.
+schedule must equal the financed principal plus interest. The down payment is
+excluded from that schedule.
 
 All plan amounts follow the source invoice currency. Whole-unit currencies
 accept no decimal fraction; three-decimal currencies retain three decimal

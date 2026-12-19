@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\PaymentPlan\Services;
 
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Modules\PaymentPlan\Contracts\Host\InvoiceCreator;
 use Modules\PaymentPlan\Contracts\Host\InvoiceDelivery;
 use Modules\PaymentPlan\Contracts\Host\InvoiceReader;
@@ -49,7 +50,17 @@ class PaymentPlanInvoiceService
             return $invoice;
         });
 
-        $this->applyGeneratedInvoiceNotes($plan, $installment, $invoice);
+        try {
+            $this->applyGeneratedInvoiceNotes($plan, $installment, $invoice);
+        } catch (\Throwable $exception) {
+            Log::warning('Payment Plan generated invoice notes could not be applied.', [
+                'payment_plan_id' => $plan->id,
+                'installment_id' => $installment->id,
+                'invoice_id' => $invoice['id'] ?? null,
+                'message' => $exception->getMessage(),
+            ]);
+        }
+
         $this->notifications->installmentInvoiceGenerated($plan, $installment, $invoice);
 
         return $invoice;
@@ -76,11 +87,16 @@ class PaymentPlanInvoiceService
                     'installment_number' => $installment->installment_number,
                     'invoice' => $invoice,
                 ];
-            } catch (\Exception $e) {
+            } catch (\Throwable $e) {
+                Log::warning('Payment Plan installment invoice generation failed.', [
+                    'payment_plan_id' => $plan->id,
+                    'installment_id' => $installment->id,
+                    'message' => $e->getMessage(),
+                ]);
                 $generated[] = [
                     'installment_id' => $installment->id,
                     'installment_number' => $installment->installment_number,
-                    'error' => $e->getMessage(),
+                    'error' => 'Invoice generation failed. Review the server log for details.',
                 ];
             }
         }

@@ -427,7 +427,8 @@ or another parallel credit ledger.
 
 # 12. Down Payment
 
-The down payment is part of the financing arrangement.
+The down payment is separate from the installment schedule and reduces the
+source invoice balance used to calculate the financed principal.
 
 Example:
 
@@ -437,9 +438,11 @@ Down Payment           $2,000
 Financed Balance       $3,000
 ```
 
-The Payment Plan stores the down-payment amount as part of the agreement.
+The Payment Plan stores the down-payment amount as part of the agreement. It is
+not an installment and must never be inserted as the first schedule row.
 
-The **actual payment** must use InvoiceShelf's existing payment mechanism.
+The actual down-payment collection must use InvoiceShelf's existing payment
+mechanism. The module must not create a second payment ledger.
 
 Do not create:
 
@@ -463,7 +466,9 @@ Percentage
 Fixed Amount
 ```
 
-Interest applies to the post-down-payment financed balance.
+Interest applies only to the outstanding balance after subtracting the down
+payment. Installment schedules reconcile to that financed balance plus
+interest.
 
 Example:
 

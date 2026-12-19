@@ -114,7 +114,7 @@ const interestAmount = computed<number>(() => {
     return Math.round(financedAmount.value * parsePercentage(state.interestRate) / 100)
   }
 
-  return state.interestType === 'fixed'
+  return state.interestType === 'fixed' && financedAmount.value > 0
     ? toPaymentPlanMinorUnits(state.interestAmount, currency.value)
     : 0
 })

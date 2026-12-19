@@ -26,9 +26,9 @@ class PaymentPlanBalanceService
         private readonly ?PaymentReader $payments = null,
     ) {}
 
-    public function calculateFinancialProgress(PaymentPlan $plan): array
+    public function calculateFinancialProgress(PaymentPlan $plan, ?array $statuses = null): array
     {
-        $paid = array_sum(array_column($this->getInstallmentStatuses($plan), 'paid_amount'));
+        $paid = array_sum(array_column($statuses ?? $this->getInstallmentStatuses($plan), 'paid_amount'));
         $total = (int) $plan->financed_total;
 
         return [
@@ -41,9 +41,9 @@ class PaymentPlanBalanceService
         ];
     }
 
-    public function calculateInstallmentProgress(PaymentPlan $plan): array
+    public function calculateInstallmentProgress(PaymentPlan $plan, ?array $statuses = null): array
     {
-        $statuses = $this->getInstallmentStatuses($plan);
+        $statuses ??= $this->getInstallmentStatuses($plan);
         $total = count($statuses);
         $paid = count(array_filter($statuses, fn (array $status): bool => $status['financial_status'] === 'paid'));
 
@@ -59,26 +59,29 @@ class PaymentPlanBalanceService
     public function getInstallmentStatuses(
         PaymentPlan $plan,
         ?Authenticatable $user = null,
+        ?array $preloadedInvoices = null,
+        ?array $preloadedPayments = null,
     ): array {
-        $installments = $plan->installments()->orderBy('installment_number')->get();
+        $installments = $plan->relationLoaded('installments')
+            ? $plan->installments->sortBy('installment_number')->values()
+            : $plan->installments()->orderBy('installment_number')->get();
         $settings = $this->settings ?? app(PaymentPlanSettingsService::class);
+        $companySettings = $settings->all((int) $plan->company_id);
         $paymentReader = $this->payments ?? app(PaymentReader::class);
         $invoiceIds = $installments->pluck('invoice_id')->filter()->all();
-        $invoices = app(InvoiceReader::class)->getInvoicesByIds(
-            (int) $plan->company_id,
-            $invoiceIds,
-        );
-        $payments = $paymentReader->getAllocationsByInvoiceIds(
-            (int) $plan->company_id,
-            $invoiceIds,
-        );
+        $invoices = $preloadedInvoices === null
+            ? app(InvoiceReader::class)->getInvoicesByIds((int) $plan->company_id, $invoiceIds)
+            : array_intersect_key($preloadedInvoices, array_fill_keys($invoiceIds, true));
+        $payments = $preloadedPayments === null
+            ? $paymentReader->getAllocationsByInvoiceIds((int) $plan->company_id, $invoiceIds)
+            : array_intersect_key($preloadedPayments, array_fill_keys($invoiceIds, true));
         $canMakePayment = $this->canMakePayment($user);
 
         return $installments->map(function (PaymentPlanInstallment $installment) use (
             $invoices,
             $payments,
             $plan,
-            $settings,
+            $companySettings,
             $canMakePayment,
         ): array {
             $invoice = $installment->invoice_id === null
@@ -139,10 +142,7 @@ class PaymentPlanBalanceService
                 'is_overdue' => $invoice !== null
                     && $invoice['paid_status'] !== self::PAID
                     && Carbon::parse($installment->due_date)
-                        ->addDays((int) $settings->get(
-                            (int) $plan->company_id,
-                            'overdue_grace_period_days',
-                        ))
+                        ->addDays((int) $companySettings['overdue_grace_period_days'])
                         ->isPast(),
                 'is_generated' => $installment->isInvoiceGenerated(),
             ];
@@ -203,13 +203,17 @@ class PaymentPlanBalanceService
         return (int) $plan->already_paid_amount > 0;
     }
 
-    public function checkCompletion(PaymentPlan $plan): bool
+    public function checkCompletion(PaymentPlan $plan, ?array $statuses = null): bool
     {
+        if ((int) $plan->down_payment_collected_amount < (int) $plan->down_payment_amount) {
+            return false;
+        }
+
         if ($plan->financed_total === 0) {
             return true;
         }
 
-        $statuses = $this->getInstallmentStatuses($plan);
+        $statuses ??= $this->getInstallmentStatuses($plan);
 
         if ($statuses === []) {
             return false;
@@ -219,7 +223,7 @@ class PaymentPlanBalanceService
             return false;
         }
 
-        return $this->calculateFinancialProgress($plan)['outstanding'] === 0;
+        return $this->calculateFinancialProgress($plan, $statuses)['outstanding'] === 0;
     }
 
     public function getOverdueInstallments(PaymentPlan $plan): array

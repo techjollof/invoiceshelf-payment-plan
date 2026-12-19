@@ -14,6 +14,7 @@ use Modules\PaymentPlan\Actions\ConfirmPaymentPlan;
 use Modules\PaymentPlan\Actions\CreatePaymentPlan;
 use Modules\PaymentPlan\Contracts\Host\CustomerReader;
 use Modules\PaymentPlan\Contracts\Host\InvoiceReader;
+use Modules\PaymentPlan\Contracts\Host\PaymentReader;
 use Modules\PaymentPlan\DTOs\PaymentPlanData;
 use Modules\PaymentPlan\Http\Requests\ConfirmPaymentPlanRequest;
 use Modules\PaymentPlan\Http\Requests\StorePaymentPlanRequest;
@@ -27,6 +28,7 @@ use Modules\PaymentPlan\Services\PaymentPlanEligibilityService;
 use Modules\PaymentPlan\Services\PaymentPlanReconciliationService;
 use Modules\PaymentPlan\Services\PaymentPlanService;
 use Modules\PaymentPlan\Services\PaymentPlanSettingsService;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 
 class PaymentPlanController extends Controller
 {
@@ -39,6 +41,7 @@ class PaymentPlanController extends Controller
         private readonly PaymentPlanService $paymentPlanService,
         private readonly CustomerReader $customerReader,
         private readonly InvoiceReader $invoiceReader,
+        private readonly PaymentReader $paymentReader,
         private readonly PaymentPlanSettingsService $settings,
         private readonly PaymentPlanEligibilityService $eligibility,
         private readonly PaymentPlanReconciliationService $reconciliation,
@@ -92,13 +95,46 @@ class PaymentPlanController extends Controller
 
         $query->orderBy($sortField, $sortDirection);
 
-        $limit = $request->get('limit', 15);
+        $limit = $request->get('limit', 15) === 'all'
+            ? 50
+            : min(50, max(1, (int) $request->get('limit', 15)));
 
-        if ($limit === 'all') {
-            return new PaymentPlanCollection($query->get());
-        }
+        $plans = $query->paginate($limit);
+        $this->primeListResourceData($plans, $request);
 
-        return new PaymentPlanCollection($query->paginate($limit));
+        return new PaymentPlanCollection($plans);
+    }
+
+    private function primeListResourceData(LengthAwarePaginator $plans, Request $request): void
+    {
+        $records = $plans->getCollection();
+        $companyId = (int) $request->header('company');
+        $installments = $records->flatMap(fn (PaymentPlan $plan) => $plan->installments);
+        $invoiceIds = $records->pluck('original_invoice_id')
+            ->merge($installments->pluck('invoice_id'))
+            ->filter()
+            ->map(fn ($id): int => (int) $id)
+            ->unique()
+            ->values()
+            ->all();
+        $customerIds = $records->pluck('customer_id')->map(fn ($id): int => (int) $id)->unique()->all();
+        $invoices = $this->invoiceReader->getInvoicesByIds($companyId, $invoiceIds);
+        $payments = $this->paymentReader->getAllocationsByInvoiceIds(
+            $companyId,
+            $installments->pluck('invoice_id')
+                ->filter()
+                ->map(fn ($id): int => (int) $id)
+                ->unique()
+                ->values()
+                ->all(),
+        );
+
+        $request->attributes->set('payment_plan_list_invoices', $invoices);
+        $request->attributes->set('payment_plan_list_payments', $payments);
+        $request->attributes->set(
+            'payment_plan_list_customers',
+            $this->customerReader->getCustomersByIds($companyId, $customerIds),
+        );
     }
 
     public function store(StorePaymentPlanRequest $request): PaymentPlanResource
@@ -304,8 +340,6 @@ class PaymentPlanController extends Controller
                 if (! $status['requires_review']) {
                     return null;
                 }
-
-                $this->reconciliation->markForReview($plan, (string) $status['reason']);
 
                 return [
                     'payment_plan_id' => (int) $plan->id,

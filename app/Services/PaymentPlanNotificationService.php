@@ -51,13 +51,12 @@ final class PaymentPlanNotificationService
             return 0;
         }
 
-        $subject = 'Payment Plan installment invoice generated';
-        $body = sprintf(
-            'Payment Plan %s installment %d has been generated as invoice %s.',
-            $plan->reference,
-            $installment->installment_number,
-            $invoice['invoice_number'] ?? 'invoice',
-        );
+        $subject = __('payment-plan::notifications.generated.subject');
+        $body = __('payment-plan::notifications.generated.body', [
+            'reference' => $plan->reference,
+            'installment' => $installment->installment_number,
+            'invoice' => $invoice['invoice_number'] ?? 'invoice',
+        ]);
         $delivered = 0;
 
         if ($notifyEnabled) {
@@ -128,7 +127,7 @@ final class PaymentPlanNotificationService
                 'notify_before_installment_due_days',
             );
             $today = CarbonImmutable::today($this->companyContext->timeZone($companyId));
-            $latestDueDate = $today->addDays(max(1, $leadDays));
+            $latestDueDate = $today->addDays(max(0, $leadDays));
             $statuses = collect($this->balances->getInstallmentStatuses($plan))->keyBy('id');
             $installments = $plan->installments
                 ->filter(fn ($installment): bool => $installment->due_date->betweenIncluded(
@@ -143,12 +142,11 @@ final class PaymentPlanNotificationService
                     continue;
                 }
 
-                $body = sprintf(
-                    'Payment Plan %s installment %d is due on %s.',
-                    $plan->reference,
-                    $installment->installment_number,
-                    $installment->due_date->format('Y-m-d'),
-                );
+                $body = __('payment-plan::notifications.due_soon.body', [
+                    'reference' => $plan->reference,
+                    'installment' => $installment->installment_number,
+                    'due_date' => $installment->due_date->format('Y-m-d'),
+                ]);
                 $total += $this->deliverConfiguredNotifications(
                     $plan,
                     $installment,
@@ -162,7 +160,7 @@ final class PaymentPlanNotificationService
                         $companyId,
                         'notify_before_installment_due_channels',
                     ),
-                    'Payment Plan installment due soon',
+                    __('payment-plan::notifications.due_soon.subject'),
                     $body,
                     [
                         'event' => 'installment_due_soon',

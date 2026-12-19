@@ -72,22 +72,24 @@ class PaymentPlanService
                 $originalAmount,
                 $outstandingAmount,
             );
-            $financedAmount = $outstandingAmount;
+            $financedAmount = $outstandingAmount - $downPaymentAmount;
 
             if ($downPaymentAmount > $outstandingAmount) {
-                throw new \InvalidArgumentException('Initial payment cannot exceed outstanding amount');
+                throw new \InvalidArgumentException('Down payment cannot exceed outstanding amount');
             }
             $this->interestService->validateInterest(
                 $data->interestType,
                 $data->interestRate,
                 $data->interestAmount,
             );
-            $interestAmount = $this->interestService->calculateInterest(
-                $financedAmount,
-                $data->interestType,
-                $data->interestRate,
-                $data->interestAmount,
-            );
+            $interestAmount = $financedAmount > 0
+                ? $this->interestService->calculateInterest(
+                    $financedAmount,
+                    $data->interestType,
+                    $data->interestRate,
+                    $data->interestAmount,
+                )
+                : 0;
             $financedTotal = $financedAmount + $interestAmount;
             $installmentCount = $financedTotal > 0 ? $data->installmentCount : 0;
             $firstDueDateInput = $data->firstDueDate
@@ -101,15 +103,10 @@ class PaymentPlanService
                     $installmentCount,
                     $data->frequency,
                     $firstDueDateInput,
-                    $downPaymentAmount,
                     $data->frequencyIntervalDays,
                 );
             } elseif ($data->scheduleType === PaymentPlan::SCHEDULE_MANUAL && $financedTotal > 0) {
                 $this->scheduleService->validateManualSchedule($data->installments, $financedTotal);
-                $this->assertManualInitialPayment(
-                    $data->installments,
-                    $downPaymentAmount,
-                );
                 $schedule = $data->installments;
             }
 
@@ -129,6 +126,7 @@ class PaymentPlanService
                 'plan_principal_amount' => $financedAmount,
                 'source_currency_id' => (int) $originalInvoice['currency_id'],
                 'down_payment_amount' => $downPaymentAmount,
+                'down_payment_collected_amount' => 0,
                 'interest_type' => $data->interestType,
                 'interest_rate' => $data->interestRate,
                 'interest_amount' => $interestAmount,
@@ -212,46 +210,65 @@ class PaymentPlanService
 
     public function cancel(PaymentPlan $plan): PaymentPlan
     {
-        if ($plan->isCompleted() || $plan->isCancelled()) {
-            throw new \InvalidArgumentException('Cannot cancel a completed or already cancelled plan');
-        }
+        return DB::transaction(function () use ($plan): PaymentPlan {
+            $lockedPlan = PaymentPlan::query()
+                ->where('company_id', $plan->company_id)
+                ->whereKey($plan->id)
+                ->lockForUpdate()
+                ->firstOrFail();
 
-        if (
-            $plan->isActive()
-            && ! (bool) $this->settings->get((int) $plan->company_id, 'allow_cancelling_active_plans')
-        ) {
-            throw new \InvalidArgumentException('Cancelling active plans is disabled for this company');
-        }
+            if ($lockedPlan->isCompleted() || $lockedPlan->isCancelled()) {
+                throw new \InvalidArgumentException('Cannot cancel a completed or already cancelled plan');
+            }
 
-        if ($this->balanceService->hasPayments($plan)) {
-            throw new \InvalidArgumentException('Cannot cancel plan with recorded payments');
-        }
+            if (
+                $lockedPlan->isActive()
+                && ! (bool) $this->settings->get((int) $lockedPlan->company_id, 'allow_cancelling_active_plans')
+            ) {
+                throw new \InvalidArgumentException('Cancelling active plans is disabled for this company');
+            }
 
-        if ($plan->hasGeneratedInvoices()) {
-            throw new \InvalidArgumentException('Cannot cancel plan with generated installment invoices');
-        }
+            if ($this->balanceService->hasPayments($lockedPlan)) {
+                throw new \InvalidArgumentException('Cannot cancel plan with recorded payments');
+            }
 
-        return DB::transaction(function () use ($plan) {
-            $plan->status = PaymentPlan::STATUS_CANCELLED;
-            $plan->cancelled_at = now();
-            $plan->save();
+            if ((int) $lockedPlan->down_payment_collected_amount > 0) {
+                throw new \InvalidArgumentException('Cannot cancel plan after a down payment has been collected');
+            }
 
-            $this->recordActivity($plan, 'cancelled');
+            if ($lockedPlan->hasGeneratedInvoices()) {
+                throw new \InvalidArgumentException('Cannot cancel plan with generated installment invoices');
+            }
 
-            return $plan;
+            $lockedPlan->status = PaymentPlan::STATUS_CANCELLED;
+            $lockedPlan->cancelled_at = now();
+            $lockedPlan->save();
+            $this->recordActivity($lockedPlan, 'cancelled');
+
+            return $lockedPlan;
         });
     }
 
     public function delete(PaymentPlan $plan): void
     {
-        if (! $this->canDelete($plan)) {
-            throw new \InvalidArgumentException('Cannot delete payment plan with financial activity');
-        }
-
         DB::transaction(function () use ($plan): void {
-            $this->recordActivity($plan, 'deleted');
-            $plan->installments()->delete();
-            $plan->delete();
+            $lockedPlan = PaymentPlan::query()
+                ->where('company_id', $plan->company_id)
+                ->whereKey($plan->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if (! $this->canDelete($lockedPlan)) {
+                throw new \InvalidArgumentException('Cannot delete payment plan with financial activity');
+            }
+
+            $this->recordActivity($lockedPlan, 'deleted');
+            $lockedPlan->activities()->update([
+                'payment_plan_id' => null,
+                'payment_plan_reference' => $lockedPlan->reference,
+            ]);
+            $lockedPlan->installments()->delete();
+            $lockedPlan->delete();
         });
     }
 
@@ -262,6 +279,10 @@ class PaymentPlanService
         }
 
         if ($this->balanceService->hasPayments($plan)) {
+            return false;
+        }
+
+        if ((int) $plan->down_payment_collected_amount > 0) {
             return false;
         }
 
@@ -278,8 +299,16 @@ class PaymentPlanService
         }
 
         return DB::transaction(function () use ($plan, $installment): PaymentPlan {
+            $plan = $this->lockPlanForScheduleMutation($plan);
+            $installment = $plan->installments()->whereKey($installment->id)->lockForUpdate()->firstOrFail();
+
+            if ($plan->installments()->count() <= 1) {
+                throw new \InvalidArgumentException('Cannot delete the only installment');
+            }
+
             $target = $plan->installments()
                 ->whereKeyNot($installment->id)
+                ->lockForUpdate()
                 ->orderByRaw('CASE WHEN installment_number > ? THEN 0 ELSE 1 END', [$installment->installment_number])
                 ->orderBy('installment_number')
                 ->firstOrFail();
@@ -311,7 +340,18 @@ class PaymentPlanService
             throw new \InvalidArgumentException('Select at least two installments to merge');
         }
 
-        return DB::transaction(function () use ($plan, $installments, $dueDate): PaymentPlan {
+        return DB::transaction(function () use ($plan, $installmentIds, $dueDate): PaymentPlan {
+            $plan = $this->lockPlanForScheduleMutation($plan);
+            $installments = $plan->installments()
+                ->whereIn('id', array_values(array_unique(array_map('intval', $installmentIds))))
+                ->orderBy('installment_number')
+                ->lockForUpdate()
+                ->get();
+
+            if ($installments->count() < 2) {
+                throw new \InvalidArgumentException('Select at least two installments to merge');
+            }
+
             $target = $installments->sortBy('installment_number')->first();
             $mergedIds = $installments->pluck('id')->map(fn ($id): int => (int) $id)->values()->all();
             $target->amount = $installments->sum('amount');
@@ -346,6 +386,13 @@ class PaymentPlanService
         }
 
         return DB::transaction(function () use ($plan, $installment, $parts): PaymentPlan {
+            $plan = $this->lockPlanForScheduleMutation($plan);
+            $installment = $plan->installments()->whereKey($installment->id)->lockForUpdate()->firstOrFail();
+
+            if (array_sum(array_map(fn (array $part): int => (int) $part['amount'], $parts)) !== (int) $installment->amount) {
+                throw new \InvalidArgumentException('Split installment amounts must equal the original installment amount');
+            }
+
             $originalId = (int) $installment->id;
             $installment->delete();
 
@@ -379,7 +426,13 @@ class PaymentPlanService
         $ids = array_map(fn (array $update): int => (int) $update['id'], $updates);
         $installments = $this->scheduleInstallmentsByIds($plan, $ids)->keyBy('id');
 
-        return DB::transaction(function () use ($plan, $updates, $installments): PaymentPlan {
+        return DB::transaction(function () use ($plan, $updates): PaymentPlan {
+            $plan = $this->lockPlanForScheduleMutation($plan);
+            $installments = $this->scheduleInstallmentsByIds(
+                $plan,
+                array_map(fn (array $update): int => (int) $update['id'], $updates),
+            )->keyBy('id');
+
             foreach ($updates as $update) {
                 $installment = $installments[(int) $update['id']];
                 $installment->due_date = $update['due_date'];
@@ -405,12 +458,17 @@ class PaymentPlanService
         }
 
         return DB::transaction(function () use ($plan): PaymentPlan {
+            $plan = $this->lockPlanForScheduleMutation($plan);
+
+            if ($plan->schedule_type !== PaymentPlan::SCHEDULE_AUTOMATIC) {
+                throw new \InvalidArgumentException('Only automatic schedules can be recalculated');
+            }
+
             $schedule = $this->scheduleService->generateAutomaticSchedule(
                 (int) $plan->financed_total,
                 (int) $plan->installment_count,
                 (string) $plan->frequency,
                 $plan->first_due_date?->format('Y-m-d') ?? now()->toDateString(),
-                (int) $plan->down_payment_amount,
                 $plan->frequency_interval_days,
             );
 
@@ -467,7 +525,7 @@ class PaymentPlanService
             $schedule,
             $this->planPrincipalAmount($plan),
             (int) $plan->interest_amount,
-            (int) $plan->down_payment_amount,
+            0,
         );
 
         foreach ($schedule as $index => $installmentData) {
@@ -515,18 +573,27 @@ class PaymentPlanService
                 (int) $originalInvoice['due_amount'],
                 $plan,
             );
-            $financedAmount = (int) $plan->plan_principal_amount;
+            $remainingDownPayment = max(
+                0,
+                $data->downPaymentAmount - (int) $plan->down_payment_collected_amount,
+            );
+            $financedAmount = (int) $plan->outstanding_amount - $remainingDownPayment;
+            if ($financedAmount < 0) {
+                throw new \InvalidArgumentException('Down payment cannot exceed outstanding amount');
+            }
             $this->interestService->validateInterest(
                 $data->interestType,
                 $data->interestRate,
                 $data->interestAmount,
             );
-            $interestAmount = $this->interestService->calculateInterest(
-                $financedAmount,
-                $data->interestType,
-                $data->interestRate,
-                $data->interestAmount,
-            );
+            $interestAmount = $financedAmount > 0
+                ? $this->interestService->calculateInterest(
+                    $financedAmount,
+                    $data->interestType,
+                    $data->interestRate,
+                    $data->interestAmount,
+                )
+                : 0;
             $financedTotal = $financedAmount + $interestAmount;
             $installmentCount = $financedTotal > 0 ? $data->installmentCount : 0;
 
@@ -535,9 +602,14 @@ class PaymentPlanService
             $plan->interest_type = $data->interestType;
             $plan->interest_rate = $data->interestRate;
             $plan->interest_amount = $interestAmount;
+            $plan->plan_principal_amount = $financedAmount;
             $plan->financed_amount = $financedAmount;
             $plan->financed_total = $financedTotal;
             $plan->down_payment_amount = $data->downPaymentAmount;
+            $plan->down_payment_collected_amount = min(
+                (int) $plan->down_payment_collected_amount,
+                $data->downPaymentAmount,
+            );
             $plan->schedule_type = $data->scheduleType;
             $plan->invoice_generation_mode = $data->invoiceGenerationMode;
             $plan->installment_count = $installmentCount;
@@ -554,15 +626,10 @@ class PaymentPlanService
                     $installmentCount,
                     $data->frequency,
                     $data->firstDueDate,
-                    (int) $plan->down_payment_amount,
                     $data->frequencyIntervalDays,
                 );
             } elseif ($data->scheduleType === PaymentPlan::SCHEDULE_MANUAL && $financedTotal > 0) {
                 $this->scheduleService->validateManualSchedule($data->installments, $financedTotal);
-                $this->assertManualInitialPayment(
-                    $data->installments,
-                    (int) $plan->down_payment_amount,
-                );
                 $schedule = $data->installments;
             }
 
@@ -593,6 +660,7 @@ class PaymentPlanService
             $plan->isActive()
             && (bool) $this->settings->get((int) $plan->company_id, 'allow_editing_active_plans')
             && ! $this->balanceService->hasPayments($plan)
+            && (int) $plan->down_payment_collected_amount === 0
             && ! $plan->hasGeneratedInvoices()
         ) {
             return true;
@@ -664,8 +732,24 @@ class PaymentPlanService
                 ->lockForUpdate()
                 ->orderBy('installment_number')
                 ->get();
-            $newCollectionTarget = $currentDueAmount;
-            $newFinancedTotal = $newCollectionTarget + (int) $lockedPlan->interest_amount;
+            $paidSinceSnapshot = max(0, (int) $lockedPlan->outstanding_amount - $currentDueAmount);
+            $collectedDownPayment = min(
+                (int) $lockedPlan->down_payment_amount,
+                (int) $lockedPlan->down_payment_collected_amount + $paidSinceSnapshot,
+            );
+            $newCollectionTarget = max(
+                0,
+                $currentDueAmount - ((int) $lockedPlan->down_payment_amount - $collectedDownPayment),
+            );
+            $newInterestAmount = $newCollectionTarget > 0
+                ? $this->interestService->calculateInterest(
+                    $newCollectionTarget,
+                    (string) $lockedPlan->interest_type,
+                    (int) $lockedPlan->interest_rate,
+                    (int) $lockedPlan->interest_amount,
+                )
+                : 0;
+            $newFinancedTotal = $newCollectionTarget + $newInterestAmount;
 
             if ($installments === null) {
                 if ($lockedPlan->schedule_type !== PaymentPlan::SCHEDULE_AUTOMATIC) {
@@ -688,8 +772,10 @@ class PaymentPlanService
 
             $lockedPlan->already_paid_amount = max(0, (int) $lockedPlan->original_amount - $currentDueAmount);
             $lockedPlan->outstanding_amount = $currentDueAmount;
+            $lockedPlan->down_payment_collected_amount = $collectedDownPayment;
             $lockedPlan->plan_principal_amount = $newCollectionTarget;
             $lockedPlan->financed_amount = $newCollectionTarget;
+            $lockedPlan->interest_amount = $newInterestAmount;
             $lockedPlan->financed_total = $newFinancedTotal;
             $lockedPlan->requires_reconciliation_review = false;
             $lockedPlan->reconciliation_reason = null;
@@ -722,6 +808,19 @@ class PaymentPlanService
         if (! $this->canMutateSchedule($plan)) {
             throw new \InvalidArgumentException('Cannot change a payment plan schedule after financial activity');
         }
+    }
+
+    private function lockPlanForScheduleMutation(PaymentPlan $plan): PaymentPlan
+    {
+        $lockedPlan = PaymentPlan::query()
+            ->where('company_id', $plan->company_id)
+            ->whereKey($plan->id)
+            ->lockForUpdate()
+            ->firstOrFail();
+
+        $this->guardScheduleMutation($lockedPlan);
+
+        return $lockedPlan;
     }
 
     private function scheduleInstallmentsByIds(PaymentPlan $plan, array $ids)
@@ -780,7 +879,7 @@ class PaymentPlanService
             ])->all(),
             $this->planPrincipalAmount($plan),
             (int) $plan->interest_amount,
-            (int) $plan->down_payment_amount,
+            0,
         );
 
         foreach ($installments as $index => $installment) {
@@ -817,13 +916,24 @@ class PaymentPlanService
         $originalAmount = (int) $sourceInvoice['total'];
         $currentDueAmount = (int) $sourceInvoice['due_amount'];
         $alreadyPaidAmount = max(0, $originalAmount - $currentDueAmount);
-        $interestAmount = $this->interestService->calculateInterest(
-            $currentDueAmount,
-            (string) $plan->interest_type,
-            (int) $plan->interest_rate,
-            (int) $plan->interest_amount,
+        $paidSinceSnapshot = max(0, (int) $plan->outstanding_amount - $currentDueAmount);
+        $collectedDownPayment = min(
+            (int) $plan->down_payment_amount,
+            (int) $plan->down_payment_collected_amount + $paidSinceSnapshot,
         );
-        $financedTotal = $currentDueAmount + $interestAmount;
+        $financedAmount = max(
+            0,
+            $currentDueAmount - ((int) $plan->down_payment_amount - $collectedDownPayment),
+        );
+        $interestAmount = $financedAmount > 0
+            ? $this->interestService->calculateInterest(
+                $financedAmount,
+                (string) $plan->interest_type,
+                (int) $plan->interest_rate,
+                (int) $plan->interest_amount,
+            )
+            : 0;
+        $financedTotal = $financedAmount + $interestAmount;
         $lockedInstallments = PaymentPlanInstallment::query()
             ->where('payment_plan_id', $plan->id)
             ->lockForUpdate()
@@ -833,8 +943,9 @@ class PaymentPlanService
 
         $plan->already_paid_amount = $alreadyPaidAmount;
         $plan->outstanding_amount = $currentDueAmount;
-        $plan->plan_principal_amount = $currentDueAmount;
-        $plan->financed_amount = $currentDueAmount;
+        $plan->down_payment_collected_amount = $collectedDownPayment;
+        $plan->plan_principal_amount = $financedAmount;
+        $plan->financed_amount = $financedAmount;
         $plan->interest_amount = $interestAmount;
         $plan->financed_total = $financedTotal;
         $plan->requires_reconciliation_review = false;
@@ -847,7 +958,6 @@ class PaymentPlanService
                     (int) $plan->installment_count,
                     (string) $plan->frequency,
                     $plan->first_due_date?->format('Y-m-d') ?? now()->toDateString(),
-                    (int) $plan->down_payment_amount,
                     $plan->frequency_interval_days,
                 )
                 : [];
@@ -1006,7 +1116,11 @@ class PaymentPlanService
             $data->frequencyIntervalDays,
         );
 
-        $effectiveDownPayment = ($originalAmount - $outstandingAmount) + $data->downPaymentAmount;
+        $remainingDownPayment = max(
+            0,
+            $data->downPaymentAmount - (int) ($existingPlan?->down_payment_collected_amount ?? 0),
+        );
+        $effectiveDownPayment = ($originalAmount - $outstandingAmount) + $remainingDownPayment;
 
         if ($effectiveDownPayment < $minimumDownPayment) {
             throw new \InvalidArgumentException('The source payments and additional down payment are below the company minimum down payment.');
@@ -1016,7 +1130,7 @@ class PaymentPlanService
             throw new \InvalidArgumentException('A down payment is required for this company.');
         }
 
-        if ($data->downPaymentAmount > $outstandingAmount) {
+        if ($remainingDownPayment > $outstandingAmount) {
             throw new \InvalidArgumentException('Additional down payment cannot exceed outstanding amount.');
         }
 
@@ -1091,17 +1205,6 @@ class PaymentPlanService
         $first = reset($schedule);
 
         return is_array($first) ? $first['due_date'] : $first->dueDate;
-    }
-
-    private function assertManualInitialPayment(array $installments, int $initialPaymentAmount): void
-    {
-        if ($initialPaymentAmount === 0) {
-            return;
-        }
-
-        if ((int) ($installments[0]['amount'] ?? 0) !== $initialPaymentAmount) {
-            throw new \InvalidArgumentException('The first manual installment must equal the additional down payment.');
-        }
     }
 
     private function installmentComponents(

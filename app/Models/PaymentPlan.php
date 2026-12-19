@@ -24,6 +24,7 @@ class PaymentPlan extends Model
         'plan_principal_amount' => 'integer',
         'source_currency_id' => 'integer',
         'down_payment_amount' => 'integer',
+        'down_payment_collected_amount' => 'integer',
         'interest_rate' => 'integer',
         'interest_amount' => 'integer',
         'financed_amount' => 'integer',
