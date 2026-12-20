@@ -121,6 +121,9 @@ var G = "/api/v1/payment-plans", K = /* @__PURE__ */ new Map(), q = null, J = {
 		});
 		return K.set(e, n), n;
 	},
+	async listMetadata(e) {
+		return e.length ? (await (this.client ?? z()).post(`${G}/by-invoices`, { invoice_ids: e })).data.data : [];
+	},
 	async searchEligibleInvoices(e = "", t = 20) {
 		return (await (this.client ?? z()).get(`${G}/eligible-invoices`, { params: {
 			search: e,
@@ -4798,7 +4801,27 @@ var Xi = {
 			})) : g("", !0);
 		};
 	}
-}), Va = /* @__PURE__ */ c({
+}), Va = {
+	key: 0,
+	class: "ms-2 inline-flex items-center rounded-md bg-status-blue-bg px-2 py-0.5 text-xs font-medium text-status-blue"
+}, Ha = /* @__PURE__ */ c({
+	__name: "InvoicePaymentPlanRow",
+	props: { context: {} },
+	setup(e) {
+		let n = e, r = t(() => n.context.metadata().paymentPlan);
+		return (e, t) => {
+			let n = _("router-link");
+			return r.value ? (l(), u("span", Va, [r.value.role === "child" ? (l(), u(x, { key: 0 }, [p(" Child invoice · " + m(r.value.reference) + " · Installment " + m(r.value.installmentNumber) + " ", 1), r.value.parentInvoiceId ? (l(), y(n, {
+				key: 0,
+				to: `/admin/invoices/${r.value.parentInvoiceId}/view`,
+				class: "ms-1 underline"
+			}, {
+				default: v(() => [...t[0] ||= [p(" Parent ", -1)]]),
+				_: 1
+			}, 8, ["to"])) : g("", !0)], 64)) : (l(), u(x, { key: 1 }, [p(" Payment plan · " + m(r.value.reference), 1)], 64))])) : g("", !0);
+		};
+	}
+}), Ua = /* @__PURE__ */ c({
 	__name: "InvoicePaymentPlanAction",
 	props: { context: {} },
 	setup(e) {
@@ -4851,8 +4874,38 @@ var Xi = {
 });
 //#endregion
 //#region Modules/PaymentPlan/resources/scripts/integrations/invoices.ts
-function Ha(e) {
-	e.registerCreateAction?.({
+function Wa(e) {
+	e.registerEntityListView?.({
+		id: "payment-plan.list",
+		entity: "invoice",
+		label: "Payment Plans",
+		icon: "DocumentTextIcon",
+		component: qr,
+		visible: I
+	}), e.registerEntityListRow?.("invoice", {
+		id: "payment-plan.invoice-row",
+		priority: 80,
+		component: Ha
+	}), e.registerEntityListMetadata?.({
+		id: "payment-plan.invoice-metadata",
+		entity: "invoice",
+		async load(e) {
+			let t = await J.listMetadata(e.map((e) => e.id)), n = {};
+			for (let e of t) {
+				n[e.original_invoice_id] = { paymentPlan: {
+					role: "parent",
+					reference: e.reference
+				} };
+				for (let t of e.installments) t.invoice_id !== null && (n[t.invoice_id] = { paymentPlan: {
+					role: "child",
+					reference: e.reference,
+					installmentNumber: t.installment_number,
+					parentInvoiceId: e.original_invoice_id
+				} });
+			}
+			return n;
+		}
+	}), e.registerCreateAction?.({
 		id: "payment-plan.create",
 		label: "New Payment Plan",
 		icon: "DocumentTextIcon",
@@ -4862,7 +4915,7 @@ function Ha(e) {
 	}), e.registerEntityAction("invoice", "list", {
 		id: "payment-plan.invoice-action",
 		priority: 80,
-		component: Va
+		component: Ua
 	}), e.registerEntityAction("invoice", "detail", {
 		id: "payment-plan.invoice-detail-action",
 		priority: 80,
@@ -4887,7 +4940,7 @@ function Ha(e) {
 					original_invoice_id: t.id,
 					down_payment_amount: Math.min(i, $(M.downPaymentAmount, r)),
 					interest_type: M.interestType,
-					interest_rate: M.interestType === "percentage" ? Math.round(Ua(M.interestRate) * 100) : 0,
+					interest_rate: M.interestType === "percentage" ? Math.round(Ga(M.interestRate) * 100) : 0,
 					interest_amount: M.interestType === "fixed" ? $(M.interestAmount, r) : 0,
 					schedule_type: M.scheduleType,
 					invoice_generation_mode: M.invoiceGenerationMode,
@@ -4902,7 +4955,7 @@ function Ha(e) {
 				});
 				await B().push(`/admin/modules/payment-plan/${e.id}`);
 			} catch (n) {
-				e.notify("error", Wa(n)), await B().push(`/admin/invoices/${t.id}/view`);
+				e.notify("error", Ka(n)), await B().push(`/admin/invoices/${t.id}/view`);
 			}
 			return !0;
 		}
@@ -4914,11 +4967,11 @@ function Ha(e) {
 		visible: () => F()?.show_payment_plan_panel_on_invoice_detail === !0
 	});
 }
-function Ua(e) {
+function Ga(e) {
 	let t = Number(String(e || 0).replace(/,/g, ""));
 	return Number.isFinite(t) ? Math.max(0, t) : 0;
 }
-function Wa(e) {
+function Ka(e) {
 	return e.response?.data?.message ?? "The invoice was saved, but the payment plan could not be created.";
 }
 //#endregion
@@ -4926,6 +4979,6 @@ function Wa(e) {
 window.InvoiceShelf.booting((e, t, n) => {
 	L(n.client, t, n.notify), J.setClient(n.client), n.on?.("company:changing", () => {
 		U();
-	}), qi(n), Ha(n), J.getSettings().then(P).catch(() => void 0);
+	}), qi(n), Wa(n), J.getSettings().then(P).catch(() => void 0);
 });
 //#endregion

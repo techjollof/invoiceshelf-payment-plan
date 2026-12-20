@@ -70,6 +70,21 @@ export const paymentPlanApi = {
     return request
   },
 
+  async listMetadata(invoiceIds: readonly number[]): Promise<Array<{
+    reference: string
+    original_invoice_id: number
+    installments: Array<{ invoice_id: number | null; installment_number: number }>
+  }>> {
+    if (!invoiceIds.length) return []
+    const client = this.client ?? paymentPlanClient()
+    const response = await client.post<{ data: Array<{
+      reference: string
+      original_invoice_id: number
+      installments: Array<{ invoice_id: number | null; installment_number: number }>
+    }> }>(`${BASE_PATH}/by-invoices`, { invoice_ids: invoiceIds })
+    return response.data.data
+  },
+
   async searchEligibleInvoices(
     search = '',
     limit = 20,

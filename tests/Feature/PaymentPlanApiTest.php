@@ -508,6 +508,52 @@ class PaymentPlanApiTest extends TestCase
             ->assertJsonValidationErrors('original_invoice_id');
     }
 
+    public function test_invoice_list_metadata_returns_parent_and_installment_relationships_in_one_request(): void
+    {
+        $this->setUpTestData();
+        $installmentInvoice = Invoice::factory()->create([
+            'company_id' => $this->company->id,
+            'customer_id' => $this->customer->id,
+            'currency_id' => $this->currency->id,
+            'total' => 100000,
+            'due_amount' => 100000,
+            'status' => Invoice::STATUS_SENT,
+            'paid_status' => Invoice::STATUS_UNPAID,
+        ]);
+        $planId = DB::table('payment_plans')->insertGetId([
+            'company_id' => $this->company->id,
+            'original_invoice_id' => $this->invoice->id,
+            'customer_id' => $this->customer->id,
+            'reference' => 'PP-LIST-METADATA',
+            'original_amount' => 500000,
+            'financed_amount' => 500000,
+            'financed_total' => 500000,
+            'installment_count' => 1,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        DB::table('payment_plan_installments')->insert([
+            'company_id' => $this->company->id,
+            'payment_plan_id' => $planId,
+            'installment_number' => 3,
+            'invoice_id' => $installmentInvoice->id,
+            'amount' => 100000,
+            'due_date' => '2026-12-31',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->withHeader('company', (string) $this->company->id)
+            ->postJson('/api/v1/payment-plans/by-invoices', [
+                'invoice_ids' => [$this->invoice->id, $installmentInvoice->id],
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.0.reference', 'PP-LIST-METADATA')
+            ->assertJsonPath('data.0.original_invoice_id', $this->invoice->id)
+            ->assertJsonPath('data.0.installments.0.invoice_id', $installmentInvoice->id)
+            ->assertJsonPath('data.0.installments.0.installment_number', 3);
+    }
+
     public function test_create_payment_plan_zero_down_payment(): void
     {
         $this->setUpTestData();

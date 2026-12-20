@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\PaymentPlan\Http\Controllers;
 
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -16,23 +17,22 @@ use Modules\PaymentPlan\Contracts\Host\CustomerReader;
 use Modules\PaymentPlan\Contracts\Host\InvoiceReader;
 use Modules\PaymentPlan\Contracts\Host\PaymentReader;
 use Modules\PaymentPlan\DTOs\PaymentPlanData;
+use Modules\PaymentPlan\Http\Requests\BulkUpdatePaymentPlanPenaltyRequest;
 use Modules\PaymentPlan\Http\Requests\ConfirmPaymentPlanRequest;
 use Modules\PaymentPlan\Http\Requests\StorePaymentPlanRequest;
-use Modules\PaymentPlan\Http\Requests\UpdatePaymentPlanRequest;
 use Modules\PaymentPlan\Http\Requests\UpdatePaymentPlanPenaltyRequest;
-use Modules\PaymentPlan\Http\Requests\BulkUpdatePaymentPlanPenaltyRequest;
+use Modules\PaymentPlan\Http\Requests\UpdatePaymentPlanRequest;
 use Modules\PaymentPlan\Http\Requests\WaivePaymentPlanChargeRequest;
-use Modules\PaymentPlan\Models\PaymentPlanCharge;
 use Modules\PaymentPlan\Http\Resources\EligiblePaymentPlanInvoiceResource;
 use Modules\PaymentPlan\Http\Resources\PaymentPlanCollection;
 use Modules\PaymentPlan\Http\Resources\PaymentPlanInvoiceRelationshipResource;
 use Modules\PaymentPlan\Http\Resources\PaymentPlanResource;
 use Modules\PaymentPlan\Models\PaymentPlan;
+use Modules\PaymentPlan\Models\PaymentPlanCharge;
 use Modules\PaymentPlan\Services\PaymentPlanEligibilityService;
 use Modules\PaymentPlan\Services\PaymentPlanReconciliationService;
 use Modules\PaymentPlan\Services\PaymentPlanService;
 use Modules\PaymentPlan\Services\PaymentPlanSettingsService;
-use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 
 class PaymentPlanController extends Controller
 {
@@ -308,6 +308,42 @@ class PaymentPlanController extends Controller
             ->get();
 
         return PaymentPlanInvoiceRelationshipResource::collection($plans);
+    }
+
+    public function byInvoices(Request $request): JsonResponse
+    {
+        $this->authorize('viewAny', PaymentPlan::class);
+
+        $data = $request->validate([
+            'invoice_ids' => ['required', 'array', 'max:100'],
+            'invoice_ids.*' => ['required', 'integer', 'min:1'],
+        ]);
+        $invoiceIds = array_values(array_unique(array_map('intval', $data['invoice_ids'])));
+        $companyId = (int) $request->header('company');
+
+        $plans = PaymentPlan::query()
+            ->whereCompany()
+            ->where(function ($query) use ($invoiceIds, $companyId): void {
+                $query->whereIn('original_invoice_id', $invoiceIds)
+                    ->orWhereHas('installments', fn ($installments) => $installments
+                        ->where('company_id', $companyId)
+                        ->whereIn('invoice_id', $invoiceIds));
+            })
+            ->with(['installments' => fn ($installments) => $installments
+                ->where('company_id', $companyId)
+                ->select(['id', 'payment_plan_id', 'invoice_id', 'installment_number'])])
+            ->get();
+
+        return response()->json([
+            'data' => $plans->map(fn (PaymentPlan $plan): array => [
+                'reference' => $plan->reference,
+                'original_invoice_id' => (int) $plan->original_invoice_id,
+                'installments' => $plan->installments->map(fn ($installment): array => [
+                    'invoice_id' => $installment->invoice_id === null ? null : (int) $installment->invoice_id,
+                    'installment_number' => (int) $installment->installment_number,
+                ])->values()->all(),
+            ])->values()->all(),
+        ]);
     }
 
     public function eligibleInvoices(Request $request): AnonymousResourceCollection

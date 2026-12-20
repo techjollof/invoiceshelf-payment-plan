@@ -32,6 +32,10 @@ export interface InvoiceEntityContext {
   refresh: () => void | Promise<void>
 }
 
+export interface InvoiceListRowContext extends InvoiceEntityContext {
+  metadata(): Readonly<Record<string, unknown>>
+}
+
 export interface InvoiceFormContext extends InvoiceCreateContext {
   entity: 'invoice'
   record: () => InvoiceEntityRecord | null
@@ -116,6 +120,29 @@ export interface PaymentPlanExtensionApi {
     component: unknown
     props?: Record<string, unknown>
     visible?: () => boolean
+  }) => () => void
+  registerEntityListView?: (contribution: {
+    id: string
+    entity: 'invoice'
+    label: string
+    icon: string
+    component: unknown
+    priority?: number
+    visible?: () => boolean
+  }) => () => void
+  registerEntityListRow?: (entity: 'invoice', contribution: {
+    id: string
+    priority?: number
+    component: unknown
+    props?: Record<string, unknown>
+    visible?: () => boolean
+  }) => () => void
+  registerEntityListMetadata?: (contribution: {
+    id: string
+    entity: 'invoice'
+    priority?: number
+    visible?: () => boolean
+    load(records: readonly InvoiceEntityRecord[]): Promise<Record<number, Record<string, unknown>>>
   }) => () => void
   on?: (
     event: 'company:changing',

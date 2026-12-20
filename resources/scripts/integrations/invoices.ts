@@ -2,6 +2,8 @@ import InvoiceCreatePaymentPlan from '../components/InvoiceCreatePaymentPlan.vue
 import InvoiceCreatePaymentPlanAction from '../components/InvoiceCreatePaymentPlanAction.vue'
 import InvoiceDetailPaymentPlanAction from '../components/InvoiceDetailPaymentPlanAction.vue'
 import InvoiceDetailPaymentPlans from '../components/InvoiceDetailPaymentPlans.vue'
+import InvoicePaymentPlanRow from '../components/InvoicePaymentPlanRow.vue'
+import PaymentPlansList from '../pages/PaymentPlansList.vue'
 import InvoicePaymentPlanAction from '../components/InvoicePaymentPlanAction.vue'
 import { paymentPlanApi } from '../services/api'
 import {
@@ -20,6 +22,49 @@ import { toPaymentPlanMinorUnits } from '../utils/money'
 export function registerPaymentPlanInvoiceExtensions(
   extensions: PaymentPlanExtensionApi,
 ): void {
+  extensions.registerEntityListView?.({
+    id: 'payment-plan.list',
+    entity: 'invoice',
+    label: 'Payment Plans',
+    icon: 'DocumentTextIcon',
+    component: PaymentPlansList,
+    visible: paymentPlanAvailable,
+  })
+
+  extensions.registerEntityListRow?.('invoice', {
+    id: 'payment-plan.invoice-row',
+    priority: 80,
+    component: InvoicePaymentPlanRow,
+  })
+
+  extensions.registerEntityListMetadata?.({
+    id: 'payment-plan.invoice-metadata',
+    entity: 'invoice',
+    async load(records) {
+      const plans = await paymentPlanApi.listMetadata(records.map((record) => record.id))
+      const metadata: Record<number, Record<string, unknown>> = {}
+
+      for (const plan of plans) {
+        metadata[plan.original_invoice_id] = {
+          paymentPlan: { role: 'parent', reference: plan.reference },
+        }
+        for (const installment of plan.installments) {
+          if (installment.invoice_id === null) continue
+          metadata[installment.invoice_id] = {
+            paymentPlan: {
+              role: 'child',
+              reference: plan.reference,
+              installmentNumber: installment.installment_number,
+              parentInvoiceId: plan.original_invoice_id,
+            },
+          }
+        }
+      }
+
+      return metadata
+    },
+  })
+
   extensions.registerCreateAction?.({
     id: 'payment-plan.create',
     label: 'New Payment Plan',

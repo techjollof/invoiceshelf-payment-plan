@@ -32,6 +32,8 @@ Route::middleware(['api', 'auth:sanctum', 'company', 'bouncer'])
         Route::get('payment-plans/by-invoice/{invoiceId}', [PaymentPlanController::class, 'byInvoice'])
             ->whereNumber('invoiceId')
             ->name('payment-plans.by-invoice');
+        Route::post('payment-plans/by-invoices', [PaymentPlanController::class, 'byInvoices'])
+            ->name('payment-plans.by-invoices');
         Route::get('payment-plans/eligible-invoices', [PaymentPlanController::class, 'eligibleInvoices'])
             ->name('payment-plans.eligible-invoices');
         Route::get('payment-plans/eligible-invoices/{invoiceId}', [PaymentPlanController::class, 'eligibleInvoice'])
