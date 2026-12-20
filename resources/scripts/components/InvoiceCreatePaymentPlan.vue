@@ -267,7 +267,7 @@ onMounted(async () => {
   }
 
   resetInvoiceCreatePaymentPlanState(
-    props.context.invoiceDate?.(),
+    props.context.date(),
     props.context.dueDate?.(),
   )
   state.enabled = props.showToggle ? false : wasEnabled
@@ -281,7 +281,7 @@ onMounted(async () => {
 
   state.firstDueDate = calculateFirstDueDate(
     paymentPlanSettings(),
-    props.context.invoiceDate?.(),
+    props.context.date(),
     props.context.dueDate?.(),
   )
 })

@@ -4449,7 +4449,7 @@ var Xi = {
 			try {
 				P(await J.getSettings());
 			} catch {}
-			N(n.context.invoiceDate?.(), n.context.dueDate?.()), r.enabled = n.showToggle ? !1 : e, (F()?.require_down_payment || T.value > 0) && (r.downPaymentAmount = String(L.value)), r.firstDueDate = te(F(), n.context.invoiceDate?.(), n.context.dueDate?.());
+			N(n.context.date(), n.context.dueDate?.()), r.enabled = n.showToggle ? !1 : e, (F()?.require_down_payment || T.value > 0) && (r.downPaymentAmount = String(L.value)), r.firstDueDate = te(F(), n.context.date(), n.context.dueDate?.());
 		}), s(N), (t, n) => {
 			let i = _("BaseSwitch"), a = _("BaseInput"), o = _("BaseInputGroup"), s = _("BaseSelectInput"), T = _("BaseRadio");
 			return k.value && (e.showToggle || w(r).enabled) ? (l(), u("section", Xi, [d("div", Zi, [d("div", null, [d("h2", Qi, m(e.showToggle ? "Create Payment Plan" : "Payment Plan Options"), 1), d("p", $i, m(e.showToggle ? "Enable and configure a draft plan before saving this invoice." : "A draft payment plan will be linked after this invoice is saved."), 1)]), e.showToggle ? (l(), y(i, {
