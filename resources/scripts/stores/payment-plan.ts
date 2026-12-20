@@ -160,8 +160,12 @@ export function usePaymentPlanStore() {
 
   async function updatePenalty(id: number, data: Record<string, unknown>) {
     loading.value = true
+    error.value = null
     try {
       replacePlan(await paymentPlanApi.updatePenalty(id, data))
+    } catch (e: any) {
+      error.value = e.response?.data?.message || 'Failed to update penalty settings'
+      throw e
     } finally {
       loading.value = false
     }
@@ -174,8 +178,12 @@ export function usePaymentPlanStore() {
     reason: string,
   ) {
     loading.value = true
+    error.value = null
     try {
       replacePlan(await paymentPlanApi.updateInstallmentPenalty(paymentPlanId, installmentId, enabled, reason))
+    } catch (e: any) {
+      error.value = e.response?.data?.message || 'Failed to update installment penalty settings'
+      throw e
     } finally {
       loading.value = false
     }
@@ -183,9 +191,13 @@ export function usePaymentPlanStore() {
 
   async function bulkUpdatePenalty(planIds: number[], data: Record<string, unknown>) {
     loading.value = true
+    error.value = null
     try {
       const updated = await paymentPlanApi.bulkUpdatePenalty(planIds, data)
       updated.forEach(replacePlan)
+    } catch (e: any) {
+      error.value = e.response?.data?.message || 'Failed to update penalty settings'
+      throw e
     } finally {
       loading.value = false
     }
@@ -193,8 +205,12 @@ export function usePaymentPlanStore() {
 
   async function waiveCharge(paymentPlanId: number, chargeId: number, reason: string) {
     loading.value = true
+    error.value = null
     try {
       replacePlan(await paymentPlanApi.waiveCharge(paymentPlanId, chargeId, reason))
+    } catch (e: any) {
+      error.value = e.response?.data?.message || 'Failed to waive penalty charge'
+      throw e
     } finally {
       loading.value = false
     }

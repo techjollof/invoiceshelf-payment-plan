@@ -29,10 +29,19 @@ class ServicePaymentPlansCommand extends Command
     public function handle(): int
     {
         $plans = PaymentPlan::query()
-            ->where('status', PaymentPlan::STATUS_ACTIVE)
+            ->whereIn('status', [
+                PaymentPlan::STATUS_ACTIVE,
+                PaymentPlan::STATUS_COMPLETED,
+            ])
             ->get();
 
         foreach ($plans as $plan) {
+            $plan = $this->paymentPlans->synchronizeExistingSettlements($plan);
+
+            if (! $plan->isActive()) {
+                continue;
+            }
+
             if (! $this->settings->isEnabledForCompany((int) $plan->company_id)) {
                 continue;
             }

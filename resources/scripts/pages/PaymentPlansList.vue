@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { paymentPlanRouter } from '../runtime'
+import { paymentPlanNotify, paymentPlanRouter } from '../runtime'
 import { usePaymentPlanStore } from '../stores/payment-plan'
 import type { PaymentPlan } from '../types'
 
@@ -17,6 +17,9 @@ const statusFilter = ref('ALL')
 const showFilters = ref(false)
 const loading = computed(() => store.loading)
 const selectedPlanIds = ref<number[]>([])
+const showPenaltyReasonModal = ref(false)
+const penaltyReason = ref('')
+const pendingPenaltyEnabled = ref<boolean | null>(null)
 
 const statusOptions = [
   { id: 'ALL', label: 'All statuses' },
@@ -94,10 +97,26 @@ function isChecked(event: Event): boolean {
 
 async function bulkTogglePenalty(enabled: boolean): Promise<void> {
   if (!selectedPlanIds.value.length) return
-  const reason = window.prompt('Reason for changing penalty settings on selected plans:')
-  if (!reason?.trim()) return
-  await store.bulkUpdatePenalty(selectedPlanIds.value, { enabled, reason })
-  selectedPlanIds.value = []
+  pendingPenaltyEnabled.value = enabled
+  penaltyReason.value = ''
+  showPenaltyReasonModal.value = true
+}
+
+async function submitBulkPenaltyUpdate(): Promise<void> {
+  const reason = penaltyReason.value.trim()
+  if (!reason || pendingPenaltyEnabled.value === null) return
+
+  try {
+    await store.bulkUpdatePenalty(selectedPlanIds.value, {
+      enabled: pendingPenaltyEnabled.value,
+      reason,
+    })
+    paymentPlanNotify('success', 'Penalty settings updated for selected plans.')
+    selectedPlanIds.value = []
+    showPenaltyReasonModal.value = false
+  } catch (error) {
+    paymentPlanNotify('error', store.error || (error instanceof Error ? error.message : 'Could not update penalty settings.'))
+  }
 }
 
 function statusLabel(status: string): string {
@@ -448,5 +467,18 @@ onMounted(() => {
       :pagination="pagination"
       @page-change="loadPlans"
     />
+
+    <BaseModal :show="showPenaltyReasonModal" closable @close="showPenaltyReasonModal = false">
+      <form class="p-6" @submit.prevent="submitBulkPenaltyUpdate">
+        <h2 class="text-lg font-semibold text-heading">Reason for changing penalty settings</h2>
+        <BaseInputGroup class="mt-4" label="Reason">
+          <BaseInput v-model="penaltyReason" required maxlength="500" autofocus />
+        </BaseInputGroup>
+        <div class="mt-6 flex justify-end gap-3">
+          <BaseButton type="button" variant="primary-outline" @click="showPenaltyReasonModal = false">Cancel</BaseButton>
+          <BaseButton type="submit" variant="primary" :disabled="!penaltyReason.trim() || loading">Save</BaseButton>
+        </div>
+      </form>
+    </BaseModal>
   </BasePage>
 </template>

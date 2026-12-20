@@ -32,6 +32,7 @@ use Modules\PaymentPlan\Models\PaymentPlan;
 use Modules\PaymentPlan\Models\PaymentPlanInstallment;
 use Modules\PaymentPlan\Policies\PaymentPlanInstallmentPolicy;
 use Modules\PaymentPlan\Policies\PaymentPlanPolicy;
+use Modules\PaymentPlan\Services\PaymentPlanService;
 use Modules\PaymentPlan\Support\PaymentPlanSettingsSchema;
 
 class PaymentPlanServiceProvider extends ServiceProvider
@@ -91,6 +92,11 @@ class PaymentPlanServiceProvider extends ServiceProvider
         Gate::policy(PaymentPlan::class, PaymentPlanPolicy::class);
         Gate::policy(PaymentPlanInstallment::class, PaymentPlanInstallmentPolicy::class);
         Invoice::observe(PaymentPlanPenaltyInvoiceObserver::class);
+        Invoice::updated(function (Invoice $invoice): void {
+            if ($invoice->wasChanged('paid_status') && $invoice->paid_status === Invoice::STATUS_PAID) {
+                app(PaymentPlanService::class)->synchronizePaidInvoice($invoice);
+            }
+        });
 
         if ($this->app->runningInConsole()) {
             $this->commands([

@@ -11,10 +11,12 @@ use App\Domains\Money\Models\Currency;
 use App\Domains\Receivables\Models\Payment;
 use App\Domains\Receivables\Models\PaymentAllocation;
 use App\Domains\Receivables\Models\PaymentMethod;
+use App\Domains\Receivables\Application\PaymentAllocationService;
 use App\Domains\Sales\Application\InvoiceBalanceService;
 use App\Domains\Sales\Models\Invoice;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Validation\ValidationException;
 use Laravel\Sanctum\Sanctum;
 use Modules\PaymentPlan\Contracts\Host\CustomerReader;
 use Modules\PaymentPlan\Contracts\Host\InvoiceCreator;
@@ -26,6 +28,7 @@ use Modules\PaymentPlan\Models\PaymentPlan;
 use Modules\PaymentPlan\Models\PaymentPlanInstallment;
 use Modules\PaymentPlan\PaymentPlanServiceProvider;
 use Modules\PaymentPlan\Services\PaymentPlanBalanceService;
+use Modules\PaymentPlan\Services\PaymentPlanService;
 use Silber\Bouncer\BouncerFacade;
 use Tests\TestCase;
 
@@ -190,6 +193,122 @@ class PaymentPlanPaymentIntegrationTest extends TestCase
 
         $this->assertEquals(10000, $progress['paid']);
         $this->assertEquals(290000, $progress['outstanding']);
+    }
+
+    public function test_paid_source_invoice_marks_all_installments_paid_without_creating_duplicate_payments(): void
+    {
+        $this->setUpTestData();
+        $sourceInvoice = Invoice::query()->findOrFail($this->plan->original_invoice_id);
+        $payment = Payment::factory()->create([
+            'company_id' => $this->company->id,
+            'customer_id' => $this->customer->id,
+            'currency_id' => $this->currency->id,
+            'amount' => (int) $sourceInvoice->due_amount,
+            'payment_method_id' => $this->paymentMethod->id,
+        ]);
+        PaymentAllocation::factory()->create([
+            'payment_id' => $payment->id,
+            'invoice_id' => $sourceInvoice->id,
+            'amount' => (int) $sourceInvoice->due_amount,
+            'base_amount' => (int) $sourceInvoice->due_amount,
+        ]);
+
+        app(InvoiceBalanceService::class)->recalculate($sourceInvoice);
+
+        $this->assertSame(Invoice::STATUS_PAID, $sourceInvoice->fresh()->paid_status);
+        foreach ($this->plan->installments as $installment) {
+            $childInvoice = Invoice::query()->findOrFail($installment->invoice_id);
+            $this->assertSame(Invoice::STATUS_PAID, $childInvoice->paid_status);
+            $this->assertSame(0, (int) $childInvoice->due_amount);
+        }
+        $this->assertSame(PaymentPlan::STATUS_COMPLETED, $this->plan->fresh()->status);
+        $this->assertSame(1, PaymentAllocation::query()->where('payment_id', $payment->id)->count());
+
+        $anotherPayment = Payment::factory()->create([
+            'company_id' => $this->company->id,
+            'customer_id' => $this->customer->id,
+            'currency_id' => $this->currency->id,
+            'amount' => 10000,
+            'payment_method_id' => $this->paymentMethod->id,
+        ]);
+        $firstChild = Invoice::query()->findOrFail($this->plan->installments()->firstOrFail()->invoice_id);
+        $this->expectException(ValidationException::class);
+        app(PaymentAllocationService::class)->replace($anotherPayment, [[
+            'invoice_id' => $firstChild->id,
+            'amount' => 10000,
+        ]]);
+    }
+
+    public function test_existing_paid_source_invoice_is_repaired_by_settlement_backfill(): void
+    {
+        $this->setUpTestData();
+        $sourceInvoice = Invoice::query()->findOrFail($this->plan->original_invoice_id);
+        $sourceInvoice->forceFill([
+            'due_amount' => 0,
+            'base_due_amount' => 0,
+            'status' => Invoice::STATUS_COMPLETED,
+            'paid_status' => Invoice::STATUS_PAID,
+        ])->saveQuietly();
+
+        app(PaymentPlanService::class)->synchronizeExistingSettlements($this->plan->fresh());
+
+        foreach ($this->plan->installments as $installment) {
+            $childInvoice = Invoice::query()->findOrFail($installment->invoice_id);
+            $this->assertSame(Invoice::STATUS_PAID, $childInvoice->paid_status);
+            $this->assertSame(0, (int) $childInvoice->due_amount);
+        }
+        $this->assertSame(PaymentPlan::STATUS_COMPLETED, $this->plan->fresh()->status);
+    }
+
+    public function test_all_paid_installment_invoices_mark_the_source_invoice_paid(): void
+    {
+        $this->setUpTestData();
+        $sourceInvoice = Invoice::query()->findOrFail($this->plan->original_invoice_id);
+        $this->plan->installments()->delete();
+        $this->plan->forceFill([
+            'down_payment_amount' => 0,
+            'financed_amount' => 10000,
+            'financed_total' => 10000,
+            'installment_count' => 1,
+        ])->save();
+        $childInvoice = Invoice::factory()->create([
+            'company_id' => $this->company->id,
+            'customer_id' => $this->customer->id,
+            'currency_id' => $this->currency->id,
+            'total' => 10000,
+            'due_amount' => 10000,
+            'status' => Invoice::STATUS_SENT,
+            'paid_status' => Invoice::STATUS_UNPAID,
+            'type' => Invoice::TYPE_INVOICE,
+            'related_invoice_id' => $sourceInvoice->id,
+        ]);
+        $installment = PaymentPlanInstallment::factory()->create([
+            'company_id' => $this->company->id,
+            'payment_plan_id' => $this->plan->id,
+            'installment_number' => 1,
+            'amount' => 10000,
+            'invoice_id' => $childInvoice->id,
+        ]);
+        $payment = Payment::factory()->create([
+            'company_id' => $this->company->id,
+            'customer_id' => $this->customer->id,
+            'currency_id' => $this->currency->id,
+            'amount' => 10000,
+            'payment_method_id' => $this->paymentMethod->id,
+        ]);
+        PaymentAllocation::factory()->create([
+            'payment_id' => $payment->id,
+            'invoice_id' => $installment->invoice_id,
+            'amount' => 10000,
+            'base_amount' => 10000,
+        ]);
+
+        app(InvoiceBalanceService::class)->recalculate($childInvoice);
+
+        $this->assertSame(Invoice::STATUS_PAID, $sourceInvoice->fresh()->paid_status);
+        $this->assertSame(0, (int) $sourceInvoice->fresh()->due_amount);
+        $this->assertSame(PaymentPlan::STATUS_COMPLETED, $this->plan->fresh()->status);
+        $this->assertSame(1, PaymentAllocation::query()->where('payment_id', $payment->id)->count());
     }
 
     public function test_partial_payment_on_installment(): void
@@ -440,7 +559,7 @@ class PaymentPlanPaymentIntegrationTest extends TestCase
         }
 
         $balanceService = new PaymentPlanBalanceService;
-        $isCompleted = $balanceService->checkCompletion($this->plan);
+        $isCompleted = $balanceService->checkCompletion($this->plan->fresh());
 
         $this->assertTrue($isCompleted);
     }

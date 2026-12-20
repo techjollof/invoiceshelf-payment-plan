@@ -2042,6 +2042,18 @@ The recommended implementation order is:
 - ✅ Reconciliation report GET requests no longer update plan records.
 - ✅ Deleted draft activity is retained with its plan reference after the plan
   row is removed.
+- ✅ Parent and installment invoices now mirror fully paid status in both
+  directions: a paid source closes generated children, and fully settled
+  children close the source and complete the plan.
+- ✅ Mirroring only updates invoice status and balances; it creates no payment
+  or allocation. The host allocation services reject new allocations against
+  mirrored paid invoices, preventing duplicate customer collection.
+- ✅ Settlement checks require both `PAID` status and a zero due balance, and
+  focused integration tests cover both directions and duplicate-payment
+  prevention.
+- ✅ Existing active and completed plans are repaired by the scheduled service;
+  the backfill is idempotent and can be run immediately with
+  `php artisan payment-plan:service`.
 - ✅ Penalty notifications have an explicit configurable channel setting,
   notification text uses module translations, and a zero-day reminder targets
   installments due today.

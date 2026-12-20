@@ -3,6 +3,7 @@ import { computed, onActivated, onMounted, reactive, ref } from 'vue'
 import {
   loadPaymentPlanCurrency,
   paymentPlanCurrency,
+  paymentPlanNotify,
   paymentPlanRoute,
   paymentPlanRouter,
 } from '../runtime'
@@ -34,6 +35,10 @@ const selectedInstallmentIds = ref<number[]>([])
 const showMergeModal = ref(false)
 const showRescheduleModal = ref(false)
 const showSplitModal = ref(false)
+const showPenaltyReasonModal = ref(false)
+const penaltyReason = ref('')
+const penaltyReasonTitle = ref('')
+const pendingPenaltyAction = ref<((reason: string) => Promise<void>) | null>(null)
 const mergeDueDate = ref('')
 const rescheduleInstallments = ref<Array<{ id: number; installmentNumber: number; dueDate: string }>>([])
 const splitInstallment = ref<PaymentPlanInstallment | null>(null)
@@ -230,32 +235,63 @@ async function handleCancel(): Promise<void> {
 async function togglePlanPenalty(): Promise<void> {
   if (!plan.value?.penalty_settings.company_enabled) return
 
-  const reason = window.prompt('Reason for changing plan penalty settings:')
-  if (!reason?.trim()) return
-  await store.updatePenalty(planId.value, { ...penaltyForm, enabled: !plan.value.penalty_settings.enabled, reason })
+  requestPenaltyReason('Reason for changing plan penalty settings', async (reason) => {
+    await store.updatePenalty(planId.value, {
+      ...penaltyForm,
+      enabled: !plan.value!.penalty_settings.enabled,
+      reason,
+    })
+    paymentPlanNotify('success', 'Plan penalty setting updated.')
+  })
 }
 
-async function toggleInstallmentPenalty(installment: PaymentPlanInstallment): Promise<void> {
+function setInstallmentPenalty(installment: PaymentPlanInstallment, enabled: boolean | null): void {
   if (!plan.value?.penalty_settings.company_enabled) return
 
-  const next = installment.penalty_override === null
-    ? !installment.penalty_enabled
-    : null
-  const reason = window.prompt('Reason for changing installment penalty settings:')
-  if (!reason?.trim()) return
-  await store.updateInstallmentPenalty(planId.value, installment.id, next, reason)
+  requestPenaltyReason('Reason for changing installment penalty settings', async (reason) => {
+    await store.updateInstallmentPenalty(planId.value, installment.id, enabled, reason)
+    paymentPlanNotify('success', enabled === null
+      ? `Installment ${installment.installment_number} now follows the plan setting.`
+      : `Penalty ${enabled ? 'enabled' : 'disabled'} for installment ${installment.installment_number}.`)
+  })
 }
 
 async function savePenaltySettings(): Promise<void> {
-  const reason = window.prompt('Reason for changing plan penalty settings:')
-  if (!reason?.trim()) return
-  await store.updatePenalty(planId.value, { ...penaltyForm, reason })
+  requestPenaltyReason('Reason for changing plan penalty settings', async (reason) => {
+    await store.updatePenalty(planId.value, { ...penaltyForm, reason })
+    paymentPlanNotify('success', 'Penalty terms saved.')
+  })
 }
 
 async function waiveCharge(charge: PaymentPlanCharge): Promise<void> {
-  const reason = window.prompt('Reason for waiving this pending penalty:')
-  if (!reason?.trim()) return
-  await store.waiveCharge(planId.value, charge.id, reason)
+  requestPenaltyReason('Reason for waiving this pending penalty', async (reason) => {
+    await store.waiveCharge(planId.value, charge.id, reason)
+    paymentPlanNotify('success', 'Pending penalty waived.')
+  })
+}
+
+function requestPenaltyReason(
+  title: string,
+  action: (reason: string) => Promise<void>,
+): void {
+  penaltyReasonTitle.value = title
+  penaltyReason.value = ''
+  pendingPenaltyAction.value = action
+  showPenaltyReasonModal.value = true
+}
+
+async function submitPenaltyReason(): Promise<void> {
+  const reason = penaltyReason.value.trim()
+  if (!reason || !pendingPenaltyAction.value) return
+
+  const action = pendingPenaltyAction.value
+  showPenaltyReasonModal.value = false
+  pendingPenaltyAction.value = null
+  try {
+    await action(reason)
+  } catch (error) {
+    paymentPlanNotify('error', store.error || (error instanceof Error ? error.message : 'Penalty update failed.'))
+  }
 }
 
 async function handleDelete(): Promise<void> {
@@ -732,17 +768,29 @@ onActivated(() => {
               </template>
 
               <template #cell-penalty="{ row }">
-                <BaseButton
-                  v-if="plan.penalty_settings?.company_enabled"
-                  size="sm"
-                  variant="white"
-                  :disabled="loading || row.data.financial_status === 'paid'"
-                  @click="toggleInstallmentPenalty(row.data)"
-                >
-                  {{ row.data.penalty_override === null
-                    ? (row.data.penalty_enabled ? 'On (plan)' : 'Off (plan)')
-                    : (row.data.penalty_enabled ? 'On (custom)' : 'Off (custom)') }}
-                </BaseButton>
+                <div v-if="plan.penalty_settings?.company_enabled" class="flex flex-wrap items-center justify-end gap-1">
+                  <span class="text-xs text-muted">
+                    {{ row.data.penalty_override === null ? 'Plan default' : 'Custom' }}:
+                    {{ row.data.penalty_enabled ? 'On' : 'Off' }}
+                  </span>
+                  <BaseButton
+                    size="sm"
+                    :variant="row.data.penalty_enabled ? 'danger' : 'primary-outline'"
+                    :disabled="loading || row.data.financial_status === 'paid'"
+                    @click="setInstallmentPenalty(row.data, !row.data.penalty_enabled)"
+                  >
+                    Turn {{ row.data.penalty_enabled ? 'off' : 'on' }}
+                  </BaseButton>
+                  <BaseButton
+                    v-if="row.data.penalty_override !== null"
+                    size="sm"
+                    variant="white"
+                    :disabled="loading || row.data.financial_status === 'paid'"
+                    @click="setInstallmentPenalty(row.data, null)"
+                  >
+                    Use plan default
+                  </BaseButton>
+                </div>
                 <span v-else class="text-muted">Company off</span>
               </template>
 
@@ -1093,6 +1141,19 @@ onActivated(() => {
           <BaseButton form="payment-plan-split-form" type="submit" :loading="loading" :disabled="!isSplitValid">Split</BaseButton>
         </div>
       </template>
+    </BaseModal>
+
+    <BaseModal :show="showPenaltyReasonModal" closable @close="showPenaltyReasonModal = false">
+      <form class="p-6" @submit.prevent="submitPenaltyReason">
+        <h2 class="text-lg font-semibold text-heading">{{ penaltyReasonTitle }}</h2>
+        <BaseInputGroup class="mt-4" label="Reason">
+          <BaseInput v-model="penaltyReason" required maxlength="500" autofocus />
+        </BaseInputGroup>
+        <div class="mt-6 flex justify-end gap-3">
+          <BaseButton type="button" variant="primary-outline" @click="showPenaltyReasonModal = false">Cancel</BaseButton>
+          <BaseButton type="submit" variant="primary" :loading="loading" :disabled="!penaltyReason.trim()">Save</BaseButton>
+        </div>
+      </form>
     </BaseModal>
 
     <div v-if="!plan && loading" class="flex justify-center py-12">

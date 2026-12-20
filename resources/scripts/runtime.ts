@@ -24,6 +24,7 @@ export interface PaymentPlanRouter {
 
 let httpClient: PaymentPlanHttpClient | null = null
 let router: PaymentPlanRouter | null = null
+let notifier: ((type: 'success' | 'error' | 'warning' | 'info', message: string) => void) | null = null
 const companyCurrency = ref<InvoiceCurrency | null>(null)
 let currencyRequest: Promise<InvoiceCurrency | null> | null = null
 const settings = ref<PaymentPlanSettings | null>(null)
@@ -112,11 +113,20 @@ export function calculateFirstDueDate(
 export function configurePaymentPlanRuntime(
   client: PaymentPlanHttpClient,
   paymentPlanRouter: PaymentPlanRouter,
+  notify?: (type: 'success' | 'error' | 'warning' | 'info', message: string) => void,
 ): void {
   httpClient = client
   router = paymentPlanRouter
+  notifier = notify ?? null
   companyCurrency.value = null
   currencyRequest = null
+}
+
+export function paymentPlanNotify(
+  type: 'success' | 'error' | 'warning' | 'info',
+  message: string,
+): void {
+  notifier?.(type, message)
 }
 
 export function paymentPlanClient(): PaymentPlanHttpClient {

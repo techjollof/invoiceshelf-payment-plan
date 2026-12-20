@@ -63,9 +63,17 @@ already includes that row's principal and interest components.
   screens. Payment Plans reads the generated invoice's paid status, balance,
   and payment allocations to calculate progress and payment history.
 
-Payment Plans does not create a separate payment record. Do not expect paying a
-generated installment invoice to automatically rewrite the source invoice.
-The source invoice remains the source record used for reconciliation.
+Payment Plans does not create a separate payment record. When the source invoice
+is fully paid, every generated installment invoice is closed as paid and the
+plan is completed. When every generated installment invoice is fully paid, the
+source invoice is closed as paid and the plan is completed. This status mirror
+does not create a second payment or allocation, so the customer is never
+charged twice. A mirrored invoice cannot receive a new allocation through the
+normal payment workflow.
+
+Plans that were already settled before this synchronization was installed are
+repaired by the scheduled service. Run `php artisan payment-plan:service` once
+after deployment to update existing plans immediately.
 
 The Activity section on the plan detail page includes live payment-allocation
 entries. Each entry shows the amount allocated to the selected installment,

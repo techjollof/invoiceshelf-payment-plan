@@ -15,7 +15,7 @@ const invoiceShelf = (window as unknown as {
 }).InvoiceShelf
 
 invoiceShelf.booting((_app, router, extensions) => {
-  configurePaymentPlanRuntime(extensions.client, router)
+  configurePaymentPlanRuntime(extensions.client, router, extensions.notify)
   paymentPlanApi.setClient(extensions.client)
   extensions.on?.('company:changing', () => {
     resetPaymentPlanCurrency()

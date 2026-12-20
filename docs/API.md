@@ -160,6 +160,21 @@ creator_id
 creator_name
 ```
 
+## Settlement mirroring
+
+When the original invoice reaches `paid_status: PAID`, generated installment
+invoices are marked paid and the plan becomes `completed`. When every generated
+installment invoice is paid with a zero `outstanding_amount`, the original
+invoice is marked paid and the plan becomes `completed`.
+
+This synchronization changes invoice status and balances only. It does not
+create a second payment or allocation. The host payment endpoints reject a new
+allocation against an invoice already closed by this synchronization, so the
+same customer payment cannot be collected twice.
+
+For an installation upgraded after invoices were already settled, run
+`php artisan payment-plan:service` once to backfill the status mirror.
+
 `amount` is the amount allocated to that installment invoice. It is not the
 total amount of the payment, because one InvoiceShelf payment can be allocated
 across several invoices. The top-level `payment_history[]` collection on the

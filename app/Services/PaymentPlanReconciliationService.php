@@ -29,6 +29,17 @@ class PaymentPlanReconciliationService
             (int) $plan->original_invoice_id,
         );
 
+        if ($plan->isCompleted()) {
+            return [
+                'requires_review' => false,
+                'reason' => null,
+                'expected_source_due_amount' => null,
+                'current_source_due_amount' => $sourceInvoice === null
+                    ? null
+                    : (int) $sourceInvoice['due_amount'],
+            ];
+        }
+
         if ($sourceInvoice === null) {
             return $this->reviewStatus(
                 'source_invoice_missing',

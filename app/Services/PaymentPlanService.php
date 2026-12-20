@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\PaymentPlan\Services;
 
+use App\Domains\Sales\Models\Invoice;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -624,6 +625,190 @@ class PaymentPlanService
             'action' => $action,
             'meta' => $meta === [] ? null : $meta,
         ]);
+    }
+
+    /**
+     * Keep the source invoice and its generated installment invoices in sync
+     * when any linked invoice becomes fully paid. This mirrors invoice status
+     * only; it never creates or reallocates a payment.
+     */
+    public function synchronizePaidInvoice(Invoice $invoice): void
+    {
+        if ($invoice->paid_status !== Invoice::STATUS_PAID) {
+            return;
+        }
+
+        $planIds = PaymentPlan::query()
+            ->where('company_id', $invoice->company_id)
+            ->where('original_invoice_id', $invoice->id)
+            ->whereIn('status', [PaymentPlan::STATUS_ACTIVE, PaymentPlan::STATUS_COMPLETED])
+            ->pluck('id')
+            ->all();
+        $childPlanId = PaymentPlanInstallment::query()
+            ->where('company_id', $invoice->company_id)
+            ->where('invoice_id', $invoice->id)
+            ->value('payment_plan_id');
+        if ($childPlanId !== null) {
+            $planIds[] = (int) $childPlanId;
+        }
+
+        foreach (array_unique($planIds) as $planId) {
+            DB::transaction(function () use ($invoice, $planId): void {
+                $plan = PaymentPlan::query()
+                    ->where('company_id', $invoice->company_id)
+                    ->whereKey($planId)
+                    ->lockForUpdate()
+                    ->first();
+                if ($plan === null || ! in_array($plan->status, [
+                    PaymentPlan::STATUS_ACTIVE,
+                    PaymentPlan::STATUS_COMPLETED,
+                ], true)) {
+                    return;
+                }
+
+                $installments = $plan->installments()
+                    ->orderBy('installment_number')
+                    ->get();
+                $invoiceIsSource = (int) $plan->original_invoice_id === (int) $invoice->id;
+
+                if ($invoiceIsSource) {
+                    $childInvoiceIds = $installments
+                        ->pluck('invoice_id')
+                        ->filter()
+                        ->map(fn ($id): int => (int) $id)
+                        ->unique()
+                        ->values();
+                    $childInvoices = $childInvoiceIds->isEmpty()
+                        ? collect()
+                        : Invoice::query()
+                            ->where('company_id', $plan->company_id)
+                            ->whereIn('id', $childInvoiceIds)
+                            ->lockForUpdate()
+                            ->get()
+                            ->keyBy('id');
+
+                    foreach ($installments as $installment) {
+                        if ($installment->invoice_id === null) {
+                            continue;
+                        }
+
+                        $childInvoice = $childInvoices->get((int) $installment->invoice_id);
+                        if ($childInvoice !== null) {
+                            $this->markInvoicePaid($childInvoice);
+                        }
+                    }
+                } else {
+                    $allInstallmentsPaid = $this->allInstallmentsSettled($plan, $installments);
+
+                    if ($allInstallmentsPaid) {
+                        $sourceInvoice = Invoice::query()
+                            ->where('company_id', $plan->company_id)
+                            ->whereKey($plan->original_invoice_id)
+                            ->lockForUpdate()
+                            ->first();
+                        if ($sourceInvoice !== null) {
+                            $this->markInvoicePaid($sourceInvoice);
+                        }
+                    }
+                }
+
+                $allInstallmentsPaid = $this->allInstallmentsSettled($plan, $installments);
+
+                if ($invoiceIsSource || $allInstallmentsPaid) {
+                    $plan->down_payment_collected_amount = (int) $plan->down_payment_amount;
+                    $plan->requires_reconciliation_review = false;
+                    $plan->reconciliation_reason = null;
+                    $plan->status = PaymentPlan::STATUS_COMPLETED;
+                    $plan->save();
+                    $this->recordActivity($plan, 'linked_invoices_settled', [
+                        'trigger_invoice_id' => (int) $invoice->id,
+                        'settled_by' => $invoiceIsSource ? 'source_invoice' : 'installment_invoices',
+                    ]);
+                }
+            });
+        }
+    }
+
+    /**
+     * Repair settlement mirrors for plans that were paid before the invoice
+     * update listener was installed. This is safe to run repeatedly.
+     */
+    public function synchronizeExistingSettlements(PaymentPlan $plan): PaymentPlan
+    {
+        if (! in_array($plan->status, [
+            PaymentPlan::STATUS_ACTIVE,
+            PaymentPlan::STATUS_COMPLETED,
+        ], true)) {
+            return $plan;
+        }
+
+        $sourceInvoice = Invoice::query()
+            ->where('company_id', $plan->company_id)
+            ->whereKey($plan->original_invoice_id)
+            ->first();
+        if ($sourceInvoice?->paid_status === Invoice::STATUS_PAID) {
+            $this->synchronizePaidInvoice($sourceInvoice);
+
+            return $plan->fresh('installments');
+        }
+
+        $invoiceIds = $plan->installments()
+            ->whereNotNull('invoice_id')
+            ->pluck('invoice_id');
+        $paidInvoices = Invoice::query()
+            ->where('company_id', $plan->company_id)
+            ->whereIn('id', $invoiceIds)
+            ->where('paid_status', Invoice::STATUS_PAID)
+            ->get();
+        foreach ($paidInvoices as $paidInvoice) {
+            $this->synchronizePaidInvoice($paidInvoice);
+        }
+
+        return $plan->fresh('installments');
+    }
+
+    private function markInvoicePaid(Invoice $invoice): void
+    {
+        if (
+            $invoice->paid_status === Invoice::STATUS_PAID
+            && (int) $invoice->due_amount === 0
+        ) {
+            return;
+        }
+
+        $invoice->forceFill([
+            'due_amount' => 0,
+            'base_due_amount' => 0,
+            'status' => Invoice::STATUS_COMPLETED,
+            'paid_status' => Invoice::STATUS_PAID,
+            'overdue' => false,
+        ])->saveQuietly();
+    }
+
+    /**
+     * Treat an installment as settled only when its host invoice reports both
+     * paid status and no outstanding balance. This keeps a stale paid flag from
+     * completing a plan or closing its source invoice.
+     *
+     * @param  Collection<int, PaymentPlanInstallment>  $installments
+     */
+    private function allInstallmentsSettled(PaymentPlan $plan, Collection $installments): bool
+    {
+        $invoiceIds = $installments
+            ->pluck('invoice_id')
+            ->filter()
+            ->map(fn ($id): int => (int) $id)
+            ->unique()
+            ->values();
+
+        return $installments->isNotEmpty()
+            && $invoiceIds->count() === $installments->count()
+            && Invoice::query()
+                ->where('company_id', $plan->company_id)
+                ->whereIn('id', $invoiceIds)
+                ->where('paid_status', Invoice::STATUS_PAID)
+                ->where('due_amount', '<=', 0)
+                ->count() === $installments->count();
     }
 
     public function checkAndUpdateCompletion(PaymentPlan $plan): PaymentPlan
