@@ -1,7 +1,7 @@
-import type { PaymentPlanExtensionApi } from './host'
+import type { InvoiceShelfExtensionApi } from '@invoiceshelf/modules/frontend'
 import { markRaw } from './runtime/vue-shim'
 
-export type { PaymentPlanExtensionApi } from './host'
+export type { InvoiceShelfExtensionApi } from '@invoiceshelf/modules/frontend'
 
 import PaymentPlanCreate from './pages/PaymentPlanCreate.vue'
 import PaymentPlanDetail from './pages/PaymentPlanDetail.vue'
@@ -10,8 +10,8 @@ import PaymentPlansList from './pages/PaymentPlansList.vue'
 import PaymentPlanAdministration from './pages/PaymentPlanAdministration.vue'
 import PaymentPlanSettings from './pages/PaymentPlanSettings.vue'
 
-export function registerPaymentPlanPages(extensions: PaymentPlanExtensionApi): void {
-  extensions.registerCompanySettingsPage?.({
+export function registerPaymentPlanPages(extensions: InvoiceShelfExtensionApi): void {
+  extensions.registerCompanySettingsPage({
     id: 'payment-plan-settings',
     path: 'payment-plan',
     title: 'Payment Plans',
@@ -21,7 +21,7 @@ export function registerPaymentPlanPages(extensions: PaymentPlanExtensionApi): v
     meta: { isOwner: true },
   })
 
-  extensions.registerAdminSettingsPage?.({
+  extensions.registerAdminSettingsPage({
     id: 'payment-plan-administration',
     path: 'payment-plan',
     title: 'Payment Plan',

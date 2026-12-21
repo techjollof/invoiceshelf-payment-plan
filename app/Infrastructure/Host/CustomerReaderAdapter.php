@@ -14,18 +14,20 @@ final class CustomerReaderAdapter implements CustomerReader
 
     public function getCustomer(int $companyId, int $customerId): ?array
     {
-        // The SDK detail reader also calculates invoice totals and counts;
-        // PaymentPlan only needs these fields and reads them for each plan.
-        $customer = Customer::query()
-            ->where('company_id', $companyId)
-            ->whereKey($customerId)
-            ->first();
+        $customer = $this->companyData->findCustomer($companyId, $customerId);
 
         if ($customer === null) {
             return null;
         }
 
-        return $this->serialize($customer);
+        return [
+            'id' => (int) $customer['id'],
+            'company_id' => $companyId,
+            'name' => (string) $customer['name'],
+            'contact_name' => $customer['contact_name'] ?? null,
+            'company_name' => $customer['company_name'] ?? null,
+            'currency_id' => (int) $customer['currency_id'],
+        ];
     }
 
     public function getCustomersByIds(int $companyId, array $customerIds): array
@@ -40,18 +42,6 @@ final class CustomerReaderAdapter implements CustomerReader
             ->get()
             ->mapWithKeys(fn (Customer $customer): array => [(int) $customer->id => $this->serialize($customer)])
             ->all();
-    }
-
-    private function serialize(Customer $customer): array
-    {
-        return [
-            'id' => (int) $customer->id,
-            'company_id' => (int) $customer->company_id,
-            'name' => $customer->name,
-            'contact_name' => $customer->contact_name,
-            'company_name' => $customer->company_name,
-            'currency_id' => (int) $customer->currency_id,
-        ];
     }
 
     public function searchCustomerIds(int $companyId, string $query): array

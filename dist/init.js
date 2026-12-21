@@ -4231,7 +4231,7 @@ var fe = { class: "flex flex-wrap items-center justify-between gap-4" }, pe = { 
 //#endregion
 //#region Modules/PaymentPlan/resources/scripts/routes.ts
 function qi(e) {
-	e.registerCompanySettingsPage?.({
+	e.registerCompanySettingsPage({
 		id: "payment-plan-settings",
 		path: "payment-plan",
 		title: "Payment Plans",
@@ -4239,7 +4239,7 @@ function qi(e) {
 		priority: 35,
 		component: T(Ki),
 		meta: { isOwner: !0 }
-	}), e.registerAdminSettingsPage?.({
+	}), e.registerAdminSettingsPage({
 		id: "payment-plan-administration",
 		path: "payment-plan",
 		title: "Payment Plan",
@@ -4875,18 +4875,18 @@ var Xi = {
 //#endregion
 //#region Modules/PaymentPlan/resources/scripts/integrations/invoices.ts
 function Wa(e) {
-	e.registerEntityListView?.({
+	e.registerEntityListView({
 		id: "payment-plan.list",
 		entity: "invoice",
 		label: "Payment Plans",
 		icon: "DocumentTextIcon",
 		component: qr,
 		visible: I
-	}), e.registerEntityListRow?.("invoice", {
+	}), e.registerEntityListRow("invoice", {
 		id: "payment-plan.invoice-row",
 		priority: 80,
 		component: Ha
-	}), e.registerEntityListMetadata?.({
+	}), e.registerEntityListMetadata({
 		id: "payment-plan.invoice-metadata",
 		entity: "invoice",
 		async load(e) {
@@ -4905,7 +4905,7 @@ function Wa(e) {
 			}
 			return n;
 		}
-	}), e.registerCreateAction?.({
+	}), e.registerCreateAction({
 		id: "payment-plan.create",
 		label: "New Payment Plan",
 		icon: "DocumentTextIcon",
@@ -4977,7 +4977,7 @@ function Ka(e) {
 //#endregion
 //#region Modules/PaymentPlan/resources/scripts/init.ts
 window.InvoiceShelf.booting((e, t, n) => {
-	L(n.client, t, n.notify), J.setClient(n.client), n.on?.("company:changing", () => {
+	L(n.client, t, n.notify), J.setClient(n.client), n.on("company:changing", () => {
 		U();
 	}), qi(n), Wa(n), J.getSettings().then(P).catch(() => void 0);
 });

@@ -19,6 +19,7 @@ export interface PaymentPlan {
   };
   original_amount: number;
   already_paid_amount: number;
+  plan_principal_amount: number;
   outstanding_amount: number;
   down_payment_amount: number;
   down_payment_collected_amount: number;

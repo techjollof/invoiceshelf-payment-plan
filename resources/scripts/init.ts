@@ -5,19 +5,16 @@ import {
   type PaymentPlanRouter,
 } from './runtime'
 import { paymentPlanApi } from './services/api'
-import { registerPaymentPlanPages, type PaymentPlanExtensionApi } from './routes'
+import { registerPaymentPlanPages } from './routes'
 import { registerPaymentPlanInvoiceExtensions } from './integrations/invoices'
+import type { InvoiceShelfExtensionApi } from '@invoiceshelf/modules/frontend'
 
-const invoiceShelf = (window as unknown as {
-  InvoiceShelf: {
-    booting(callback: (app: unknown, router: PaymentPlanRouter, extensions: PaymentPlanExtensionApi) => void): void
-  }
-}).InvoiceShelf
+const invoiceShelf = window.InvoiceShelf
 
-invoiceShelf.booting((_app, router, extensions) => {
+invoiceShelf.booting((_app, router: PaymentPlanRouter, extensions: InvoiceShelfExtensionApi) => {
   configurePaymentPlanRuntime(extensions.client, router, extensions.notify)
   paymentPlanApi.setClient(extensions.client)
-  extensions.on?.('company:changing', () => {
+  extensions.on('company:changing', () => {
     resetPaymentPlanCurrency()
   })
   registerPaymentPlanPages(extensions)

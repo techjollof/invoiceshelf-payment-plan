@@ -15,14 +15,14 @@ import {
 import {
   invoiceCurrencyFromCode,
   type InvoiceFormContext,
-  type PaymentPlanExtensionApi,
 } from '../host'
+import type { InvoiceShelfExtensionApi } from '@invoiceshelf/modules/frontend'
 import { toPaymentPlanMinorUnits } from '../utils/money'
 
 export function registerPaymentPlanInvoiceExtensions(
-  extensions: PaymentPlanExtensionApi,
+  extensions: InvoiceShelfExtensionApi,
 ): void {
-  extensions.registerEntityListView?.({
+  extensions.registerEntityListView({
     id: 'payment-plan.list',
     entity: 'invoice',
     label: 'Payment Plans',
@@ -31,13 +31,13 @@ export function registerPaymentPlanInvoiceExtensions(
     visible: paymentPlanAvailable,
   })
 
-  extensions.registerEntityListRow?.('invoice', {
+  extensions.registerEntityListRow('invoice', {
     id: 'payment-plan.invoice-row',
     priority: 80,
     component: InvoicePaymentPlanRow,
   })
 
-  extensions.registerEntityListMetadata?.({
+  extensions.registerEntityListMetadata({
     id: 'payment-plan.invoice-metadata',
     entity: 'invoice',
     async load(records) {
@@ -65,7 +65,7 @@ export function registerPaymentPlanInvoiceExtensions(
     },
   })
 
-  extensions.registerCreateAction?.({
+  extensions.registerCreateAction({
     id: 'payment-plan.create',
     label: 'New Payment Plan',
     icon: 'DocumentTextIcon',
